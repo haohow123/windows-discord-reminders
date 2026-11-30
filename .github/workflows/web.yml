@@ -5,13 +5,15 @@ on:
     branches: [main]
     paths:
       - "web/**"
-      - "tests/due-cases.json"
+      - "tests/**"
+      - "*.ps1"
       - "reminders.example.json"
       - ".github/workflows/web.yml"
   pull_request:
     paths:
       - "web/**"
-      - "tests/due-cases.json"
+      - "tests/**"
+      - "*.ps1"
       - "reminders.example.json"
       - ".github/workflows/web.yml"
   workflow_dispatch:
@@ -20,6 +22,14 @@ permissions:
   contents: read
 
 jobs:
+  powershell:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: PowerShell 單元測試（Windows PowerShell 5.1，含 tests/due-cases.json、tests/validate-cases.json）
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests\unit-tests.ps1
+
   build:
     runs-on: ubuntu-latest
     defaults:
@@ -34,7 +44,7 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - run: npm ci
       - run: npm run typecheck
-      - name: 規則測試（vitest，含 tests/due-cases.json）
+      - name: 規則測試（vitest，含 tests/due-cases.json、tests/validate-cases.json）
         run: npm test
       - run: npm run build
       - run: npx playwright install --with-deps chromium
@@ -53,7 +63,7 @@ jobs:
 
   deploy:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    needs: build
+    needs: [powershell, build]
     runs-on: ubuntu-latest
     permissions:
       pages: write

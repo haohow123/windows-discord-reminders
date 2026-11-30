@@ -157,6 +157,15 @@ try {
         Assert-Equal 'https://x' $e['DISCORD_WEBHOOK_URL']
         Assert-Equal 0 (Read-DotEnv -Path (Join-Path $tmp 'nope.env')).Count
     }
+    Test-Case 'validate cases' {
+        $cases = Get-Content -LiteralPath (Join-Path $here 'validate-cases.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+        Assert-True (@($cases).Count -gt 40) 'no cases'
+        foreach ($c in $cases) {
+            $got = @(Get-Errors $c.json) -join "`n"
+            $want = @($c.errors) -join "`n"
+            if ($got -cne $want) { throw "$($c.label): expected [$want] but got [$got]" }
+        }
+    }
     Test-Case 'due cases' {
         $cases = Get-Content -LiteralPath (Join-Path $here 'due-cases.json') -Raw -Encoding UTF8 | ConvertFrom-Json
         Assert-True (@($cases).Count -gt 0) 'no cases'

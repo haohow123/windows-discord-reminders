@@ -56,6 +56,14 @@ describe("日期換算", () => {
   })
 })
 
+describe("validate-cases.json（跟 PowerShell 共用，錯誤訊息要一字不差）", () => {
+  const cases = JSON.parse(repoFile("tests/validate-cases.json")) as { label: string; json: string; errors: string[] }[]
+  it("有資料", () => expect(cases.length).toBeGreaterThan(40))
+  it.each(cases.map((c) => [c.label, c] as const))("%s", (_, c) => {
+    expect(errorsOf(c.json)).toEqual(c.errors)
+  })
+})
+
 describe("due-cases.json（跟 PowerShell 共用）", () => {
   const cases = JSON.parse(repoFile("tests/due-cases.json")) as {
     label: string
