@@ -154,7 +154,7 @@ export function FlowBar({ draft, onImport, onReset }: Props) {
         </Step>
 
         <Step n={2} title="修改">
-          <p className="mt-1 text-sm text-text-dim">在下面的清單勾選要提醒的項目，點名稱就能修改時間。</p>
+          <p className="mt-1 text-sm text-text-dim">在下面的清單勾選要提醒的項目，按「編輯」修改時間。</p>
           <p className="mt-3 text-sm">
             會寫進 reminders.json：<span className="font-display text-lg font-semibold text-gold tabular-nums">{count}</span> 個提醒
           </p>

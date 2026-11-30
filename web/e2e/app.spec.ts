@@ -25,11 +25,12 @@ const list = (page: Page) => page.getByRole("region", { name: "提醒清單" })
 const items = (page: Page) => list(page).getByRole("listitem").filter({ has: page.getByRole("checkbox") })
 const editor = (page: Page) => page.getByRole("region", { name: "編輯提醒" })
 const upcoming = (page: Page) => page.getByRole("region", { name: "接下來 7 天" })
-/** 名稱是 name 的那一列（用按鈕名稱的開頭找，避免比對到別列的「同一則訊息還會有」） */
+/** 名稱以 name 開頭的那一列（用勾選框的名稱找，避免比對到別列的「同一則訊息還會有」） */
 const row = (page: Page, name: string) =>
-  items(page).filter({ has: page.getByRole("button", { name: new RegExp(`^${name}`) }) })
-/** 點清單裡的一列，在原地展開編輯 */
-const open = (page: Page, name: RegExp) => list(page).getByRole("button", { name }).click()
+  items(page).filter({ has: page.getByRole("checkbox", { name: new RegExp(`^匯出「${name}`) }) })
+/** 按那一列右邊的「編輯」，在原地展開；展開中的那列按鈕會變成「收起」 */
+const open = (page: Page, name: RegExp) =>
+  list(page).getByRole("button", { name: new RegExp(`^(編輯|收起)「${name.source}`) }).click()
 const downloadButton = (page: Page) => flow(page).getByRole("button", { name: "下載 reminders.json" })
 
 test("預設清單：楓之谷的項目都標成未核對，接下來 7 天會合併同時間的提醒", async ({ page }, info) => {
@@ -78,7 +79,7 @@ test("編輯：改成每 3 個月的最後一天，會出現開始月份，清�
   await interval.fill("3")
   await expect(editor(page).getByRole("combobox", { name: "開始的月份" })).toContainText("2026 年 12 月")
   await expect(editor(page).getByText("開始算，之後每 3 個月一次")).toBeVisible()
-  await expect(list(page).getByRole("button", { name: /每週 BOSS/ })).toContainText("每 3 個月的最後一天 22:00")
+  await expect(row(page, "每週 BOSS")).toContainText("每 3 個月的最後一天 22:00")
 
   const dates = editor(page).getByRole("listitem")
   await expect(dates.first()).toContainText("12/31（四） 22:00")
@@ -155,7 +156,7 @@ test("重新整理後，修改還在", async ({ page }) => {
   await open(page, /每日任務、每日 BOSS/)
   await editor(page).getByRole("textbox", { name: "提醒名稱" }).fill("每日任務（已改）")
   await page.reload()
-  await expect(list(page).getByRole("button", { name: /每日任務（已改）/ })).toBeVisible()
+  await expect(row(page, "每日任務（已改）")).toBeVisible()
 })
 
 test("新增群組會選到新的提醒，名稱不會跟現有的撞", async ({ page }) => {
@@ -176,7 +177,7 @@ test("刪除要先確認；取消就不刪", async ({ page }) => {
   await editor(page).getByRole("button", { name: "刪除" }).click()
   await page.getByRole("alertdialog").getByRole("button", { name: "刪除" }).click()
   await expect(items(page)).toHaveCount(6)
-  await expect(list(page).getByRole("button", { name: /黑魔法師/ })).toHaveCount(0)
+  await expect(row(page, "黑魔法師")).toHaveCount(0)
 })
 
 test("改用楓之谷預設：先確認，再換回預設項目", async ({ page }) => {
@@ -184,7 +185,7 @@ test("改用楓之谷預設：先確認，再換回預設項目", async ({ page 
   await editor(page).getByRole("textbox", { name: "提醒名稱" }).fill("改過的名字")
   await flow(page).getByRole("button", { name: "改用楓之谷預設" }).click()
   await page.getByRole("alertdialog").getByRole("button", { name: "改用預設" }).click()
-  await expect(list(page).getByRole("button", { name: /每日任務、每日 BOSS/ })).toBeVisible()
+  await expect(row(page, "每日任務、每日 BOSS")).toBeVisible()
   await expect(flow(page).getByText("已改用楓之谷預設清單。")).toBeVisible()
 })
 
@@ -194,7 +195,7 @@ test("一開始全部收起；點一列就在那一列底下展開，同時只�
   await open(page, /每週 BOSS/)
   const boss = row(page, "每週 BOSS")
   await expect(boss.getByRole("region", { name: "編輯提醒" })).toBeVisible()
-  await expect(list(page).getByRole("button", { name: /每週 BOSS/ })).toHaveAttribute("aria-expanded", "true")
+  await expect(list(page).getByRole("button", { name: "收起「每週 BOSS」" })).toHaveAttribute("aria-expanded", "true")
 
   await open(page, /終極怪物公園/)
   await expect(editor(page)).toHaveCount(1)
@@ -207,10 +208,21 @@ test("一開始全部收起；點一列就在那一列底下展開，同時只�
 
 test("改了時間就拿掉「未核對」；只改名稱不會", async ({ page }) => {
   await open(page, /每週 BOSS/)
-  const boss = () => list(page).getByRole("button", { name: /每週 BOSS/ })
+  const boss = () => row(page, "每週 BOSS")
   await editor(page).getByRole("textbox", { name: "提醒名稱" }).fill("每週 BOSS（改名）")
   await expect(boss()).toContainText("未核對")
   await editor(page).getByLabel("時間").fill("21:00")
   await expect(boss()).toContainText("每週三 21:00")
   await expect(boss()).not.toContainText("未核對")
+})
+
+test("點一列就是勾選或取消，不會展開編輯", async ({ page }) => {
+  const checkbox = list(page).getByRole("checkbox", { name: "匯出「每週任務」" })
+  await expect(checkbox).not.toBeChecked()
+  await row(page, "每週任務").getByText("每週日 22:00").click()
+  await expect(checkbox).toBeChecked()
+  await expect(editor(page)).toHaveCount(0)
+  await expect(flow(page)).toContainText("會寫進 reminders.json：7 個提醒")
+  await row(page, "每週任務").getByText("每週任務", { exact: true }).click()
+  await expect(checkbox).not.toBeChecked()
 })

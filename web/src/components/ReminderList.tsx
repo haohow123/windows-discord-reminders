@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react"
-import { ChevronDown, CircleHelp, FolderPlus, Plus, ScrollText, Trash2 } from "lucide-react"
+import { ChevronUp, CircleHelp, FolderPlus, Pencil, Plus, ScrollText, Trash2 } from "lucide-react"
 import { cn } from "cn"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -53,7 +53,7 @@ export function ReminderList(props: Props) {
       }
     >
       <p className="mb-4 text-sm text-text-dim">
-        勾選的提醒才會寫進 reminders.json。點一列就能在原地修改。標著
+        點一列就能勾選或取消，勾選的提醒才會寫進 reminders.json。要改時間，按右邊的「編輯」。標著
         <span className="unverified mx-1 inline-flex items-center gap-0.5 rounded px-1 text-xs">
           <CircleHelp className="size-3" aria-hidden />
           未核對
@@ -114,19 +114,14 @@ export function ReminderList(props: Props) {
                       )}
                     >
                       {open ? <span className="absolute top-2 bottom-2 -left-px w-0.5 rounded bg-gold" aria-hidden /> : null}
-                      <div className="flex items-center gap-3">
-                        <Checkbox
-                          checked={item.enabled}
-                          onCheckedChange={(checked) => props.onChangeItem(group.id, item.id, { enabled: checked })}
-                          aria-label={`匯出「${item.name || "未命名"}」`}
-                        />
-                        <button
-                          type="button"
-                          aria-expanded={open}
-                          aria-controls={open ? editorId : undefined}
-                          onClick={() => props.onSelect(open ? null : { groupId: group.id, itemId: item.id })}
-                          className="flex min-w-0 flex-1 items-center gap-2 rounded text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-                        >
+                      <div className="flex items-center gap-2">
+                        {/* 整列（勾選框、名稱、說明）都是同一個點擊範圍：點了就勾選或取消 */}
+                        <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded py-0.5 has-focus-visible:ring-3 has-focus-visible:ring-ring/50">
+                          <Checkbox
+                            checked={item.enabled}
+                            onCheckedChange={(checked) => props.onChangeItem(group.id, item.id, { enabled: checked })}
+                            aria-label={`匯出「${item.name || "未命名"}」`}
+                          />
                           <span className="flex min-w-0 flex-1 flex-col items-start gap-0.5">
                             <span className={cn("w-full truncate font-medium", !item.enabled && "text-text-dim")}>
                               {item.name || "（未命名）"}
@@ -141,11 +136,18 @@ export function ReminderList(props: Props) {
                               未核對
                             </span>
                           ) : null}
-                          <ChevronDown
-                            className={cn("size-4 shrink-0 text-text-dim transition-transform", open && "rotate-180 text-gold")}
-                            aria-hidden
-                          />
-                        </button>
+                        </label>
+                        <Button
+                          variant={open ? "secondary" : "ghost"}
+                          size="sm"
+                          aria-expanded={open}
+                          aria-controls={open ? editorId : undefined}
+                          aria-label={`${open ? "收起" : "編輯"}「${item.name || "未命名"}」`}
+                          onClick={() => props.onSelect(open ? null : { groupId: group.id, itemId: item.id })}
+                        >
+                          {open ? <ChevronUp data-icon="inline-start" /> : <Pencil data-icon="inline-start" />}
+                          {open ? "收起" : "編輯"}
+                        </Button>
                       </div>
                       {open ? (
                         <ItemEditor
