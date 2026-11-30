@@ -35,7 +35,7 @@ describe("匯出", () => {
     expect(item).toEqual({ name: "a", every: "month", interval: 3, day: "last", time: "22:00", start: "2026-12" })
   })
   it("有結束日時寫 start 和 end", () => {
-    const item = toItem(blankItem(now, { name: "a", every: "week", weekday: "thu", startDate: "2026-12-10", hasEnd: true, end: "2027-01-07" }))
+    const item = toItem(blankItem(now, { name: "a", every: "week", weekday: "thu", startDate: "2026-12-10", hasEnd: true, startSet: true, end: "2027-01-07" }))
     expect(Object.keys(item)).toEqual(["name", "every", "interval", "weekday", "time", "start", "end"])
     expect(item.start).toBe("2026-12-10")
   })
@@ -88,12 +88,12 @@ describe("表單檢查", () => {
     expect(fieldErrors(a, [a, c]).name).toBeDefined()
   })
   it("結束日不能早於開始日", () => {
-    const i = blankItem(now, { name: "a", hasEnd: true, startDate: "2026-12-10", end: "2026-12-09" })
+    const i = blankItem(now, { name: "a", hasEnd: true, startSet: true, startDate: "2026-12-10", end: "2026-12-09" })
     expect(fieldErrors(i, [i]).end).toBeDefined()
   })
   it("月份類的結束日跟開始月份的 1 號比", () => {
-    const ok = blankItem(now, { name: "a", every: "month", hasEnd: true, startMonth: "2026-12", end: "2026-12-01" })
-    const bad = blankItem(now, { name: "a", every: "month", hasEnd: true, startMonth: "2026-12", end: "2026-11-30" })
+    const ok = blankItem(now, { name: "a", every: "month", hasEnd: true, startSet: true, startMonth: "2026-12", end: "2026-12-01" })
+    const bad = blankItem(now, { name: "a", every: "month", hasEnd: true, startSet: true, startMonth: "2026-12", end: "2026-11-30" })
     expect(fieldErrors(ok, [ok]).end).toBeUndefined()
     expect(fieldErrors(bad, [bad]).end).toBeDefined()
   })
@@ -151,5 +151,51 @@ describe("預覽", () => {
   it("表單有錯的提醒不放進預覽", () => {
     const broken: Draft = { groups: [{ id: "g", name: "g", items: [blankItem(now, { name: "", time: "23:00" })] }] }
     expect(upcomingBatches(broken, now)).toEqual([])
+  })
+})
+
+describe("匯入再匯出不會改變 start", () => {
+  const roundTrip = (items: object[]) => {
+    const parsed = parseConfigText(JSON.stringify({ groups: [{ name: "G", items }] }))
+    expect(validateConfig(parsed.value)).toEqual([])
+    const draft = fromConfig(parsed.value as ReminderConfig, now)
+    expect(exportErrors(draft)).toEqual([])
+    return toConfig(draft).groups[0]!.items
+  }
+  it("間隔 1 也保留未來的 start", () => {
+    const items = [
+      { name: "d", every: "day", interval: 1, time: "10:00", start: "2027-03-01" },
+      { name: "w", every: "week", interval: 1, weekday: "thu", time: "10:00", start: "2027-03-01" },
+      { name: "m", every: "month", interval: 1, day: 1, time: "10:00", start: "2027-03" },
+    ]
+    expect(roundTrip(items)).toEqual(items)
+  })
+  it("有結束日、沒有 start 的提醒（已經過期也一樣）不會被補上 start", () => {
+    const items = [
+      { name: "past", every: "day", interval: 1, time: "20:00", end: "2026-11-15" },
+      { name: "future", every: "day", interval: 1, time: "20:00", end: "2027-01-15" },
+    ]
+    expect(roundTrip(items)).toEqual(items)
+  })
+})
+
+describe("匯出前的檢查", () => {
+  it("群組編號跟畫面上一樣（空群組也算），同一個問題只報一次", () => {
+    const draft: Draft = {
+      groups: [
+        { id: "1", name: "空的", items: [] },
+        { id: "2", name: "A", items: [blankItem(now, { name: "x" })] },
+        { id: "3", name: " ", items: [blankItem(now, { name: "y" })] },
+      ],
+    }
+    expect(exportErrors(draft)).toEqual(["第 3 個群組：name 必須是非空字串"])
+  })
+  it("名稱只有 .NET 認定的空白（例如 U+0085）也算空白", () => {
+    const i = blankItem(now, { name: "\u0085" })
+    expect(fieldErrors(i, [i]).name).toBeDefined()
+  })
+  it("群組名稱是 U+FEFF 時 PowerShell 接受，網頁也接受", () => {
+    const draft: Draft = { groups: [{ id: "1", name: "﻿", items: [blankItem(now, { name: "x" })] }] }
+    expect(exportErrors(draft)).toEqual([])
   })
 })

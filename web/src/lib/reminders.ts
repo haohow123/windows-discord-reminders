@@ -110,7 +110,8 @@ export function parseMonth(text: unknown): number | null {
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json }
 type JsonObject = { [key: string]: Json }
 
-const isObject = (v: unknown): v is JsonObject => typeof v === "object" && v !== null && !Array.isArray(v)
+const isObject = (v: unknown): v is JsonObject =>
+  typeof v === "object" && v !== null && !Array.isArray(v) && !(v instanceof Number)
 const isInteger = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v)
 
 // .NET 的 String.IsNullOrWhiteSpace 認定的空白字元（跟 JS 的 trim 不完全一樣）
@@ -118,7 +119,7 @@ const DOTNET_WHITESPACE = new Set([
   0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x20, 0x85, 0xa0, 0x1680, 0x2000, 0x2001, 0x2002, 0x2003, 0x2004, 0x2005, 0x2006,
   0x2007, 0x2008, 0x2009, 0x200a, 0x2028, 0x2029, 0x202f, 0x205f, 0x3000,
 ])
-const isBlank = (s: string) => [...s].every((ch) => DOTNET_WHITESPACE.has(ch.codePointAt(0) ?? 0))
+export const isBlank = (s: string) => [...s].every((ch) => DOTNET_WHITESPACE.has(ch.codePointAt(0) ?? 0))
 const CONTROL_CHARS = /[\x00-\x1F]/
 
 export class DuplicateKeyError extends Error {}
@@ -128,15 +129,21 @@ export class DuplicateKeyError extends Error {}
  * 這裡把所有物件的欄位名稱轉成小寫，讓檢查結果跟 install.ps1 一樣。
  * Windows PowerShell 5.1 的 ConvertFrom-Json 遇到只差大小寫的重複欄位會直接失敗，這裡也一樣。
  */
+const originalKeys = new WeakMap<object, Map<string, string>>()
+const shownKey = (obj: object, key: string) => originalKeys.get(obj)?.get(key) ?? key
+
 export function normalizeKeys(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(normalizeKeys)
   if (!isObject(value)) return value
   const out: Record<string, unknown> = {}
+  const names = new Map<string, string>()
   for (const [key, v] of Object.entries(value)) {
     const lower = key.toLowerCase()
     if (Object.hasOwn(out, lower)) throw new DuplicateKeyError(`欄位 ${key} 重複（不分大小寫）`)
-    out[lower] = normalizeKeys(v)
+    Object.defineProperty(out, lower, { value: normalizeKeys(v), enumerable: true, writable: true, configurable: true })
+    names.set(lower, key)
   }
+  originalKeys.set(out, names)
   return out
 }
 
@@ -144,7 +151,13 @@ export function parseConfigText(text: string): { value: unknown; errors: string[
   // PowerShell 把空檔案讀成 null
   if (text.trim() === "") return { value: null, errors: [] }
   try {
-    return { value: normalizeKeys(JSON.parse(text)), errors: [] }
+    // PS 5.1 的 ConvertFrom-Json 把 2.0、1e1 讀成小數，-is [int] 不成立；包成 Number 物件讓整數檢查失敗
+    const raw: unknown = JSON.parse(text, (_key, value: unknown, context?: { source?: string }) =>
+      typeof value === "number" && /[.eE]/.test(context?.source ?? "") ? Object(value) : value,
+    )
+    // PowerShell 的 return 會把只有一個元素的陣列拆開
+    const unwrapped = Array.isArray(raw) && raw.length === 1 ? raw[0] : raw
+    return { value: normalizeKeys(unwrapped), errors: [] }
   } catch (e) {
     return { value: undefined, errors: [`設定檔不是有效的 JSON：${(e as Error).message}`] }
   }
@@ -155,7 +168,7 @@ export function validateItem(item: JsonObject, prefix: string, errors: string[])
   const has = (k: string) => props.includes(k)
 
   for (const p of props) {
-    if (!ALLOWED_ITEM_FIELDS.includes(p)) errors.push(`${prefix}：${p} 不是允許的欄位`)
+    if (!ALLOWED_ITEM_FIELDS.includes(p)) errors.push(`${prefix}：${shownKey(item, p)} 不是允許的欄位`)
   }
 
   if (!has("name")) {
@@ -254,7 +267,7 @@ export function validateConfig(config: unknown): string[] {
     return errors
   }
   for (const p of top) {
-    if (p !== "groups") errors.push(`設定檔：${p} 不是允許的欄位`)
+    if (p !== "groups") errors.push(`設定檔：${shownKey(config, p)} 不是允許的欄位`)
   }
   const groups = config.groups
   if (!Array.isArray(groups)) {
@@ -272,7 +285,7 @@ export function validateConfig(config: unknown): string[] {
     }
     const props = Object.keys(group)
     for (const p of props) {
-      if (p !== "name" && p !== "items") errors.push(`${gp}：${p} 不是允許的欄位`)
+      if (p !== "name" && p !== "items") errors.push(`${gp}：${shownKey(group, p)} 不是允許的欄位`)
     }
 
     let itemPrefix = gp

@@ -209,3 +209,23 @@ describe("同一則訊息", () => {
     expect(dueReminders(config, day("2026-12-31"), "21:00").map((r) => r.name)).toEqual(["冬季活動每日"])
   })
 })
+
+describe("跟 PowerShell 5.1 的 ConvertFrom-Json 一致", () => {
+  it("2.0、15.0、1e1 這種寫法不算整數", () => {
+    expectMatch(/g 第 1 項：interval/, errorsOf(one('{"name":"n","every":"day","time":"22:00","interval":2.0,"start":"2026-12-01"}')))
+    expectMatch(/g 第 1 項：day/, errorsOf(one('{"name":"n","every":"month","time":"22:00","day":15.0}')))
+    expectMatch(/g 第 1 項：interval/, errorsOf(one('{"name":"n","every":"day","time":"22:00","interval":1e1,"start":"2026-12-01"}')))
+    expect(errorsOf(one('{"name":"n","every":"day","time":"22:00","interval":2,"start":"2026-12-01"}'))).toEqual([])
+  })
+  it("錯誤訊息裡的欄位名稱保留原本的大小寫", () => {
+    expect(errorsOf(one('{"Name":"n","every":"day","time":"22:00","Foo":1}'))).toEqual(["g 第 1 項：Foo 不是允許的欄位"])
+  })
+  it("__proto__ 也算不允許的欄位", () => {
+    expect(errorsOf('{"groups":[],"__proto__":1}')).toEqual(["設定檔：__proto__ 不是允許的欄位"])
+  })
+  it("只有一個元素的陣列會被拆開；空陣列和多個元素的陣列仍然是錯的", () => {
+    expect(errorsOf('[{"groups":[]}]')).toEqual([])
+    expectMatch(/最上層必須是物件/, errorsOf("[]"))
+    expectMatch(/最上層必須是物件/, errorsOf('[{"groups":[]},{"groups":[]}]'))
+  })
+})

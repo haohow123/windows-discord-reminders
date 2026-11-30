@@ -3,6 +3,7 @@ import {
   dueReminders,
   formatDate,
   fromDayNumber,
+  isBlank,
   isDue,
   nextDates,
   parseDate,
@@ -27,6 +28,7 @@ export interface DraftItem {
   day: number | "last"
   startDate: string
   startMonth: string
+  startSet: boolean
   hasEnd: boolean
   end: string
 }
@@ -37,7 +39,7 @@ export interface DraftGroup {
   items: DraftItem[]
 }
 
-export type DraftSource = { kind: "preset" } | { kind: "file"; name: string }
+export type DraftSource = ({ kind: "preset" } | { kind: "file"; name: string }) & { edited?: boolean }
 
 export interface Draft {
   groups: DraftGroup[]
@@ -46,7 +48,8 @@ export interface Draft {
 
 export function describeSource(source: DraftSource | undefined): string {
   if (!source) return "上次在這個瀏覽器編輯的清單"
-  return source.kind === "preset" ? "楓之谷預設清單" : `匯入的 ${source.name}`
+  const base = source.kind === "preset" ? "楓之谷預設清單" : `匯入的 ${source.name}`
+  return source.edited ? `${base}（已修改）` : base
 }
 
 export const newId = () => Math.random().toString(36).slice(2, 10)
@@ -79,6 +82,7 @@ export function blankItem(now: LocalNow, overrides: Partial<DraftItem> = {}): Dr
     day: 1,
     startDate: formatDate(now.day),
     startMonth: thisMonth(now),
+    startSet: false,
     hasEnd: false,
     end: formatDate(now.day + 30),
     ...overrides,
@@ -108,7 +112,7 @@ export function presetDraft(now: LocalNow): Draft {
 }
 
 export function usesStart(d: DraftItem): boolean {
-  return Number(d.interval) > 1 || d.hasEnd
+  return Number(d.interval) > 1 || Boolean(d.startSet)
 }
 
 export function toItem(d: DraftItem): ReminderItem {
@@ -151,6 +155,7 @@ export function fromConfig(config: ReminderConfig, now: LocalNow, fileName = "re
           day: i.day ?? 1,
           startDate: i.every !== "month" && i.start ? i.start : formatDate(now.day),
           startMonth: i.every === "month" && i.start ? i.start : thisMonth(now),
+          startSet: Boolean(i.start),
           hasEnd: Boolean(i.end),
           end: i.end ?? formatDate(now.day + 30),
         }),
@@ -169,7 +174,7 @@ export interface FieldErrors {
 
 export function fieldErrors(d: DraftItem, siblings: DraftItem[]): FieldErrors {
   const e: FieldErrors = {}
-  if (d.name.trim() === "") e.name = "名稱不能空白。"
+  if (isBlank(d.name)) e.name = "名稱不能空白。"
   else if (/[\x00-\x1F]/.test(d.name)) e.name = "名稱不能有換行或 tab。"
   else if (siblings.some((s) => s.id !== d.id && s.name === d.name)) e.name = "同一個群組裡已經有這個名稱，換一個。"
 
@@ -184,7 +189,7 @@ export function fieldErrors(d: DraftItem, siblings: DraftItem[]): FieldErrors {
   }
   if (d.hasEnd) {
     const end = parseDate(d.end)
-    const start = d.every === "month" ? parseMonth(d.startMonth) : parseDate(d.startDate)
+    const start = !usesStart(d) ? null : d.every === "month" ? parseMonth(d.startMonth) : parseDate(d.startDate)
     if (end === null) e.end = "請選結束的日期。"
     else if (start !== null && end < start) e.end = "結束日不能早於開始日。"
   }
@@ -194,11 +199,8 @@ export function fieldErrors(d: DraftItem, siblings: DraftItem[]): FieldErrors {
 export const hasErrors = (e: FieldErrors) => Object.keys(e).length > 0
 
 export function exportErrors(draft: Draft): string[] {
-  const errors = validateConfig(JSON.parse(configToJson(toConfig(draft))))
-  for (const g of draft.groups) {
-    if (g.name.trim() === "") errors.push("有群組沒有名稱。")
-  }
-  return errors
+  const all = { groups: draft.groups.map((g) => ({ name: g.name, items: g.items.map(toItem) })) }
+  return validateConfig(JSON.parse(JSON.stringify(all)))
 }
 
 export function describeItem(d: DraftItem): string {

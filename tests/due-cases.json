@@ -304,5 +304,78 @@
   },
   "date": "2026-12-01",
   "due": true
+ },
+ {
+  "label": "monthly last in leap year",
+  "item": {
+   "every": "month",
+   "interval": 1,
+   "day": "last"
+  },
+  "date": "2028-02-29",
+  "due": true
+ },
+ {
+  "label": "monthly last in leap year",
+  "item": {
+   "every": "month",
+   "interval": 1,
+   "day": "last"
+  },
+  "date": "2028-02-28",
+  "due": false
+ },
+ {
+  "label": "day 29 in February",
+  "item": {
+   "every": "month",
+   "interval": 1,
+   "day": 29
+  },
+  "date": "2027-02-28",
+  "due": false
+ },
+ {
+  "label": "day 29 in February",
+  "item": {
+   "every": "month",
+   "interval": 1,
+   "day": 29
+  },
+  "date": "2028-02-29",
+  "due": true
+ },
+ {
+  "label": "weekly with start",
+  "item": {
+   "every": "week",
+   "interval": 1,
+   "weekday": "thu",
+   "start": "2026-12-10"
+  },
+  "date": "2026-12-03",
+  "due": false
+ },
+ {
+  "label": "weekly with start",
+  "item": {
+   "every": "week",
+   "interval": 1,
+   "weekday": "thu",
+   "start": "2026-12-10"
+  },
+  "date": "2026-12-10",
+  "due": true
+ },
+ {
+  "label": "weekly with start",
+  "item": {
+   "every": "week",
+   "interval": 1,
+   "weekday": "thu",
+   "start": "2026-12-10"
+  },
+  "date": "2026-12-17",
+  "due": true
  }
 ]
