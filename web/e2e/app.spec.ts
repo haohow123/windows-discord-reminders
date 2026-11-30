@@ -231,3 +231,32 @@ test("不要的提醒直接刪掉，就不會寫進 reminders.json", async ({ pa
   expect(json.groups[0].items.map((i: { name: string }) => i.name)).not.toContain("每週任務")
 })
 
+
+test("複製：在原本那一列下面多一份同週期的提醒，直接打字改名", async ({ page }) => {
+  await open(page, /每週 BOSS/)
+  await editor(page).getByLabel("時間").fill("21:00")
+  await list(page).getByRole("button", { name: "複製" }).click()
+
+  // 副本在原本那一列正下方，展開中，名稱欄已選取
+  const names = await items(page).locator("[data-row-name]").allTextContents()
+  expect(names.map((n) => n.trim()).slice(1, 3)).toEqual(["每週 BOSS", "每週 BOSS（複本）"])
+  await expect(row(page, "每週 BOSS（複本）")).toContainText("每週三 21:00")
+  const name = editor(page).getByRole("textbox", { name: "提醒名稱" })
+  await expect(name).toBeFocused()
+  await page.keyboard.type("每週任務（另一個）")
+  await expect(name).toHaveValue("每週任務（另一個）")
+  await expect(list(page)).toContainText("共 8 個提醒")
+
+  // 再複製原本那一項，名稱不會撞
+  await open(page, /每週 BOSS/)
+  await list(page).getByRole("button", { name: "複製" }).click()
+  await expect(row(page, "每週 BOSS（複本）")).toHaveCount(1)
+  await expect(editor(page).getByRole("textbox", { name: "提醒名稱" })).toHaveValue("每週 BOSS（複本）")
+})
+
+test("新增提醒：展開後名稱欄已選取，直接打字", async ({ page }) => {
+  await list(page).getByRole("button", { name: "新增提醒" }).click()
+  await expect(editor(page).getByRole("textbox", { name: "提醒名稱" })).toBeFocused()
+  await page.keyboard.type("洗澡")
+  await expect(row(page, "洗澡")).toBeVisible()
+})

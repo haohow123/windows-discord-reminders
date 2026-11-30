@@ -55,7 +55,23 @@ export function App() {
     if (!g) return
     const created = blankItem(now, { name: uniqueName("新提醒", g.items.map((i) => i.name)) })
     updateGroups((gs) => gs.map((x) => (x.id === groupId ? { ...x, items: [...x.items, created] } : x)))
-    select({ groupId, itemId: created.id })
+    select({ groupId, itemId: created.id, focusName: true })
+  }
+
+  // 複製：放在原本那一列正下方，名稱加上「（複本）」，其他設定都一樣
+  const duplicateItem = (groupId: string, itemId: string) => {
+    const g = draft.groups.find((x) => x.id === groupId)
+    const source = g?.items.find((i) => i.id === itemId)
+    if (!g || !source) return
+    const copy = { ...source, id: newId(), name: uniqueName(`${source.name}（複本）`, g.items.map((i) => i.name)) }
+    updateGroups((gs) =>
+      gs.map((x) => {
+        if (x.id !== groupId) return x
+        const at = x.items.findIndex((i) => i.id === itemId)
+        return { ...x, items: [...x.items.slice(0, at + 1), copy, ...x.items.slice(at + 1)] }
+      }),
+    )
+    select({ groupId, itemId: copy.id, focusName: true })
   }
 
   const deleteItem = (groupId: string, itemId: string) => {
@@ -68,7 +84,7 @@ export function App() {
     const created = blankItem(now, { name: "新提醒" })
     const id = newId()
     updateGroups((gs) => [...gs, { id, name, items: [created] }])
-    select({ groupId: id, itemId: created.id })
+    select({ groupId: id, itemId: created.id, focusName: true })
   }
 
   const replace = (d: Draft) => {
@@ -108,6 +124,7 @@ export function App() {
           onSelect={select}
           onChangeItem={updateItem}
           onDeleteItem={deleteItem}
+          onDuplicateItem={duplicateItem}
           onAddItem={addItem}
           onAddGroup={addGroup}
           onRenameGroup={(id, name) => updateGroups((gs) => gs.map((g) => (g.id === id ? { ...g, name } : g)))}

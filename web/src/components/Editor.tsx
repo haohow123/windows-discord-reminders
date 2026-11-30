@@ -1,5 +1,5 @@
-import { useId, useState } from "react"
-import { Trash2 } from "lucide-react"
+import { useEffect, useId, useRef, useState } from "react"
+import { Copy, Trash2 } from "lucide-react"
 import { cn } from "cn"
 import {
   AlertDialog,
@@ -40,6 +40,10 @@ interface Props {
   /** 改了就直接寫回清單（跟 Discord 的設定頁一樣，沒有儲存按鈕） */
   onChange: (patch: Partial<DraftItem>) => void
   onDelete: () => void
+  /** 在下面加一份一樣週期的副本 */
+  onDuplicate: () => void
+  /** 剛新增或複製出來時，選取名稱欄，直接打字就能取代 */
+  focusName?: boolean
 }
 
 const EVERY_ITEMS = (Object.keys(EVERY_LABEL) as Every[]).map((value) => ({ value, label: EVERY_LABEL[value] }))
@@ -101,8 +105,12 @@ function SlotSelect({
 const companionText = (o: Occurrence) => o.companions.map((c) => `【${c.group}】${c.name}`).join("、")
 
 /** 清單裡展開的那一列：直接在原地修改 */
-export function ItemEditor({ id, draft, group, item, now, onChange, onDelete }: Props) {
+export function ItemEditor({ id, draft, group, item, now, onChange, onDelete, onDuplicate, focusName }: Props) {
   const nameId = useId()
+  const nameRef = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (focusName) nameRef.current?.select()
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const errorsId = useId()
   const [confirmDelete, setConfirmDelete] = useState(false)
 
@@ -124,6 +132,7 @@ export function ItemEditor({ id, draft, group, item, now, onChange, onDelete }: 
           </span>
           <input
             id={nameId}
+            ref={nameRef}
             value={item.name}
             onChange={(e) => onChange({ name: e.target.value })}
             aria-invalid={Boolean(errors.name) || undefined}
@@ -267,8 +276,12 @@ export function ItemEditor({ id, draft, group, item, now, onChange, onDelete }: 
         </div>
       ) : null}
 
-      {/* 刪除放在最下面，跟 Discord 的設定頁一樣 */}
-      <div className="border-t border-rim/60 pt-3">
+      {/* 複製和刪除放在最下面，跟 Discord 的設定頁一樣 */}
+      <div className="flex flex-wrap items-center gap-2 border-t border-rim/60 pt-3">
+        <Button variant="outline" size="sm" onClick={onDuplicate}>
+          <Copy data-icon="inline-start" />
+          複製
+        </Button>
         <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
           <AlertDialogTrigger render={<Button size="sm" className="bg-danger-solid text-white hover:bg-danger-solid/85" />}>
             <Trash2 data-icon="inline-start" />

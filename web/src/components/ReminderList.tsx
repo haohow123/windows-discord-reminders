@@ -11,6 +11,8 @@ import { Panel } from "./Panel"
 export interface Selection {
   groupId: string
   itemId: string
+  /** 剛新增或複製：展開後選取名稱欄 */
+  focusName?: boolean
 }
 
 interface Props {
@@ -21,6 +23,7 @@ interface Props {
   onSelect: (s: Selection | null) => void
   onChangeItem: (groupId: string, itemId: string, patch: Partial<DraftItem>) => void
   onDeleteItem: (groupId: string, itemId: string) => void
+  onDuplicateItem: (groupId: string, itemId: string) => void
   onAddItem: (groupId: string) => void
   onAddGroup: () => void
   onRenameGroup: (groupId: string, name: string) => void
@@ -155,6 +158,8 @@ export function ReminderList(props: Props) {
                           now={now}
                           onChange={(patch) => props.onChangeItem(group.id, item.id, patch)}
                           onDelete={() => props.onDeleteItem(group.id, item.id)}
+                          onDuplicate={() => props.onDuplicateItem(group.id, item.id)}
+                          focusName={selected?.focusName}
                         />
                       ) : null}
                     </li>
