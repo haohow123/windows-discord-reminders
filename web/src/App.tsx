@@ -40,10 +40,7 @@ export function App() {
   useEffect(() => setStorageOk(saveDraft(draft)), [draft])
   useEffect(
     () =>
-      watchDraft((d) => {
-        setDraft(d)
-        setSelected(null)
-      }),
+      watchDraft((d) => replace(d)),
     [],
   )
 
@@ -51,7 +48,7 @@ export function App() {
   const next = batches[0]
 
   const updateGroups = (fn: (groups: Draft["groups"]) => Draft["groups"]) =>
-    setDraft((d) => ({ ...d, source: d.source && { ...d.source, edited: true }, groups: fn(d.groups) }))
+    setDraft((d) => ({ ...d, source: { ...d.source, edited: true }, groups: fn(d.groups) }))
 
   const updateItem = (groupId: string, itemId: string, patch: Partial<DraftItem>) =>
     updateGroups((gs) =>
@@ -116,7 +113,7 @@ export function App() {
           {next ? (
             <p className="font-display text-lg font-semibold text-mint tabular-nums">
               {shortDate(next.day, now)} {next.time}
-              <span className="ml-2 font-sans text-sm font-normal text-foreground">共 {next.reminders.length} 項</span>
+              <span className="ml-2 font-sans text-sm font-normal text-foreground">共 {next.reminders.length} 個提醒</span>
             </p>
           ) : (
             <p className="text-sm">7 天內沒有</p>

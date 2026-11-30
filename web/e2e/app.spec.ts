@@ -336,7 +336,7 @@ test("刪除後，鍵盤焦點移到相鄰的那一列；群組空了就移到�
   await page.getByRole("alertdialog").getByRole("button", { name: "刪除" }).click()
   await expect(addItem).toBeFocused()
 
-  await list(page).getByRole("button", { name: "刪除群組 原神" }).click()
+  await list(page).getByRole("button", { name: "刪除群組「原神」" }).click()
   await expect(list(page).getByRole("button", { name: /新增群組/ })).toBeFocused()
 })
 
@@ -502,7 +502,7 @@ test("記事本存成 Unicode（UTF-16）的檔案也能匯入", async ({ page }
 
 test("讀不懂的檔案不會說 install.ps1 也會拒絕", async ({ page }) => {
   await flow(page).locator('input[type="file"]').setInputFiles({ name: "bad.json", mimeType: "application/json", buffer: Buffer.from("{groups:[]}") })
-  await expect(flow(page).getByRole("alert")).toContainText("不是網頁看得懂的 JSON")
+  await expect(flow(page).getByRole("alert")).toContainText("讀不懂這個檔案")
   await expect(flow(page).getByRole("alert")).not.toContainText("install.ps1")
 })
 
@@ -535,4 +535,44 @@ test("存在瀏覽器裡的資料壞掉時，改用預設清單、不會整頁�
   )
   await page.reload()
   await expect(items(page)).toHaveCount(7)
+})
+
+test("瀏覽器不讓複製 JSON 時，提示改用下載", async ({ page }) => {
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: () => Promise.reject(new Error("blocked")) } })
+  })
+  await flow(page).getByRole("button", { name: "複製 JSON" }).click()
+  await expect(flow(page)).toContainText("請改用「下載 reminders.json」")
+})
+
+test("有提醒要修正時，步驟 3 用白話說明，不列出 name、time 這種欄位名稱", async ({ page }) => {
+  await open(page, /每週 BOSS/)
+  await editor(page).getByRole("textbox", { name: "提醒名稱" }).fill("")
+  await expect(flow(page)).toContainText("還有 1 個提醒要修正")
+  await expect(flow(page)).not.toContainText("name 必須是非空字串")
+  await expect(downloadButton(page)).toBeDisabled()
+})
+
+test("沒有空格的長檔名、長名稱不會把手機上的對話框和頁面撐寬", async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 900 })
+  const longName = "maplestory_reminders_backup_" + "x".repeat(120) + ".json"
+  await flow(page).locator('input[type="file"]').setInputFiles({ name: longName, mimeType: "application/json", buffer: readFileSync(examplePath) })
+  const dialog = page.getByRole("alertdialog")
+  await expect(dialog).toBeVisible()
+  const fits = await dialog.evaluate((el) => {
+    const box = el.getBoundingClientRect()
+    return [...el.querySelectorAll("h2, p, button")].every((c) => c.getBoundingClientRect().right <= box.right + 1)
+  })
+  expect(fits).toBe(true)
+  await dialog.getByRole("button", { name: "匯入" }).click()
+  await expect(items(page)).toHaveCount(5)
+  await expect(flow(page)).toContainText("maplestory_reminders_backup_")
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})
+
+test("群組名稱只有 .NET 認定的空白（U+0085）時，在原地提示", async ({ page }) => {
+  await list(page).getByRole("button", { name: "修改群組名稱「楓之谷」" }).click()
+  await list(page).getByRole("textbox", { name: "群組名稱" }).fill(String.fromCharCode(0x85))
+  await page.keyboard.press("Enter")
+  await expect(list(page).getByRole("alert")).toContainText("名稱不能只有空白")
 })

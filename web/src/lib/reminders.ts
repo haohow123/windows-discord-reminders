@@ -124,14 +124,14 @@ const CONTROL_CHARS = /[\x00-\x1F]/
 
 class DuplicateKeyError extends Error {}
 
+const originalKeys = new WeakMap<object, Map<string, string>>()
+const shownKey = (obj: object, key: string) => originalKeys.get(obj)?.get(key) ?? key
+
 /**
  * PowerShell 讀進來的 PSCustomObject，欄位名稱不分大小寫（"Name" 也算 name）。
  * 這裡把所有物件的欄位名稱轉成小寫，讓檢查結果跟 install.ps1 一樣。
  * Windows PowerShell 5.1 的 ConvertFrom-Json 遇到只差大小寫的重複欄位會直接失敗，這裡也一樣。
  */
-const originalKeys = new WeakMap<object, Map<string, string>>()
-const shownKey = (obj: object, key: string) => originalKeys.get(obj)?.get(key) ?? key
-
 export function normalizeKeys(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(normalizeKeys)
   if (!isObject(value)) return value

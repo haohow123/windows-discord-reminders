@@ -41,6 +41,7 @@ describe("匯出", () => {
   })
   it("清單裡的提醒全部匯出；沒有提醒的群組不匯出", () => {
     const draft: Draft = {
+      source: { kind: "preset" },
       groups: [
         { id: "1", name: "A", items: [blankItem(now, { name: "x" }), blankItem(now, { name: "y" })] },
         { id: "2", name: "B", items: [] },
@@ -49,7 +50,7 @@ describe("匯出", () => {
     expect(toConfig(draft)).toEqual({ groups: [{ name: "A", items: draft.groups[0]!.items.map(toItem) }] })
   })
   it("間隔不是整數時，匯出前的檢查會報錯", () => {
-    const draft: Draft = { groups: [{ id: "1", name: "A", items: [blankItem(now, { name: "x", interval: "abc" })] }] }
+    const draft: Draft = { source: { kind: "preset" }, groups: [{ id: "1", name: "A", items: [blankItem(now, { name: "x", interval: "abc" })] }] }
     expect(exportErrors(draft).some((e) => e.includes("interval"))).toBe(true)
   })
 })
@@ -121,6 +122,7 @@ describe("文字描述", () => {
 
 describe("預覽", () => {
   const draft: Draft = {
+    source: { kind: "preset" },
     groups: [
       {
         id: "g",
@@ -149,7 +151,7 @@ describe("預覽", () => {
     expect(occ[0]!.companions.map((c) => c.name)).toEqual(["每日任務"])
   })
   it("表單有錯的提醒不放進預覽", () => {
-    const broken: Draft = { groups: [{ id: "g", name: "g", items: [blankItem(now, { name: "", time: "23:00" })] }] }
+    const broken: Draft = { source: { kind: "preset" }, groups: [{ id: "g", name: "g", items: [blankItem(now, { name: "", time: "23:00" })] }] }
     expect(upcomingBatches(broken, now)).toEqual([])
   })
 })
@@ -182,6 +184,7 @@ describe("匯入再匯出不會改變 start", () => {
 describe("匯出前的檢查", () => {
   it("群組編號跟畫面上一樣（空群組也算），同一個問題只報一次", () => {
     const draft: Draft = {
+      source: { kind: "preset" },
       groups: [
         { id: "1", name: "空的", items: [] },
         { id: "2", name: "A", items: [blankItem(now, { name: "x" })] },
@@ -195,7 +198,16 @@ describe("匯出前的檢查", () => {
     expect(fieldErrors(i, [i]).name).toBeDefined()
   })
   it("群組名稱是 U+FEFF 時 PowerShell 接受，網頁也接受", () => {
-    const draft: Draft = { groups: [{ id: "1", name: "\uFEFF", items: [blankItem(now, { name: "x" })] }] }
+    const draft: Draft = { source: { kind: "preset" }, groups: [{ id: "1", name: "\uFEFF", items: [blankItem(now, { name: "x" })] }] }
     expect(exportErrors(draft)).toEqual([])
+  })
+})
+
+describe("開始日的錯誤訊息", () => {
+  it("月份類說「月份」，其他說「日期」", () => {
+    const month = blankItem(now, { name: "m", every: "month", interval: "3", startMonth: "" })
+    const day = blankItem(now, { name: "d", every: "day", interval: "3", startDate: "" })
+    expect(fieldErrors(month, [month]).start).toBe("請選開始的月份。")
+    expect(fieldErrors(day, [day]).start).toBe("請選開始的日期。")
   })
 })

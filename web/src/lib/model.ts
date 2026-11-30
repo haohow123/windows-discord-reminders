@@ -44,11 +44,10 @@ export type DraftSource = ({ kind: "preset" } | { kind: "file"; name: string }) 
 
 export interface Draft {
   groups: DraftGroup[]
-  source?: DraftSource
+  source: DraftSource
 }
 
-export function describeSource(source: DraftSource | undefined): string {
-  if (!source) return "上次在這個瀏覽器編輯的清單"
+export function describeSource(source: DraftSource): string {
   const base = source.kind === "preset" ? "楓之谷預設清單" : `匯入的 ${source.name}`
   return source.edited ? `${base}（已修改）` : base
 }
@@ -186,7 +185,7 @@ export function fieldErrors(d: DraftItem, siblings: DraftItem[]): FieldErrors {
 
   if (usesStart(d)) {
     const ok = d.every === "month" ? parseMonth(d.startMonth) !== null : parseDate(d.startDate) !== null
-    if (!ok) e.start = "請選開始的日期。"
+    if (!ok) e.start = d.every === "month" ? "請選開始的月份。" : "請選開始的日期。"
   }
   if (d.hasEnd) {
     const end = parseDate(d.end)
@@ -201,7 +200,7 @@ export const hasErrors = (e: FieldErrors) => Object.keys(e).length > 0
 
 export function exportErrors(draft: Draft): string[] {
   const all = { groups: draft.groups.map((g) => ({ name: g.name, items: g.items.map(toItem) })) }
-  return validateConfig(JSON.parse(JSON.stringify(all)))
+  return validateConfig(all)
 }
 
 export function describeItem(d: DraftItem): string {
@@ -286,13 +285,17 @@ function looksLikeItem(i: unknown): i is DraftItem {
     isString(d.startMonth) &&
     typeof d.hasEnd === "boolean" &&
     isString(d.end) &&
-    (d.startSet === undefined || typeof d.startSet === "boolean")
+    typeof d.startSet === "boolean"
   )
 }
 
 function looksLikeDraft(v: unknown): v is Draft {
   if (typeof v !== "object" || v === null || !Array.isArray((v as Draft).groups)) return false
   const groups = (v as Draft).groups
+  const source = (v as { source?: unknown }).source as Record<string, unknown> | undefined
+  const sourceOk =
+    typeof source === "object" && source !== null && (source.kind === "preset" || (source.kind === "file" && isString(source.name)))
+  if (!sourceOk) return false
   const ok = groups.every((g) => typeof g === "object" && g !== null && isString(g.id) && isString(g.name) && Array.isArray(g.items) && g.items.every(looksLikeItem))
   if (!ok) return false
   const ids = [...groups.map((g) => g.id), ...groups.flatMap((g) => g.items.map((i) => i.id))]
@@ -304,7 +307,7 @@ export function loadDraft(): Draft | null {
     const raw = localStorage.getItem(STORAGE_KEY)
     if (!raw) return null
     const v: unknown = JSON.parse(raw)
-    return looksLikeDraft(v) ? { ...v, groups: v.groups.map((g) => ({ ...g, items: g.items.map((i) => ({ ...i, startSet: Boolean(i.startSet) })) })) } : null
+    return looksLikeDraft(v) ? v : null
   } catch {
     return null
   }

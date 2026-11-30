@@ -5,7 +5,7 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { describeItem, fieldErrors, hasErrors, type Draft, type DraftItem } from "@/lib/model"
-import type { LocalNow } from "@/lib/reminders"
+import { isBlank, type LocalNow } from "@/lib/reminders"
 import { ItemEditor } from "./Editor"
 import { Panel } from "./Panel"
 
@@ -59,6 +59,7 @@ function GroupName({
   }, [editing])
 
   const problem = (value: string) => {
+    if (value !== "" && isBlank(value)) return "名稱不能只有空白。"
     if (value !== name && takenNames.includes(value)) return `已經有叫「${value}」的群組，換一個名字。`
     if (/[\x00-\x1F]/.test(value)) return "名稱不能有換行或 tab。"
     return null
@@ -211,10 +212,15 @@ export function ReminderList(props: Props) {
                   新增提醒
                 </Button>
                 {group.items.length === 0 ? (
-                  <Button variant="ghost" size="icon-sm" aria-label={`刪除群組 ${group.name}`} onClick={() => {
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={`刪除群組「${group.name}」`}
+                    onClick={() => {
                       props.onDeleteGroup(group.id)
                       focusLater("[data-add-group]")
-                    }}>
+                    }}
+                  >
                     <Trash2 />
                   </Button>
                 ) : null}
@@ -253,7 +259,6 @@ export function ReminderList(props: Props) {
                       </AccordionTrigger>
                       <AccordionContent className="pt-1 pb-2">
                         <ItemEditor
-                          id={`editor-${item.id}`}
                           draft={draft}
                           group={group}
                           item={item}

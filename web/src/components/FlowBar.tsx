@@ -27,14 +27,14 @@ type Pending = { kind: "import"; config: ReminderConfig; fileName: string } | { 
 
 function ErrorBox({ title, errors }: { title: string; errors: string[] }) {
   return (
-    <div role="alert" className="mt-3 rounded-lg border border-destructive/50 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+    <div role="alert" className="mt-3 rounded-lg border border-destructive/50 bg-destructive/10 px-3 py-2 text-sm [overflow-wrap:anywhere] text-destructive">
       <p className="flex items-center gap-1.5 font-bold">
         <TriangleAlert className="size-4 shrink-0" aria-hidden />
         {title}
       </p>
       <ul className="mt-1 list-disc pl-5">
-        {errors.map((e) => (
-          <li key={e}>{e}</li>
+        {errors.map((e, i) => (
+          <li key={i}>{e}</li>
         ))}
       </ul>
     </div>
@@ -91,12 +91,15 @@ export function FlowBar({ draft, onImport, onReset }: Props) {
     }
     const parsed = parseConfigText(text)
     if (parsed.errors.length > 0) {
-      setImportErrors({ title: "這個檔案不是網頁看得懂的 JSON（請存成 UTF-8 的標準 JSON）：", errors: parsed.errors })
+      setImportErrors({
+        title: "讀不懂這個檔案，沒有匯入。網頁只接受標準 JSON，常見原因是最後一項後面多了逗號；用記事本改好再匯入：",
+        errors: parsed.errors,
+      })
       return
     }
     const errs = validateConfig(parsed.value)
     if (errs.length > 0) {
-      setImportErrors({ title: "這個檔案沒有匯入，install.ps1 也會拒絕它：", errors: errs })
+      setImportErrors({ title: "沒有匯入：這個檔案有下面的問題，install.ps1 也會拒絕它。改好再匯入，或改用楓之谷預設重新設定：", errors: errs })
       return
     }
     setImportErrors(null)
@@ -125,12 +128,12 @@ export function FlowBar({ draft, onImport, onReset }: Props) {
     announce(setExportStatus, "已下載 reminders.json。")
   }
 
-  async function copy(text: string, done: string) {
+  async function copy(text: string, done: string, blocked: string) {
     try {
       await navigator.clipboard.writeText(text)
       announce(setExportStatus, done)
     } catch {
-      announce(setExportStatus, "瀏覽器不允許複製，請手動選取。")
+      announce(setExportStatus, blocked)
     }
   }
 
@@ -142,7 +145,7 @@ export function FlowBar({ draft, onImport, onReset }: Props) {
       <ol className="grid divide-y divide-rim/60 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,1.25fr)] lg:divide-x lg:divide-y-0">
         <Step n={1} title="開始">
           <p className="mt-1 text-sm text-text-dim">
-            目前是<span className="font-medium text-foreground">{describeSource(draft.source)}</span>。已經有 reminders.json 的話，匯入它接著改。
+            目前是<span className="font-medium [overflow-wrap:anywhere] text-foreground">{describeSource(draft.source)}</span>。已經有 reminders.json 的話，匯入它接著改。
           </p>
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <input
@@ -168,7 +171,7 @@ export function FlowBar({ draft, onImport, onReset }: Props) {
             </Button>
           </div>
           {importErrors ? <ErrorBox title={importErrors.title} errors={importErrors.errors} /> : null}
-          <p aria-live="polite" className="mt-2 text-sm text-mint">
+          <p aria-live="polite" className="mt-2 text-sm [overflow-wrap:anywhere] text-mint">
             {importStatus}
           </p>
         </Step>
@@ -187,31 +190,50 @@ export function FlowBar({ draft, onImport, onReset }: Props) {
               <FileDown data-icon="inline-start" />
               下載 reminders.json
             </Button>
-            <Button size="lg" variant="outline" onClick={() => void copy(json, "已複製 json。")} disabled={errors.length > 0}>
+            <Button
+              size="lg"
+              variant="outline"
+              onClick={() => void copy(json, "已複製 JSON。", "瀏覽器不允許複製，請改用「下載 reminders.json」。")}
+              disabled={errors.length > 0}
+            >
               <Copy data-icon="inline-start" />
-              複製 json
+              複製 JSON
             </Button>
           </div>
-          {errors.length > 0 ? <ErrorBox title="先修正這些地方才能下載：" errors={errors} /> : null}
+          {errors.length > 0 && broken > 0 ? (
+            <p role="alert" className="mt-3 text-sm font-medium text-destructive">
+              還有 {broken} 個提醒要修正（清單裡標「要修正」的那幾列），改好才能下載。
+            </p>
+          ) : errors.length > 0 ? (
+            <ErrorBox title="先修正這些地方才能下載：" errors={errors} />
+          ) : null}
           <p className="mt-3 text-sm text-text-dim">
-            放進{" "}
+            第一次用：到{" "}
             <a href={REPO} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 text-gold underline underline-offset-4">
               windows-discord-reminders
               <ExternalLink className="size-3" aria-hidden />
               <span className="sr-only">（在新分頁開啟）</span>
             </a>{" "}
-            資料夾，執行下面的指令。第一次用要先下載這個資料夾（Code → Download ZIP），並把 <code translate="no">.env.example</code> 複製成{" "}
-            <code translate="no">.env</code>、填入 Discord 的 Webhook 網址。
+            按 Code → Download ZIP 下載並解壓縮，把 <code translate="no">.env.example</code> 複製成 <code translate="no">.env</code>、填入 Discord 的
+            Webhook 網址。
+          </p>
+          <p className="mt-1 text-sm text-text-dim">
+            之後每次改完：把 reminders.json 放進那個資料夾，在資料夾裡開 PowerShell 執行：
           </p>
           <div className="mt-2 flex items-start gap-2">
-            <pre translate="no" className="min-w-0 flex-1 rounded bg-ink px-2 py-1.5 text-xs break-all whitespace-pre-wrap">
+            <pre translate="no" className="min-w-0 flex-1 rounded bg-ink px-2 py-1.5 text-xs break-words whitespace-pre-wrap">
               {INSTALL}
             </pre>
-            <Button variant="ghost" size="icon-sm" aria-label="複製安裝指令" onClick={() => void copy(INSTALL, "已複製安裝指令。")}>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="複製安裝指令"
+              onClick={() => void copy(INSTALL, "已複製安裝指令。", "瀏覽器不允許複製，請手動選取上面的指令。")}
+            >
               <Copy />
             </Button>
           </div>
-          <p aria-live="polite" className="mt-2 text-sm text-mint">
+          <p aria-live="polite" className="mt-2 text-sm [overflow-wrap:anywhere] text-mint">
             {exportStatus}
           </p>
         </Step>
@@ -220,7 +242,7 @@ export function FlowBar({ draft, onImport, onReset }: Props) {
       <AlertDialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>{pending?.kind === "reset" ? "改用楓之谷預設清單？" : `匯入 ${pending?.kind === "import" ? pending.fileName : ""}？`}</AlertDialogTitle>
+            <AlertDialogTitle className="[overflow-wrap:anywhere]">{pending?.kind === "reset" ? "改用楓之谷預設清單？" : `匯入 ${pending?.kind === "import" ? pending.fileName : ""}？`}</AlertDialogTitle>
             <AlertDialogDescription>
               {pending?.kind === "reset"
                 ? "目前清單會換成楓之谷的預設項目，你做的修改會不見。"

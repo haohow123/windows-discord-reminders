@@ -32,7 +32,6 @@ import {
 import { WEEKDAYS, fromDayNumber, parseMonth, type Every, type LocalNow, type Weekday } from "@/lib/reminders"
 
 interface Props {
-  id: string
   draft: Draft
   group: DraftGroup
   item: DraftItem
@@ -100,7 +99,7 @@ function SlotSelect({
 
 const companionText = (o: Occurrence) => o.companions.map((c) => `【${c.group}】${c.name}`).join("、")
 
-export function ItemEditor({ id, draft, group, item, now, onChange, onDelete, onDuplicate, focusName }: Props) {
+export function ItemEditor({ draft, group, item, now, onChange, onDelete, onDuplicate, focusName }: Props) {
   const nameId = useId()
   const nameRef = useRef<HTMLInputElement>(null)
   useEffect(() => {
@@ -115,7 +114,7 @@ export function ItemEditor({ id, draft, group, item, now, onChange, onDelete, on
   const errorList = Object.values(errors)
 
   return (
-    <section id={id} aria-label="編輯提醒" className="flex flex-col gap-4 rounded-lg border border-rim bg-ink/60 p-4">
+    <section aria-label="編輯提醒" className="flex flex-col gap-4 rounded-lg border border-rim bg-ink/60 p-4">
       <div className="flex flex-col gap-1">
         <label htmlFor={nameId} className="text-sm text-text-dim">
           提醒名稱
@@ -149,7 +148,7 @@ export function ItemEditor({ id, draft, group, item, now, onChange, onDelete, on
           value={item.interval}
           onChange={(e) => onChange({ interval: e.target.value.replace(/[^\d]/g, "") })}
           aria-invalid={Boolean(errors.interval) || undefined}
-                aria-describedby={errors.interval ? errorsId : undefined}
+          aria-describedby={errors.interval ? errorsId : undefined}
           className={cn(slot, "w-auto min-w-11 px-3 text-center [field-sizing:content] dark:bg-slot")}
         />
         <SlotSelect label="單位" value={item.every} items={EVERY_ITEMS} onChange={(v) => onChange({ every: v as Every })} />
@@ -173,7 +172,7 @@ export function ItemEditor({ id, draft, group, item, now, onChange, onDelete, on
           value={item.time}
           onChange={(e) => onChange({ time: e.target.value })}
           aria-invalid={Boolean(errors.time) || undefined}
-                aria-describedby={errors.time ? errorsId : undefined}
+          aria-describedby={errors.time ? errorsId : undefined}
           className={cn(slot, "w-auto px-3 dark:bg-slot")}
         />
       </div>
@@ -212,13 +211,16 @@ export function ItemEditor({ id, draft, group, item, now, onChange, onDelete, on
 
         <div className="flex flex-wrap items-center gap-2">
           <label className="flex items-center gap-2">
-            <Checkbox checked={item.hasEnd} onCheckedChange={(checked) =>
+            <Checkbox
+              checked={item.hasEnd}
+              onCheckedChange={(checked) =>
                 onChange(
                   checked
                     ? { hasEnd: true, ...(item.startSet ? {} : { startSet: true, startFromEnd: true }) }
                     : { hasEnd: false, ...(item.startFromEnd ? { startSet: false, startFromEnd: false } : {}) },
                 )
-              } />
+              }
+            />
             有結束日（限期活動）
           </label>
           {item.hasEnd ? (
@@ -252,7 +254,7 @@ export function ItemEditor({ id, draft, group, item, now, onChange, onDelete, on
       {!broken ? (
         <div className="border-t border-rim/60 pt-3 text-sm">
           {occurrences.length === 0 ? (
-            <p className="text-text-dim">十年內都不會發。檢查一下開始、結束日和日期設定。</p>
+            <p className="text-text-dim">之後都不會再發。檢查開始日和結束日。</p>
           ) : (
             <>
               <h4 className="mb-1.5 font-bold text-text-dim">下次</h4>
@@ -289,7 +291,7 @@ export function ItemEditor({ id, draft, group, item, now, onChange, onDelete, on
           </AlertDialogTrigger>
           <AlertDialogContent>
             <AlertDialogHeader>
-              <AlertDialogTitle>刪除「{item.name || "未命名"}」？</AlertDialogTitle>
+              <AlertDialogTitle className="[overflow-wrap:anywhere]">刪除「{item.name || "（未命名）"}」？</AlertDialogTitle>
               <AlertDialogDescription>刪除後沒辦法復原，也不會再寫進 reminders.json。</AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
