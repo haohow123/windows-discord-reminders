@@ -1,5 +1,5 @@
-import { useEffect, useRef } from "react"
-import { ChevronUp, CircleHelp, FolderPlus, Pencil, Plus, ScrollText, Trash2 } from "lucide-react"
+import { useEffect, useRef, useState } from "react"
+import { CircleHelp, FolderPlus, Pencil, Plus, ScrollText, Trash2 } from "lucide-react"
 import { cn } from "cn"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -21,6 +21,8 @@ interface Props {
   selected: Selection | null
   onSelect: (s: Selection | null) => void
   onChangeItem: (groupId: string, itemId: string, patch: Partial<DraftItem>) => void
+  onSaveItem: (groupId: string, itemId: string, fields: Omit<DraftItem, "id" | "enabled">) => void
+  onCancelEdit: () => void
   onDeleteItem: (groupId: string, itemId: string) => void
   onAddItem: (groupId: string) => void
   onAddGroup: () => void
@@ -33,6 +35,8 @@ export function ReminderList(props: Props) {
   const total = draft.groups.reduce((n, g) => n + g.items.length, 0)
   const enabled = draft.groups.reduce((n, g) => n + g.items.filter((i) => i.enabled).length, 0)
   const listRef = useRef<HTMLDivElement>(null)
+  // 展開中的那列有沒有還沒儲存的修改；有的話，其他列的「編輯」先不能按
+  const [dirty, setDirty] = useState(false)
 
   // 展開另一列時，上面那列收起會讓畫面跳動；把展開的那列捲回畫面內
   useEffect(() => {
@@ -137,17 +141,22 @@ export function ReminderList(props: Props) {
                             </span>
                           ) : null}
                         </label>
-                        <Button
-                          variant={open ? "secondary" : "ghost"}
-                          size="sm"
-                          aria-expanded={open}
-                          aria-controls={open ? editorId : undefined}
-                          aria-label={`${open ? "收起" : "編輯"}「${item.name || "未命名"}」`}
-                          onClick={() => props.onSelect(open ? null : { groupId: group.id, itemId: item.id })}
-                        >
-                          {open ? <ChevronUp data-icon="inline-start" /> : <Pencil data-icon="inline-start" />}
-                          {open ? "收起" : "編輯"}
-                        </Button>
+                        {open ? (
+                          <span className="shrink-0 rounded-md bg-gold/15 px-2 py-1 text-xs font-bold text-gold">編輯中</span>
+                        ) : (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            disabled={dirty}
+                            title={dirty ? "先儲存或取消目前的修改" : undefined}
+                            aria-expanded={false}
+                            aria-label={`編輯「${item.name || "未命名"}」`}
+                            onClick={() => props.onSelect({ groupId: group.id, itemId: item.id })}
+                          >
+                            <Pencil data-icon="inline-start" />
+                            編輯
+                          </Button>
+                        )}
                       </div>
                       {open ? (
                         <ItemEditor
@@ -156,7 +165,10 @@ export function ReminderList(props: Props) {
                           group={group}
                           item={item}
                           now={now}
-                          onChange={(patch) => props.onChangeItem(group.id, item.id, patch)}
+                          key={item.id}
+                          onSave={(fields) => props.onSaveItem(group.id, item.id, fields)}
+                          onCancel={props.onCancelEdit}
+                          onDirtyChange={setDirty}
                           onDelete={() => props.onDeleteItem(group.id, item.id)}
                         />
                       ) : null}

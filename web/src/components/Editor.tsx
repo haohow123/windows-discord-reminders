@@ -1,5 +1,5 @@
-import { useId, useState } from "react"
-import { Trash2 } from "lucide-react"
+import { useEffect, useId, useState } from "react"
+import { Check, Trash2 } from "lucide-react"
 import { cn } from "cn"
 import {
   AlertDialog,
@@ -37,8 +37,12 @@ interface Props {
   group: DraftGroup
   item: DraftItem
   now: LocalNow
-  onChange: (patch: Partial<DraftItem>) => void
+  /** 儲存：寫回清單。勾選狀態由清單那一列管，不在這裡 */
+  onSave: (fields: Omit<DraftItem, "id" | "enabled">) => void
+  onCancel: () => void
   onDelete: () => void
+  /** 有沒有還沒儲存的修改，讓清單暫停其他列的「編輯」 */
+  onDirtyChange: (dirty: boolean) => void
 }
 
 const EVERY_ITEMS = (Object.keys(EVERY_LABEL) as Every[]).map((value) => ({ value, label: EVERY_LABEL[value] }))
@@ -103,16 +107,31 @@ const TIMING_FIELDS: (keyof DraftItem)[] = ["every", "interval", "weekday", "day
 const companionText = (o: Occurrence) => o.companions.map((c) => `【${c.group}】${c.name}`).join("、")
 
 /** 清單裡展開的那一列：直接在原地修改 */
-export function ItemEditor({ id, draft, group, item, now, onChange: rawChange, onDelete }: Props) {
+export function ItemEditor({ id, draft, group, item: saved, now, onSave, onCancel, onDelete, onDirtyChange }: Props) {
+  // 編輯的是暫存副本，按「儲存」才寫回清單
+  const [staged, setStaged] = useState(saved)
+  const item: DraftItem = { ...staged, enabled: saved.enabled }
   const onChange = (patch: Partial<DraftItem>) =>
-    rawChange(TIMING_FIELDS.some((k) => k in patch) ? { ...patch, unverified: false } : patch)
+    setStaged((prev) => ({ ...prev, ...patch, ...(TIMING_FIELDS.some((k) => k in patch) ? { unverified: false } : {}) }))
+  const dirty = (Object.keys(staged) as (keyof DraftItem)[]).some((k) => k !== "enabled" && staged[k] !== saved[k])
+
+  useEffect(() => onDirtyChange(dirty), [dirty]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => onDirtyChange(false), []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  function save() {
+    const { id: _id, enabled: _enabled, ...fields } = staged
+    onSave(fields)
+  }
   const nameId = useId()
   const errorsId = useId()
   const [confirmDelete, setConfirmDelete] = useState(false)
 
-  const errors = fieldErrors(item, group.items)
+  // 預覽用暫存的內容，讓「下次」和「同一則訊息」邊改邊更新
+  const siblings = group.items.map((i) => (i.id === item.id ? item : i))
+  const previewDraft: Draft = { ...draft, groups: draft.groups.map((g) => (g.id === group.id ? { ...g, items: siblings } : g)) }
+  const errors = fieldErrors(item, siblings)
   const broken = hasErrors(errors)
-  const occurrences = broken ? [] : upcomingFor(item, group.name, draft, now, 3)
+  const occurrences = broken ? [] : upcomingFor(item, group.name, previewDraft, now, 3)
   const errorList = Object.values(errors)
 
   return (
@@ -272,9 +291,9 @@ export function ItemEditor({ id, draft, group, item, now, onChange: rawChange, o
         </div>
       ) : null}
 
-      <div className="-mb-1 flex justify-end border-t border-rim/60 pt-2">
+      <div className="flex flex-wrap items-center gap-2 border-t border-rim/60 pt-3">
         <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
-          <AlertDialogTrigger render={<Button variant="ghost" size="sm" />}>
+          <AlertDialogTrigger render={<Button size="sm" className="bg-danger-solid text-white hover:bg-danger-solid/85" />}>
             <Trash2 data-icon="inline-start" />
             刪除
           </AlertDialogTrigger>
@@ -286,7 +305,7 @@ export function ItemEditor({ id, draft, group, item, now, onChange: rawChange, o
             <AlertDialogFooter>
               <AlertDialogCancel>取消</AlertDialogCancel>
               <AlertDialogAction
-                variant="destructive"
+                className="bg-danger-solid text-white hover:bg-danger-solid/85"
                 onClick={() => {
                   setConfirmDelete(false)
                   onDelete()
@@ -297,6 +316,16 @@ export function ItemEditor({ id, draft, group, item, now, onChange: rawChange, o
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
+        <span className="ml-auto text-sm text-gold" aria-live="polite">
+          {dirty ? "還沒儲存" : ""}
+        </span>
+        <Button variant="outline" size="sm" onClick={onCancel}>
+          取消
+        </Button>
+        <Button size="sm" onClick={save} disabled={broken}>
+          <Check data-icon="inline-start" />
+          儲存
+        </Button>
       </div>
     </section>
   )

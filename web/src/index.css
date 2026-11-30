@@ -24,6 +24,8 @@
   --text: #eceefb;
   --text-dim: #a3a9d6;
   --danger: #ff8a98;
+  /* 實心按鈕（刪除）用的紅，白字對比 4.8:1 */
+  --danger-solid: #dc2626;
 
   --background: var(--ink);
   --foreground: var(--text);
@@ -63,6 +65,7 @@
   --color-gold-ink: var(--gold-ink);
   --color-mint: var(--mint);
   --color-text-dim: var(--text-dim);
+  --color-danger-solid: var(--danger-solid);
 
   --color-ring: var(--ring);
   --color-input: var(--input);
