@@ -48,6 +48,8 @@
   --radius: 0.5rem;
 
   accent-color: var(--gold);
+  /* 先預留捲軸的位置：展開提醒讓頁面變長、捲軸出現時，版面才不會往左晃 */
+  scrollbar-gutter: stable;
   scrollbar-color: var(--rim-bright) var(--ink);
 }
 

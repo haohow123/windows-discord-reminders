@@ -15,7 +15,15 @@ export default defineConfig({
     trace: "retain-on-failure",
   },
   projects: [
-    { name: "desktop", use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 1000 } } },
+    {
+      name: "desktop",
+      use: {
+        ...devices["Desktop Chrome"],
+        viewport: { width: 1440, height: 1000 },
+        // 顯示傳統捲軸（跟 Windows 一樣會佔寬度），才測得出捲軸出現時版面有沒有晃
+        launchOptions: { ignoreDefaultArgs: ["--hide-scrollbars"] },
+      },
+    },
     { name: "mobile", use: { ...devices["Pixel 7"] } },
   ],
   webServer: {

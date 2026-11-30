@@ -322,3 +322,17 @@ test("展開和收起有高度動畫，收起後才移除", async ({ page }) => 
   expect(await clickAndPeek(true)).toContain("accordion-up")
   await expect(list(page).locator("[data-slot=accordion-content]")).toHaveCount(0)
 })
+
+test("展開讓捲軸出現時，版面不會往左晃", async ({ page, isMobile }) => {
+  test.skip(isMobile, "手機的捲軸不佔寬度")
+  // 視窗夠高，一開始沒有捲軸；展開之後頁面變長才出現
+  await page.setViewportSize({ width: 1440, height: 1480 })
+  const hasScrollbar = () => page.evaluate(() => document.documentElement.scrollHeight > innerHeight)
+  expect(await hasScrollbar()).toBe(false)
+  const before = (await list(page).boundingBox())!.x
+
+  await open(page, /每週 BOSS/)
+  await expect(editor(page)).toBeVisible()
+  await expect.poll(hasScrollbar).toBe(true)
+  expect((await list(page).boundingBox())!.x).toBe(before)
+})
