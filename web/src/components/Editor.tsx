@@ -120,7 +120,7 @@ export function ItemEditor({ id, draft, group, item, now, onChange, onDelete, on
   const errorList = Object.values(errors)
 
   return (
-    <section id={id} aria-label="編輯提醒" className="mt-2 flex flex-col gap-4 rounded-lg border border-rim bg-ink/60 p-4">
+    <section id={id} aria-label="編輯提醒" className="flex flex-col gap-4 rounded-lg border border-rim bg-ink/60 p-4">
       {/* 名稱：Discord 上會看到的那一行 */}
       <div className="flex flex-col gap-1">
         <label htmlFor={nameId} className="text-sm text-text-dim">

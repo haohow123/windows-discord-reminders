@@ -22,8 +22,9 @@ test.afterEach(async ({ page }) => {
 const flow = (page: Page) => page.getByRole("region", { name: "使用步驟" })
 const list = (page: Page) => page.getByRole("region", { name: "提醒清單" })
 /** 清單裡的提醒（每一列） */
-const items = (page: Page) => list(page).locator("li[data-item-id]")
-const editor = (page: Page) => page.getByRole("region", { name: "編輯提醒" })
+const items = (page: Page) => list(page).locator("[data-item-id]")
+/** 展開中那一列的編輯區（另一列收起動畫還在播時，畫面上會短暫有兩個） */
+const editor = (page: Page) => page.locator("[data-item-id][data-open]").getByRole("region", { name: "編輯提醒" })
 const upcoming = (page: Page) => page.getByRole("region", { name: "接下來 7 天" })
 /** 名稱以 name 開頭的那一列（只比對列上的名稱，不會比對到別列的「同一則訊息還會有」） */
 const row = (page: Page, name: string) =>
@@ -152,11 +153,11 @@ test("表單有錯時不能下載；修好就可以", async ({ page }) => {
 })
 test("刪除在展開區最下面，是實心的紅色按鈕", async ({ page }) => {
   await open(page, /黑魔法師/)
-  const color = await list(page)
+  const color = await editor(page)
     .getByRole("button", { name: "刪除" })
     .evaluate((el) => getComputedStyle(el).backgroundColor)
   expect(color).toBe("rgb(220, 38, 38)")
-  const deleteBox = await list(page).getByRole("button", { name: "刪除" }).boundingBox()
+  const deleteBox = await editor(page).getByRole("button", { name: "刪除" }).boundingBox()
   const nextBox = await editor(page).getByRole("heading", { name: "下次" }).boundingBox()
   expect(deleteBox!.y).toBeGreaterThan(nextBox!.y)
 })
@@ -180,13 +181,13 @@ test("新增群組：直接進入改名，名稱已選取", async ({ page }) => 
 })
 test("刪除要先確認；取消就不刪", async ({ page }) => {
   await open(page, /黑魔法師/)
-  await list(page).getByRole("button", { name: "刪除" }).click()
+  await editor(page).getByRole("button", { name: "刪除" }).click()
   const dialog = page.getByRole("alertdialog")
   await expect(dialog).toContainText("刪除「黑魔法師」？")
   await dialog.getByRole("button", { name: "取消" }).click()
   await expect(items(page)).toHaveCount(7)
 
-  await list(page).getByRole("button", { name: "刪除" }).click()
+  await editor(page).getByRole("button", { name: "刪除" }).click()
   await page.getByRole("alertdialog").getByRole("button", { name: "刪除" }).click()
   await expect(items(page)).toHaveCount(6)
   await expect(row(page, "黑魔法師")).toHaveCount(0)
@@ -224,7 +225,7 @@ test("一開始全部收起；點一列就在那一列底下展開、再點就�
 
 test("不要的提醒直接刪掉，就不會寫進 reminders.json", async ({ page }) => {
   await open(page, /每週任務/)
-  await list(page).getByRole("button", { name: "刪除" }).click()
+  await editor(page).getByRole("button", { name: "刪除" }).click()
   await page.getByRole("alertdialog").getByRole("button", { name: "刪除" }).click()
   await expect(list(page)).toContainText("共 6 個提醒")
 
@@ -238,7 +239,7 @@ test("不要的提醒直接刪掉，就不會寫進 reminders.json", async ({ pa
 test("複製：在原本那一列下面多一份同週期的提醒，直接打字改名", async ({ page }) => {
   await open(page, /每週 BOSS/)
   await editor(page).getByLabel("時間").fill("21:00")
-  await list(page).getByRole("button", { name: "複製" }).click()
+  await editor(page).getByRole("button", { name: "複製" }).click()
 
   // 副本在原本那一列正下方，展開中，名稱欄已選取
   const names = await items(page).locator("[data-row-name]").allTextContents()
@@ -252,7 +253,7 @@ test("複製：在原本那一列下面多一份同週期的提醒，直接打�
 
   // 再複製原本那一項，名稱不會撞
   await open(page, /每週 BOSS/)
-  await list(page).getByRole("button", { name: "複製" }).click()
+  await editor(page).getByRole("button", { name: "複製" }).click()
   await expect(row(page, "每週 BOSS（複本）")).toHaveCount(1)
   await expect(editor(page).getByRole("textbox", { name: "提醒名稱" })).toHaveValue("每週 BOSS（複本）")
 })
@@ -298,4 +299,26 @@ test("群組改名：用注音選字時按的 Enter 不會儲存", async ({ page
   await expect(input).toHaveValue("楓之")
   await page.keyboard.press("Enter")
   await expect(list(page).getByRole("button", { name: "修改群組名稱「楓之」" })).toBeVisible()
+})
+
+test("展開和收起有高度動畫，收起後才移除", async ({ page }) => {
+  // 在頁面裡點擊後等一個畫格就檢查，避免 Playwright 來回的時間差讓動畫已經播完
+  const clickAndPeek = (expanded: boolean) =>
+    list(page).evaluate(async (root, expanded) => {
+      const trigger = [...root.querySelectorAll<HTMLButtonElement>("[data-slot=accordion-trigger]")].find((b) =>
+        b.textContent?.startsWith("每週 BOSS"),
+      )!
+      if ((trigger.getAttribute("aria-expanded") === "true") !== expanded) throw new Error("unexpected state")
+      trigger.click()
+      await new Promise((r) => requestAnimationFrame(r))
+      const panel = root.querySelector("[data-slot=accordion-content]")
+      return panel ? panel.getAnimations().map((a) => (a as CSSAnimation).animationName) : null
+    }, expanded)
+
+  expect(await clickAndPeek(false)).toContain("accordion-down")
+  await expect(editor(page)).toBeVisible()
+
+  // 收起：動畫播的時候內容還在，播完才移除
+  expect(await clickAndPeek(true)).toContain("accordion-up")
+  await expect(list(page).locator("[data-slot=accordion-content]")).toHaveCount(0)
 })

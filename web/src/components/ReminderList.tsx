@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react"
-import { ChevronDown, ChevronRight, FolderPlus, Pencil, Plus, ScrollText, Trash2 } from "lucide-react"
+import { FolderPlus, Pencil, Plus, ScrollText, Trash2 } from "lucide-react"
 import { cn } from "cn"
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { describeItem, fieldErrors, hasErrors, type Draft, type DraftItem } from "@/lib/model"
@@ -192,40 +193,35 @@ export function ReminderList(props: Props) {
                 這個群組還沒有提醒。按「新增提醒」加一個，或刪掉這個群組。
               </p>
             ) : (
-              <ul className="flex flex-col gap-1">
+              // 點一列就展開或收起（Base UI 的 Accordion，收起時會等動畫播完才移除內容）
+              <Accordion
+                className="gap-1"
+                value={selected?.groupId === group.id ? [selected.itemId] : []}
+                onValueChange={(value) => {
+                  const itemId = value[value.length - 1] as string | undefined
+                  props.onSelect(itemId ? { groupId: group.id, itemId } : null)
+                }}
+              >
                 {group.items.map((item) => {
                   const open = selected?.itemId === item.id
                   const broken = hasErrors(fieldErrors(item, group.items))
-                  const editorId = `editor-${item.id}`
                   return (
-                    <li
+                    <AccordionItem
                       key={item.id}
+                      value={item.id}
                       data-item-id={item.id}
                       className={cn(
-                        "relative scroll-my-4 rounded-lg border px-3 py-2 transition-colors",
-                        open ? "border-gold/70 bg-accent" : "border-transparent hover:bg-slot",
+                        "relative scroll-my-4 rounded-lg border px-3 py-0.5 transition-colors",
+                        open ? "border-gold/70 bg-accent not-last:border-gold/70" : "border-transparent not-last:border-transparent hover:bg-slot",
                       )}
                     >
                       {open ? <span className="absolute top-2 bottom-2 -left-px w-0.5 rounded bg-gold" aria-hidden /> : null}
-                      {/* 點一列就展開或收起，跟 Discord 的 Webhook 設定一樣 */}
-                      <button
-                        type="button"
-                        aria-expanded={open}
-                        aria-controls={open ? editorId : undefined}
-                        onClick={() => props.onSelect(open ? null : { groupId: group.id, itemId: item.id })}
-                        className="group/row flex w-full min-w-0 items-center gap-2 rounded text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-                      >
+                      <AccordionTrigger className="min-w-0 py-1.5 text-base font-normal">
                         <RowLabel item={item} broken={broken} />
-                        {open ? (
-                          <ChevronDown className="size-5 shrink-0 text-gold" aria-hidden />
-                        ) : (
-                          <ChevronRight className="size-5 shrink-0 text-text-dim group-hover/row:text-foreground" aria-hidden />
-                        )}
-                      </button>
-                      {open ? (
+                      </AccordionTrigger>
+                      <AccordionContent className="pt-1 pb-2">
                         <ItemEditor
-                          key={item.id}
-                          id={editorId}
+                          id={`editor-${item.id}`}
                           draft={draft}
                           group={group}
                           item={item}
@@ -233,13 +229,13 @@ export function ReminderList(props: Props) {
                           onChange={(patch) => props.onChangeItem(group.id, item.id, patch)}
                           onDelete={() => props.onDeleteItem(group.id, item.id)}
                           onDuplicate={() => props.onDuplicateItem(group.id, item.id)}
-                          focusName={selected?.focusName}
+                          focusName={open && selected?.focusName}
                         />
-                      ) : null}
-                    </li>
+                      </AccordionContent>
+                    </AccordionItem>
                   )
                 })}
-              </ul>
+              </Accordion>
             )}
           </div>
         ))}
