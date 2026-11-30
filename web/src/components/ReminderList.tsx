@@ -30,6 +30,42 @@ interface Props {
   onDeleteGroup: (groupId: string) => void
 }
 
+/** 整列（勾選框、名稱、說明）是同一個點擊範圍：點了就勾選或取消 */
+function RowLabel({
+  item,
+  broken,
+  onToggle,
+  className,
+}: {
+  item: DraftItem
+  broken: boolean
+  onToggle: (enabled: boolean) => void
+  className?: string
+}) {
+  return (
+    <label
+      className={cn(
+        "flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded py-0.5 has-focus-visible:ring-3 has-focus-visible:ring-ring/50",
+        className,
+      )}
+    >
+      <Checkbox checked={item.enabled} onCheckedChange={onToggle} aria-label={`匯出「${item.name || "未命名"}」`} />
+      <span className="flex min-w-0 flex-1 flex-col items-start gap-0.5">
+        <span className={cn("w-full truncate font-medium", !item.enabled && "text-text-dim")}>{item.name || "（未命名）"}</span>
+        <span className="font-display text-sm text-text-dim tabular-nums">{describeItem(item)}</span>
+      </span>
+      {broken ? (
+        <span className="shrink-0 text-xs font-medium text-destructive">要修正</span>
+      ) : item.unverified ? (
+        <span className="unverified inline-flex shrink-0 items-center gap-0.5 rounded px-1 text-xs">
+          <CircleHelp className="size-3" aria-hidden />
+          未核對
+        </span>
+      ) : null}
+    </label>
+  )
+}
+
 export function ReminderList(props: Props) {
   const { draft, selected, now } = props
   const total = draft.groups.reduce((n, g) => n + g.items.length, 0)
@@ -118,32 +154,38 @@ export function ReminderList(props: Props) {
                       )}
                     >
                       {open ? <span className="absolute top-2 bottom-2 -left-px w-0.5 rounded bg-gold" aria-hidden /> : null}
-                      <div className="flex items-center gap-2">
-                        {/* 整列（勾選框、名稱、說明）都是同一個點擊範圍：點了就勾選或取消 */}
-                        <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded py-0.5 has-focus-visible:ring-3 has-focus-visible:ring-ring/50">
-                          <Checkbox
-                            checked={item.enabled}
-                            onCheckedChange={(checked) => props.onChangeItem(group.id, item.id, { enabled: checked })}
-                            aria-label={`匯出「${item.name || "未命名"}」`}
+                      {open ? (
+                        <ItemEditor
+                          key={item.id}
+                          id={editorId}
+                          draft={draft}
+                          group={group}
+                          item={item}
+                          now={now}
+                          onSave={(fields) => props.onSaveItem(group.id, item.id, fields)}
+                          onCancel={props.onCancelEdit}
+                          onDirtyChange={setDirty}
+                          onDelete={() => props.onDeleteItem(group.id, item.id)}
+                          renderRow={(actions, unsaved) => (
+                            <div className="flex flex-wrap items-center gap-2">
+                              <RowLabel
+                                item={item}
+                                broken={broken}
+                                onToggle={(enabled) => props.onChangeItem(group.id, item.id, { enabled })}
+                                className="basis-56"
+                              />
+                              {unsaved ? <span className="text-xs text-gold">還沒儲存</span> : null}
+                              {actions}
+                            </div>
+                          )}
+                        />
+                      ) : (
+                        <div className="flex items-center gap-2">
+                          <RowLabel
+                            item={item}
+                            broken={broken}
+                            onToggle={(enabled) => props.onChangeItem(group.id, item.id, { enabled })}
                           />
-                          <span className="flex min-w-0 flex-1 flex-col items-start gap-0.5">
-                            <span className={cn("w-full truncate font-medium", !item.enabled && "text-text-dim")}>
-                              {item.name || "（未命名）"}
-                            </span>
-                            <span className="font-display text-sm text-text-dim tabular-nums">{describeItem(item)}</span>
-                          </span>
-                          {broken ? (
-                            <span className="shrink-0 text-xs font-medium text-destructive">要修正</span>
-                          ) : item.unverified ? (
-                            <span className="unverified inline-flex shrink-0 items-center gap-0.5 rounded px-1 text-xs">
-                              <CircleHelp className="size-3" aria-hidden />
-                              未核對
-                            </span>
-                          ) : null}
-                        </label>
-                        {open ? (
-                          <span className="shrink-0 rounded-md bg-gold/15 px-2 py-1 text-xs font-bold text-gold">編輯中</span>
-                        ) : (
                           <Button
                             variant="ghost"
                             size="sm"
@@ -156,22 +198,8 @@ export function ReminderList(props: Props) {
                             <Pencil data-icon="inline-start" />
                             編輯
                           </Button>
-                        )}
-                      </div>
-                      {open ? (
-                        <ItemEditor
-                          id={editorId}
-                          draft={draft}
-                          group={group}
-                          item={item}
-                          now={now}
-                          key={item.id}
-                          onSave={(fields) => props.onSaveItem(group.id, item.id, fields)}
-                          onCancel={props.onCancelEdit}
-                          onDirtyChange={setDirty}
-                          onDelete={() => props.onDeleteItem(group.id, item.id)}
-                        />
-                      ) : null}
+                        </div>
+                      )}
                     </li>
                   )
                 })}

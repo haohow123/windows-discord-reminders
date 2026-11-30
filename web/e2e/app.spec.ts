@@ -86,12 +86,12 @@ test("編輯：改成每 3 個月的最後一天，會出現開始月份，清�
   await expect(dates.nth(1)).toContainText("3/31（三） 22:00")
   await expect(dates.first()).toContainText("同一則訊息還會有：【楓之谷】每日任務、每日 BOSS")
   await expect(row(page, "每週 BOSS")).toContainText("每週三 22:00")
-  await expect(editor(page).getByText("還沒儲存")).toBeVisible()
+  await expect(list(page).getByText("還沒儲存")).toBeVisible()
 
   await editor(page).scrollIntoViewIfNeeded()
   await page.screenshot({ path: info.outputPath("editor.png"), fullPage: true })
 
-  await editor(page).getByRole("button", { name: "儲存" }).click()
+  await list(page).getByRole("button", { name: "儲存" }).click()
   await expect(editor(page)).toHaveCount(0)
   await expect(row(page, "每週 BOSS")).toContainText("每 3 個月的最後一天 22:00")
 })
@@ -149,7 +149,7 @@ test("匯入有錯的檔案：不取代清單，列出跟 install.ps1 一樣的�
 test("表單有錯時不能儲存；修好就可以", async ({ page }) => {
   await open(page, /每日任務、每日 BOSS/)
   const name = editor(page).getByRole("textbox", { name: "提醒名稱" })
-  const save = editor(page).getByRole("button", { name: "儲存" })
+  const save = list(page).getByRole("button", { name: "儲存" })
   await name.fill("每週 BOSS")
   await expect(editor(page).getByRole("alert")).toContainText("同一個群組裡已經有這個名稱")
   await expect(save).toBeDisabled()
@@ -163,7 +163,7 @@ test("取消會丟掉這次的修改", async ({ page }) => {
   await open(page, /每週 BOSS/)
   await editor(page).getByRole("textbox", { name: "提醒名稱" }).fill("不要的名字")
   await editor(page).getByLabel("時間").fill("08:00")
-  await editor(page).getByRole("button", { name: "取消" }).click()
+  await list(page).getByRole("button", { name: "取消" }).click()
   await expect(editor(page)).toHaveCount(0)
   await expect(row(page, "每週 BOSS")).toContainText("每週三 22:00")
   await expect(row(page, "不要的名字")).toHaveCount(0)
@@ -171,26 +171,27 @@ test("取消會丟掉這次的修改", async ({ page }) => {
 
 test("有還沒儲存的修改時，其他列的「編輯」不能按", async ({ page }) => {
   await open(page, /每週 BOSS/)
-  await expect(row(page, "每週 BOSS")).toContainText("編輯中")
+  // 儲存、取消、刪除在那一列的右上角
+  await expect(row(page, "每週 BOSS").getByRole("button", { name: "儲存" })).toBeVisible()
   const other = list(page).getByRole("button", { name: "編輯「黑魔法師」" })
   await expect(other).toBeEnabled()
   await editor(page).getByLabel("時間").fill("21:00")
   await expect(other).toBeDisabled()
-  await editor(page).getByRole("button", { name: "儲存" }).click()
+  await list(page).getByRole("button", { name: "儲存" }).click()
   await expect(other).toBeEnabled()
 })
 
 test("剛新增的提醒按「取消」就移除", async ({ page }) => {
   await list(page).getByRole("button", { name: "新增提醒" }).click()
   await expect(items(page)).toHaveCount(8)
-  await editor(page).getByRole("button", { name: "取消" }).click()
+  await list(page).getByRole("button", { name: "取消" }).click()
   await expect(items(page)).toHaveCount(7)
   await expect(row(page, "新提醒")).toHaveCount(0)
 })
 
 test("刪除是實心的紅色按鈕", async ({ page }) => {
   await open(page, /黑魔法師/)
-  const color = await editor(page)
+  const color = await list(page)
     .getByRole("button", { name: "刪除" })
     .evaluate((el) => getComputedStyle(el).backgroundColor)
   expect(color).toBe("rgb(220, 38, 38)")
@@ -199,7 +200,7 @@ test("刪除是實心的紅色按鈕", async ({ page }) => {
 test("重新整理後，儲存過的修改還在", async ({ page }) => {
   await open(page, /每日任務、每日 BOSS/)
   await editor(page).getByRole("textbox", { name: "提醒名稱" }).fill("每日任務（已改）")
-  await editor(page).getByRole("button", { name: "儲存" }).click()
+  await list(page).getByRole("button", { name: "儲存" }).click()
   await page.reload()
   await expect(row(page, "每日任務（已改）")).toBeVisible()
 })
@@ -213,13 +214,13 @@ test("新增群組會選到新的提醒，名稱不會跟現有的撞", async ({
 
 test("刪除要先確認；取消就不刪", async ({ page }) => {
   await open(page, /黑魔法師/)
-  await editor(page).getByRole("button", { name: "刪除" }).click()
+  await list(page).getByRole("button", { name: "刪除" }).click()
   const dialog = page.getByRole("alertdialog")
   await expect(dialog).toContainText("刪除「黑魔法師」？")
   await dialog.getByRole("button", { name: "取消" }).click()
   await expect(items(page)).toHaveCount(7)
 
-  await editor(page).getByRole("button", { name: "刪除" }).click()
+  await list(page).getByRole("button", { name: "刪除" }).click()
   await page.getByRole("alertdialog").getByRole("button", { name: "刪除" }).click()
   await expect(items(page)).toHaveCount(6)
   await expect(row(page, "黑魔法師")).toHaveCount(0)
@@ -240,7 +241,7 @@ test("一開始全部收起；按「編輯」就在那一列底下展開，同�
   await open(page, /每週 BOSS/)
   const boss = row(page, "每週 BOSS")
   await expect(boss.getByRole("region", { name: "編輯提醒" })).toBeVisible()
-  await expect(boss).toContainText("編輯中")
+  await expect(boss.getByRole("button", { name: "儲存" })).toBeVisible()
 
   // 沒有改任何東西時，可以直接換編輯另一列
   await open(page, /終極怪物公園/)
@@ -248,19 +249,19 @@ test("一開始全部收起；按「編輯」就在那一列底下展開，同�
   await expect(row(page, "終極怪物公園").getByRole("region", { name: "編輯提醒" })).toBeVisible()
   await expect(boss.getByRole("region", { name: "編輯提醒" })).toHaveCount(0)
 
-  await editor(page).getByRole("button", { name: "取消" }).click()
+  await list(page).getByRole("button", { name: "取消" }).click()
   await expect(editor(page)).toHaveCount(0)
 })
 
 test("儲存時改了時間就拿掉「未核對」；只改名稱不會", async ({ page }) => {
   await open(page, /每週 BOSS/)
   await editor(page).getByRole("textbox", { name: "提醒名稱" }).fill("每週 BOSS（改名）")
-  await editor(page).getByRole("button", { name: "儲存" }).click()
+  await list(page).getByRole("button", { name: "儲存" }).click()
   await expect(row(page, "每週 BOSS（改名）")).toContainText("未核對")
 
   await open(page, /每週 BOSS（改名）/)
   await editor(page).getByLabel("時間").fill("21:00")
-  await editor(page).getByRole("button", { name: "儲存" }).click()
+  await list(page).getByRole("button", { name: "儲存" }).click()
   await expect(row(page, "每週 BOSS（改名）")).toContainText("每週三 21:00")
   await expect(row(page, "每週 BOSS（改名）")).not.toContainText("未核對")
 })
@@ -269,7 +270,7 @@ test("編輯中勾選或取消那一列，儲存後不會被蓋掉", async ({ pa
   await open(page, /每週 BOSS/)
   await editor(page).getByLabel("時間").fill("21:00")
   await list(page).getByRole("checkbox", { name: "匯出「每週 BOSS」" }).click()
-  await editor(page).getByRole("button", { name: "儲存" }).click()
+  await list(page).getByRole("button", { name: "儲存" }).click()
   await expect(list(page).getByRole("checkbox", { name: "匯出「每週 BOSS」" })).not.toBeChecked()
   await expect(row(page, "每週 BOSS")).toContainText("每週三 21:00")
 })

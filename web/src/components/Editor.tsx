@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react"
+import { useEffect, useId, useState, type ReactNode } from "react"
 import { Check, Trash2 } from "lucide-react"
 import { cn } from "cn"
 import {
@@ -43,6 +43,8 @@ interface Props {
   onDelete: () => void
   /** 有沒有還沒儲存的修改，讓清單暫停其他列的「編輯」 */
   onDirtyChange: (dirty: boolean) => void
+  /** 畫出那一列（勾選框、名稱）；actions 是要放在右上角的按鈕 */
+  renderRow: (actions: ReactNode, dirty: boolean) => ReactNode
 }
 
 const EVERY_ITEMS = (Object.keys(EVERY_LABEL) as Every[]).map((value) => ({ value, label: EVERY_LABEL[value] }))
@@ -107,7 +109,7 @@ const TIMING_FIELDS: (keyof DraftItem)[] = ["every", "interval", "weekday", "day
 const companionText = (o: Occurrence) => o.companions.map((c) => `【${c.group}】${c.name}`).join("、")
 
 /** 清單裡展開的那一列：直接在原地修改 */
-export function ItemEditor({ id, draft, group, item: saved, now, onSave, onCancel, onDelete, onDirtyChange }: Props) {
+export function ItemEditor({ id, draft, group, item: saved, now, onSave, onCancel, onDelete, onDirtyChange, renderRow }: Props) {
   // 編輯的是暫存副本，按「儲存」才寫回清單
   const [staged, setStaged] = useState(saved)
   const item: DraftItem = { ...staged, enabled: saved.enabled }
@@ -134,7 +136,47 @@ export function ItemEditor({ id, draft, group, item: saved, now, onSave, onCance
   const occurrences = broken ? [] : upcomingFor(item, group.name, previewDraft, now, 3)
   const errorList = Object.values(errors)
 
+  // 刪除、取消、儲存放在那一列的右上角（原本「編輯」按鈕的位置）
+  const actions = (
+    <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+      <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
+        <AlertDialogTrigger render={<Button size="sm" className="bg-danger-solid text-white hover:bg-danger-solid/85" />}>
+          <Trash2 data-icon="inline-start" />
+          刪除
+        </AlertDialogTrigger>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>刪除「{item.name || "未命名"}」？</AlertDialogTitle>
+            <AlertDialogDescription>刪除後沒辦法復原。只是暫時不想提醒的話，取消勾選就好。</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>取消</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-danger-solid text-white hover:bg-danger-solid/85"
+              onClick={() => {
+                setConfirmDelete(false)
+                onDelete()
+              }}
+            >
+              刪除
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      <span className="w-1" aria-hidden />
+      <Button variant="outline" size="sm" onClick={onCancel}>
+        取消
+      </Button>
+      <Button size="sm" onClick={save} disabled={broken}>
+        <Check data-icon="inline-start" />
+        儲存
+      </Button>
+    </div>
+  )
+
   return (
+    <>
+      {renderRow(actions, dirty)}
     <section id={id} aria-label="編輯提醒" className="mt-2 flex flex-col gap-4 rounded-lg border border-rim bg-ink/60 p-4">
       {/* 名稱：Discord 上會看到的那一行 */}
       <div className="flex flex-col gap-1">
@@ -291,42 +333,7 @@ export function ItemEditor({ id, draft, group, item: saved, now, onSave, onCance
         </div>
       ) : null}
 
-      <div className="flex flex-wrap items-center gap-2 border-t border-rim/60 pt-3">
-        <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
-          <AlertDialogTrigger render={<Button size="sm" className="bg-danger-solid text-white hover:bg-danger-solid/85" />}>
-            <Trash2 data-icon="inline-start" />
-            刪除
-          </AlertDialogTrigger>
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>刪除「{item.name || "未命名"}」？</AlertDialogTitle>
-              <AlertDialogDescription>刪除後沒辦法復原。只是暫時不想提醒的話，取消勾選就好。</AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel>取消</AlertDialogCancel>
-              <AlertDialogAction
-                className="bg-danger-solid text-white hover:bg-danger-solid/85"
-                onClick={() => {
-                  setConfirmDelete(false)
-                  onDelete()
-                }}
-              >
-                刪除
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
-        <span className="ml-auto text-sm text-gold" aria-live="polite">
-          {dirty ? "還沒儲存" : ""}
-        </span>
-        <Button variant="outline" size="sm" onClick={onCancel}>
-          取消
-        </Button>
-        <Button size="sm" onClick={save} disabled={broken}>
-          <Check data-icon="inline-start" />
-          儲存
-        </Button>
-      </div>
     </section>
+    </>
   )
 }
