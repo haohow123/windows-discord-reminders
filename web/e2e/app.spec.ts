@@ -19,15 +19,17 @@ test.afterEach(async ({ page }) => {
 })
 
 const list = (page: Page) => page.getByRole("region", { name: "提醒清單" })
+/** 清單裡的提醒（有勾選框的那幾列），不含錯誤訊息的清單 */
+const items = (page: Page) => list(page).getByRole("listitem").filter({ has: page.getByRole("checkbox") })
 const editor = (page: Page) => page.getByRole("region", { name: "編輯提醒" })
 const upcoming = (page: Page) => page.getByRole("region", { name: "接下來 7 天" })
-const io = (page: Page) => page.getByRole("region", { name: "匯入／匯出" })
+const io = (page: Page) => page.getByRole("region", { name: "下載" })
 
 test("預設清單：楓之谷的項目都標成未核對，接下來 7 天會合併同時間的提醒", async ({ page }, info) => {
-  await expect(list(page).getByRole("listitem")).toHaveCount(7)
-  await expect(list(page).getByRole("listitem").getByText("未核對", { exact: true })).toHaveCount(7)
+  await expect(items(page)).toHaveCount(7)
+  await expect(items(page).getByText("未核對", { exact: true })).toHaveCount(7)
   await expect(list(page).getByRole("checkbox", { checked: true })).toHaveCount(6)
-  await expect(page.getByText("已勾選 6 / 7")).toBeVisible()
+  await expect(list(page)).toContainText("已勾選 6 / 7")
 
   const first = upcoming(page).getByRole("listitem").first()
   await expect(first).toContainText("今天 12/01（二） 22:00")
@@ -80,14 +82,14 @@ test("下載的 reminders.json：只有勾選的項目、一律寫 interval", as
 })
 
 test("匯入 reminders.example.json：先確認，再取代清單", async ({ page }) => {
-  await io(page).locator('input[type="file"]').setInputFiles(examplePath)
+  await list(page).locator('input[type="file"]').setInputFiles(examplePath)
   const dialog = page.getByRole("alertdialog")
   await expect(dialog).toContainText("匯入 reminders.example.json？")
   await dialog.getByRole("button", { name: "匯入" }).click()
 
-  await expect(list(page).getByRole("listitem")).toHaveCount(5)
-  await expect(list(page).getByRole("listitem").getByText("未核對", { exact: true })).toHaveCount(0)
-  await expect(io(page).getByText("已匯入 reminders.example.json。")).toBeVisible()
+  await expect(items(page)).toHaveCount(5)
+  await expect(items(page).getByText("未核對", { exact: true })).toHaveCount(0)
+  await expect(list(page).getByText("已匯入 reminders.example.json。")).toBeVisible()
 
   // 匯入再下載，內容跟原檔一樣
   const downloadPromise = page.waitForEvent("download")
@@ -97,14 +99,14 @@ test("匯入 reminders.example.json：先確認，再取代清單", async ({ pag
 })
 
 test("匯入有錯的檔案：不取代清單，列出跟 install.ps1 一樣的錯誤", async ({ page }) => {
-  await io(page).locator('input[type="file"]').setInputFiles({
+  await list(page).locator('input[type="file"]').setInputFiles({
     name: "old.json",
     mimeType: "application/json",
     buffer: Buffer.from('{"reminders":[]}'),
   })
-  await expect(io(page).getByRole("alert")).toContainText("設定檔：格式已改成 groups，請參考 reminders.example.json")
+  await expect(list(page).getByRole("alert")).toContainText("設定檔：格式已改成 groups，請參考 reminders.example.json")
   await expect(page.getByRole("alertdialog")).toHaveCount(0)
-  await expect(list(page).getByRole("listitem")).toHaveCount(7)
+  await expect(items(page)).toHaveCount(7)
 })
 
 test("表單有錯時不能下載；修好就可以", async ({ page }) => {
@@ -135,10 +137,27 @@ test("刪除要先確認；取消就不刪", async ({ page }) => {
   const dialog = page.getByRole("alertdialog")
   await expect(dialog).toContainText("刪除「黑魔法師」？")
   await dialog.getByRole("button", { name: "取消" }).click()
-  await expect(list(page).getByRole("listitem")).toHaveCount(7)
+  await expect(items(page)).toHaveCount(7)
 
   await editor(page).getByRole("button", { name: "刪除" }).click()
   await page.getByRole("alertdialog").getByRole("button", { name: "刪除" }).click()
-  await expect(list(page).getByRole("listitem")).toHaveCount(6)
+  await expect(items(page)).toHaveCount(6)
   await expect(list(page).getByRole("button", { name: /黑魔法師/ })).toHaveCount(0)
+})
+
+test("匯入按鈕在清單的標題列，按了會開檔案選擇", async ({ page }) => {
+  const importButton = list(page).getByRole("button", { name: "匯入 json" })
+  await expect(importButton).toBeVisible()
+  await expect(io(page).getByRole("button", { name: "匯入 json" })).toHaveCount(0)
+  const chooser = page.waitForEvent("filechooser")
+  await importButton.click()
+  expect((await chooser).isMultiple()).toBe(false)
+})
+
+test("恢復預設：先確認，再換回楓之谷的預設項目", async ({ page }) => {
+  await editor(page).getByRole("textbox", { name: "提醒名稱" }).fill("改過的名字")
+  await list(page).getByRole("button", { name: "恢復預設" }).click()
+  await page.getByRole("alertdialog").getByRole("button", { name: "恢復預設" }).click()
+  await expect(list(page).getByRole("button", { name: /每日任務、每日 BOSS/ })).toBeVisible()
+  await expect(list(page).getByText("已恢復預設清單。")).toBeVisible()
 })

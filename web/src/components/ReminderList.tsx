@@ -4,6 +4,8 @@ import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { describeItem, fieldErrors, hasErrors, type Draft } from "@/lib/model"
+import type { ReminderConfig } from "@/lib/reminders"
+import { useImportControls } from "./ImportControls"
 import { Panel } from "./Panel"
 
 export interface Selection {
@@ -20,31 +22,32 @@ interface Props {
   onAddGroup: () => void
   onRenameGroup: (groupId: string, name: string) => void
   onDeleteGroup: (groupId: string) => void
+  onImport: (config: ReminderConfig) => void
+  onReset: () => void
 }
 
 export function ReminderList(props: Props) {
   const { draft, selected } = props
   const total = draft.groups.reduce((n, g) => n + g.items.length, 0)
   const enabled = draft.groups.reduce((n, g) => n + g.items.filter((i) => i.enabled).length, 0)
+  const importControls = useImportControls({ onImport: props.onImport, onReset: props.onReset })
 
   return (
-    <Panel
-      title="提醒清單"
-      icon={ScrollText}
-      actions={
-        <span className="font-display text-sm text-text-dim tabular-nums">
-          已勾選 {enabled} / {total}
-        </span>
-      }
-    >
+    <Panel title="提醒清單" icon={ScrollText} actions={importControls.buttons}>
+      {importControls.dialog}
+      <p className="mb-2 text-sm text-text-dim">
+        已經有 reminders.json？按右上角的「匯入 json」接著修改。
+      </p>
       <p className="mb-4 text-sm text-text-dim">
-        勾選的提醒才會寫進 reminders.json。點名稱可以修改。標著
+        已勾選 <span className="font-display font-semibold text-foreground tabular-nums">{enabled} / {total}</span>
+        ，勾選的提醒才會寫進 reminders.json。點名稱可以修改。標著
         <span className="unverified mx-1 inline-flex items-center gap-0.5 rounded px-1 text-xs">
           <CircleHelp className="size-3" aria-hidden />
           未核對
         </span>
         的是預設項目，重置時間還沒對照遊戲內確認過。
       </p>
+      {importControls.feedback}
 
       <div className="flex flex-col gap-5">
         {draft.groups.map((group) => (

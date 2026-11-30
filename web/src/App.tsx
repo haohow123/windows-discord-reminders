@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Editor } from "@/components/Editor"
 import { HowToPanel } from "@/components/HowToPanel"
-import { ImportExportPanel } from "@/components/ImportExportPanel"
+import { ExportPanel } from "@/components/ExportPanel"
 import { ReminderList, type Selection } from "@/components/ReminderList"
 import { UpcomingPanel } from "@/components/UpcomingPanel"
 import {
@@ -138,6 +138,8 @@ export function App() {
             onAddGroup={addGroup}
             onRenameGroup={(id, name) => updateGroups((gs) => gs.map((g) => (g.id === id ? { ...g, name } : g)))}
             onDeleteGroup={(id) => updateGroups((gs) => gs.filter((g) => g.id !== id))}
+            onImport={(c) => replace(fromConfig(c, now))}
+            onReset={() => replace(presetDraft(now))}
           />
         </div>
         <div ref={editorRef} className="scroll-mt-4 lg:[grid-area:editor]">
@@ -151,7 +153,7 @@ export function App() {
           />
         </div>
         <UpcomingPanel batches={batches} now={now} />
-        <ImportExportPanel draft={draft} onImport={(c) => replace(fromConfig(c, now))} onReset={() => replace(presetDraft(now))} />
+        <ExportPanel draft={draft} />
         <HowToPanel />
       </main>
     </div>
