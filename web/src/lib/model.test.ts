@@ -1,0 +1,157 @@
+import { readFileSync } from "node:fs"
+import { fileURLToPath } from "node:url"
+import { describe, expect, it } from "vitest"
+import {
+  blankItem,
+  configToJson,
+  describeItem,
+  exportErrors,
+  fieldErrors,
+  fromConfig,
+  presetDraft,
+  toConfig,
+  toItem,
+  upcomingBatches,
+  upcomingFor,
+  type Draft,
+} from "./model"
+import { formatDate, parseConfigText, parseDate, validateConfig, type ReminderConfig } from "./reminders"
+
+const example = readFileSync(fileURLToPath(new URL("../../../reminders.example.json", import.meta.url)), "utf8")
+const at = (date: string, time: string) => ({ day: parseDate(date)!, time })
+const now = at("2026-12-01", "21:30") // 星期二
+
+describe("匯出", () => {
+  it("一律寫出 interval；間隔是 1、也沒有結束日時不寫 start", () => {
+    expect(toItem(blankItem(now, { name: "a", every: "day", time: "22:00" }))).toEqual({
+      name: "a",
+      every: "day",
+      interval: 1,
+      time: "22:00",
+    })
+  })
+  it("間隔大於 1 時寫 start，月份類用 yyyy-MM", () => {
+    const item = toItem(blankItem(now, { name: "a", every: "month", interval: "3", day: "last", startMonth: "2026-12" }))
+    expect(item).toEqual({ name: "a", every: "month", interval: 3, day: "last", time: "22:00", start: "2026-12" })
+  })
+  it("有結束日時寫 start 和 end", () => {
+    const item = toItem(blankItem(now, { name: "a", every: "week", weekday: "thu", startDate: "2026-12-10", hasEnd: true, end: "2027-01-07" }))
+    expect(Object.keys(item)).toEqual(["name", "every", "interval", "weekday", "time", "start", "end"])
+    expect(item.start).toBe("2026-12-10")
+  })
+  it("沒勾選的提醒、沒有勾選任何提醒的群組不匯出", () => {
+    const draft: Draft = {
+      groups: [
+        { id: "1", name: "A", items: [blankItem(now, { name: "x" }), blankItem(now, { name: "y", enabled: false })] },
+        { id: "2", name: "B", items: [blankItem(now, { name: "z", enabled: false })] },
+      ],
+    }
+    expect(toConfig(draft)).toEqual({ groups: [{ name: "A", items: [toItem(draft.groups[0]!.items[0]!)] }] })
+  })
+  it("間隔不是整數時，匯出前的檢查會報錯", () => {
+    const draft: Draft = { groups: [{ id: "1", name: "A", items: [blankItem(now, { name: "x", interval: "abc" })] }] }
+    expect(exportErrors(draft).some((e) => e.includes("interval"))).toBe(true)
+  })
+})
+
+describe("匯入", () => {
+  it("reminders.example.json 匯入再匯出，內容不變", () => {
+    const parsed = parseConfigText(example)
+    expect(validateConfig(parsed.value)).toEqual([])
+    const draft = fromConfig(parsed.value as ReminderConfig, now)
+    expect(JSON.parse(configToJson(toConfig(draft)))).toEqual(JSON.parse(example))
+  })
+  it("匯入的提醒都是已勾選、已核對", () => {
+    const draft = fromConfig(parseConfigText(example).value as ReminderConfig, now)
+    expect(draft.groups[0]!.items.every((i) => i.enabled && !i.unverified)).toBe(true)
+  })
+})
+
+describe("預設清單", () => {
+  it("可以直接匯出，而且都標成未核對", () => {
+    const draft = presetDraft(now)
+    expect(exportErrors(draft)).toEqual([])
+    for (const g of draft.groups) {
+      for (const i of g.items) {
+        expect(fieldErrors(i, g.items)).toEqual({})
+        expect(i.unverified).toBe(true)
+      }
+    }
+  })
+})
+
+describe("表單檢查", () => {
+  it("名稱重複要分大小寫", () => {
+    const a = blankItem(now, { name: "Boss" })
+    const b = blankItem(now, { name: "boss" })
+    const c = blankItem(now, { name: "Boss" })
+    expect(fieldErrors(a, [a, b]).name).toBeUndefined()
+    expect(fieldErrors(a, [a, c]).name).toBeDefined()
+  })
+  it("結束日不能早於開始日", () => {
+    const i = blankItem(now, { name: "a", hasEnd: true, startDate: "2026-12-10", end: "2026-12-09" })
+    expect(fieldErrors(i, [i]).end).toBeDefined()
+  })
+  it("月份類的結束日跟開始月份的 1 號比", () => {
+    const ok = blankItem(now, { name: "a", every: "month", hasEnd: true, startMonth: "2026-12", end: "2026-12-01" })
+    const bad = blankItem(now, { name: "a", every: "month", hasEnd: true, startMonth: "2026-12", end: "2026-11-30" })
+    expect(fieldErrors(ok, [ok]).end).toBeUndefined()
+    expect(fieldErrors(bad, [bad]).end).toBeDefined()
+  })
+  it("間隔超出範圍", () => {
+    for (const v of ["0", "100", "", "1.5"]) {
+      const i = blankItem(now, { name: "a", interval: v })
+      expect(fieldErrors(i, [i]).interval).toBeDefined()
+    }
+  })
+})
+
+describe("文字描述", () => {
+  it.each([
+    [{ every: "day" as const }, "每天 22:00"],
+    [{ every: "day" as const, interval: "2" }, "每 2 天 22:00"],
+    [{ every: "week" as const, weekday: "wed" as const }, "每週三 22:00"],
+    [{ every: "week" as const, interval: "2", weekday: "thu" as const }, "每 2 週的週四 22:00"],
+    [{ every: "month" as const, day: "last" as const }, "每月最後一天 22:00"],
+    [{ every: "month" as const, day: 15 }, "每月 15 號 22:00"],
+    [{ every: "month" as const, interval: "3", day: 15 }, "每 3 個月的 15 號 22:00"],
+  ])("%o → %s", (o, text) => {
+    expect(describeItem(blankItem(now, o))).toBe(text)
+  })
+})
+
+describe("預覽", () => {
+  const draft: Draft = {
+    groups: [
+      {
+        id: "g",
+        name: "楓之谷",
+        items: [
+          blankItem(now, { name: "每日任務", every: "day", time: "22:00" }),
+          blankItem(now, { name: "每週 BOSS", every: "week", weekday: "wed", time: "22:00" }),
+          blankItem(now, { name: "早上", every: "day", time: "08:00" }),
+          blankItem(now, { name: "沒勾", every: "day", time: "22:00", enabled: false }),
+        ],
+      },
+    ],
+  }
+
+  it("接下來 7 天：同時間合成一則，今天已經過的時間不算", () => {
+    const batches = upcomingBatches(draft, now, 2)
+    expect(batches.map((b) => `${formatDate(b.day)} ${b.time} ${b.reminders.map((r) => r.name).join("+")}`)).toEqual([
+      "2026-12-01 22:00 每日任務",
+      "2026-12-02 08:00 早上",
+      "2026-12-02 22:00 每日任務+每週 BOSS",
+    ])
+  })
+  it("今天的時間已經過了，下次從明天算；同一則訊息還有誰", () => {
+    const late = at("2026-12-02", "22:00")
+    const occ = upcomingFor(draft.groups[0]!.items[1]!, "楓之谷", draft, late, 2)
+    expect(occ.map((o) => formatDate(o.day))).toEqual(["2026-12-09", "2026-12-16"])
+    expect(occ[0]!.companions.map((c) => c.name)).toEqual(["每日任務"])
+  })
+  it("表單有錯的提醒不放進預覽", () => {
+    const broken: Draft = { groups: [{ id: "g", name: "g", items: [blankItem(now, { name: "", time: "23:00" })] }] }
+    expect(upcomingBatches(broken, now)).toEqual([])
+  })
+})

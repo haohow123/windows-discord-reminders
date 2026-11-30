@@ -1,0 +1,165 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource-variable/noto-sans-tc";
+@import "@fontsource-variable/oxanium";
+
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * 遊戲感的配色：夜空墨藍底、金色強調（任務／寶物）、薄荷綠表示「會發出」。
+ * 只有深色一套，所以 color-scheme 固定為 dark，讓原生的日期、時間輸入框也是深色。
+ */
+:root {
+  color-scheme: dark;
+
+  --ink: #141833;
+  --panel: #1d2246;
+  --slot: #272e5c;
+  --rim: #3b4482;
+  --rim-bright: #5361b0;
+  --gold: #f2b544;
+  --gold-ink: #241a05;
+  --mint: #5fd3b0;
+  --text: #eceefb;
+  --text-dim: #a3a9d6;
+  --danger: #ff8a98;
+
+  --background: var(--ink);
+  --foreground: var(--text);
+  --card: var(--panel);
+  --card-foreground: var(--text);
+  --popover: #232a55;
+  --popover-foreground: var(--text);
+  --primary: var(--gold);
+  --primary-foreground: var(--gold-ink);
+  --secondary: var(--slot);
+  --secondary-foreground: var(--text);
+  --muted: var(--slot);
+  --muted-foreground: var(--text-dim);
+  --accent: #2e3670;
+  --accent-foreground: var(--text);
+  --destructive: var(--danger);
+  --border: var(--rim);
+  --input: var(--rim);
+  --ring: var(--gold);
+  --radius: 0.5rem;
+
+  accent-color: var(--gold);
+  scrollbar-color: var(--rim-bright) var(--ink);
+}
+
+@theme inline {
+  --font-sans: "Noto Sans TC Variable", "Microsoft JhengHei", "PingFang TC", sans-serif;
+  --font-display: "Oxanium Variable", "Noto Sans TC Variable", sans-serif;
+  --font-heading: var(--font-sans);
+
+  --color-ink: var(--ink);
+  --color-panel: var(--panel);
+  --color-slot: var(--slot);
+  --color-rim: var(--rim);
+  --color-rim-bright: var(--rim-bright);
+  --color-gold: var(--gold);
+  --color-gold-ink: var(--gold-ink);
+  --color-mint: var(--mint);
+  --color-text-dim: var(--text-dim);
+
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans;
+    touch-action: manipulation;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-feature-settings: "palt";
+  }
+  ::selection {
+    background: color-mix(in oklab, var(--gold) 45%, transparent);
+    color: var(--text);
+  }
+  /* 原生的日期／時間選擇器圖示跟著金色 */
+  input::-webkit-calendar-picker-indicator {
+    filter: invert(78%) sepia(53%) saturate(600%) hue-rotate(350deg);
+    cursor: pointer;
+  }
+}
+
+@layer components {
+  /* 面板：雙層邊框，上緣一道亮線，像遊戲裡的任務視窗 */
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--rim);
+    border-radius: calc(var(--radius) * 1.4);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.06),
+      0 0 0 3px var(--ink),
+      0 0 0 4px rgb(83 97 176 / 0.35);
+  }
+
+  /* 道具格：句子裡的填空 */
+  .slot {
+    background: var(--slot);
+    border: 1px solid var(--rim-bright);
+    border-radius: var(--radius);
+    box-shadow:
+      inset 0 2px 0 rgb(0 0 0 / 0.25),
+      inset 0 -1px 0 rgb(255 255 255 / 0.05);
+  }
+
+  .slot:focus-within {
+    border-color: var(--gold);
+    box-shadow:
+      inset 0 2px 0 rgb(0 0 0 / 0.25),
+      0 0 0 3px rgb(242 181 68 / 0.25);
+  }
+
+  .slot:has(:user-invalid),
+  .slot[data-invalid="true"] {
+    border-color: var(--danger);
+  }
+
+  /* 「未核對」：金色虛線框，像還沒接的任務 */
+  .unverified {
+    border: 1px dashed var(--gold);
+    color: var(--gold);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
