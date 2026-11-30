@@ -176,13 +176,14 @@ try {
         $r = @([pscustomobject]@{Group='楓之谷';Name='A'}, [pscustomobject]@{Group='楓之谷';Name='B'})
         Assert-Equal "【楓之谷】A`n【楓之谷】B" (Format-ReminderBatch -Reminders $r)
     }
-    function NewR([string]$Json) { $Json | ConvertFrom-Json }
-    function Get-Xml($r, [string]$Send = 'C:\r\send.ps1') {
-        [xml](New-ReminderTaskXml -Reminder $r -SendScript $Send -UserId 'PC\me')
+    function Get-XmlNs($x) {
+        $ns = New-Object Xml.XmlNamespaceManager $x.NameTable
+        $ns.AddNamespace('t', $x.DocumentElement.NamespaceURI)
+        return ,$ns
     }
 
     Test-Case 'task name' {
-        Assert-Equal '002 楓之谷 每日任務' (Get-ReminderTaskName -Index 2 -Reminder (NewR '{"group":"楓之谷","name":"每日任務"}'))
+        Assert-Equal '20-00' (Get-ReminderTaskName -Time '20:00')
     }
     Test-Case 'schedule text' {
         function Fmt([string]$j) { Format-ReminderSchedule -Item ($j | ConvertFrom-Json) }
@@ -196,49 +197,30 @@ try {
         Assert-Equal '每天 21:00（2026-12-10 ~ 2027-01-07）' (Fmt '{"every":"day","start":"2026-12-10","end":"2027-01-07","time":"21:00"}')
         Assert-Equal '每天 21:00（~ 2027-01-07）' (Fmt '{"every":"day","end":"2027-01-07","time":"21:00"}')
     }
-    Test-Case 'daily xml' {
-        $x = Get-Xml (NewR '{"group":"g","name":"n","every":"day","time":"22:00"}')
-        $ns = New-Object Xml.XmlNamespaceManager $x.NameTable
-        $ns.AddNamespace('t', $x.DocumentElement.NamespaceURI)
-        Assert-True ($null -ne $x.SelectSingleNode('//t:ScheduleByDay', $ns)) 'ScheduleByDay missing'
-        Assert-Equal '2000-01-01T22:00:00' $x.SelectSingleNode('//t:StartBoundary', $ns).InnerText
+    Test-Case 'daily wake xml' {
+        $raw = New-ReminderTaskXml -Time '20:00' -SendScript 'C:\r\send.ps1' -UserId 'PC\me'
+        $x = [xml]$raw
+        $ns = Get-XmlNs $x
+        Assert-True ($raw.Contains('DaysInterval>1<')) 'DaysInterval'
+        Assert-True ($raw.Contains('2000-01-01T20:00:00')) 'StartBoundary'
+        Assert-True (-not $raw.Contains('ScheduleByWeek')) 'ScheduleByWeek present'
         Assert-Equal 'false' $x.SelectSingleNode('//t:StartWhenAvailable', $ns).InnerText
-    }
-    Test-Case 'weekly xml' {
-        $x = Get-Xml (NewR '{"group":"g","name":"n","every":"week","time":"22:00","weekday":"wed"}')
-        $ns = New-Object Xml.XmlNamespaceManager $x.NameTable
-        $ns.AddNamespace('t', $x.DocumentElement.NamespaceURI)
-        $kids = @($x.SelectSingleNode('//t:DaysOfWeek', $ns).ChildNodes)
-        Assert-Equal 1 $kids.Count
-        Assert-Equal 'Wednesday' $kids[0].LocalName
-    }
-    Test-Case 'monthly xml' {
-        foreach ($case in @(@('31', '31'), @('"last"', 'Last'))) {
-            $x = Get-Xml (NewR ('{"group":"g","name":"n","every":"month","time":"12:00","day":' + $case[0] + '}'))
-            $ns = New-Object Xml.XmlNamespaceManager $x.NameTable
-            $ns.AddNamespace('t', $x.DocumentElement.NamespaceURI)
-            Assert-Equal $case[1] $x.SelectSingleNode('//t:DaysOfMonth/t:Day', $ns).InnerText
-            Assert-Equal 12 @($x.SelectSingleNode('//t:Months', $ns).ChildNodes).Count
-        }
-    }
-    Test-Case 'escaping and quoting' {
-        $x = Get-Xml (NewR '{"group":"g","name":"A&B <x>","every":"day","time":"22:00"}') 'C:\my repo\reminders\send.ps1'
-        $ns = New-Object Xml.XmlNamespaceManager $x.NameTable
-        $ns.AddNamespace('t', $x.DocumentElement.NamespaceURI)
         $a = $x.SelectSingleNode('//t:Arguments', $ns).InnerText
-        Assert-True ($a.Contains('-File "C:\my repo\reminders\send.ps1"')) "File arg: $a"
-        Assert-True ($a.Contains('-Name "A&B <x>"')) "Name arg: $a"
+        Assert-Equal '--headless powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "C:\r\send.ps1" -Time "20:00"' $a
     }
-    Test-Case 'env and log passthrough' {
-        $r = NewR '{"group":"g","name":"n","every":"day","time":"22:00"}'
-        $x = Get-Xml $r
-        $ns = New-Object Xml.XmlNamespaceManager $x.NameTable
-        $ns.AddNamespace('t', $x.DocumentElement.NamespaceURI)
-        Assert-True (-not $x.SelectSingleNode('//t:Arguments', $ns).InnerText.Contains('-EnvPath')) 'unexpected EnvPath'
-        $x2 = [xml](New-ReminderTaskXml -Reminder $r -SendScript 'C:\r\send.ps1' -UserId 'PC\me' -EnvPath 'C:\t mp\.env' -LogPath 'C:\t mp\r.log')
+    Test-Case 'config env log passthrough' {
+        $x = [xml](New-ReminderTaskXml -Time '20:00' -SendScript 'C:\r\send.ps1' -UserId 'PC\me')
+        $ns = Get-XmlNs $x
+        $a = $x.SelectSingleNode('//t:Arguments', $ns).InnerText
+        foreach ($k in '-ConfigPath', '-EnvPath', '-LogPath') { Assert-True (-not $a.Contains($k)) "unexpected $k" }
+        $x2 = [xml](New-ReminderTaskXml -Time '20:00' -SendScript 'C:\r\send.ps1' -UserId 'PC\me' -ConfigPath 'C:\t mp\snap.json' -EnvPath 'C:\t mp\.env' -LogPath 'C:\t mp\r.log')
         $a = $x2.SelectSingleNode('//t:Arguments', $ns).InnerText
-        Assert-True ($a.Contains('-EnvPath "C:\t mp\.env"')) "EnvPath: $a"
-        Assert-True ($a.Contains('-LogPath "C:\t mp\r.log"')) "LogPath: $a"
+        Assert-True ($a.EndsWith('-Time "20:00" -ConfigPath "C:\t mp\snap.json" -EnvPath "C:\t mp\.env" -LogPath "C:\t mp\r.log"')) "args: $a"
+    }
+    Test-Case 'escaping' {
+        $x = [xml](New-ReminderTaskXml -Time '20:00' -SendScript 'C:\A&B <x>\send.ps1' -UserId 'PC\me')
+        $a = $x.SelectSingleNode('//t:Arguments', (Get-XmlNs $x)).InnerText
+        Assert-True ($a.Contains('-File "C:\A&B <x>\send.ps1"')) "File arg: $a"
     }
     Test-Case 'payload is utf8' {
         $bytes = New-DiscordPayload -Content '【楓之谷】每日任務'

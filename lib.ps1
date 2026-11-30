@@ -293,8 +293,8 @@ function Format-ReminderBatch {
 }
 
 function Get-ReminderTaskName {
-    param([Parameter(Mandatory)][int]$Index, [Parameter(Mandatory)]$Reminder)
-    return ('{0:000} {1} {2}' -f $Index, $Reminder.group, $Reminder.name)
+    param([Parameter(Mandatory)][string]$Time)
+    return $Time.Replace(':', '-')
 }
 
 function Format-ReminderSchedule {
@@ -325,29 +325,18 @@ function Format-ReminderSchedule {
 
 function New-ReminderTaskXml {
     param(
-        [Parameter(Mandatory)]$Reminder,
+        [Parameter(Mandatory)][string]$Time,
         [Parameter(Mandatory)][string]$SendScript,
         [Parameter(Mandatory)][string]$UserId,
+        [string]$ConfigPath = '',
         [string]$EnvPath = '',
         [string]$LogPath = ''
     )
-    $start = "2000-01-01T$($Reminder.time):00"
-    switch ($Reminder.every) {
-        'day' {
-            $schedule = '<ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay>'
-        }
-        'week' {
-            $en = @{ mon = 'Monday'; tue = 'Tuesday'; wed = 'Wednesday'; thu = 'Thursday'; fri = 'Friday'; sat = 'Saturday'; sun = 'Sunday' }
-            $schedule = "<ScheduleByWeek><WeeksInterval>1</WeeksInterval><DaysOfWeek><$($en[$Reminder.weekday]) /></DaysOfWeek></ScheduleByWeek>"
-        }
-        'month' {
-            $day = if ($Reminder.day -eq 'last') { 'Last' } else { [string]$Reminder.day }
-            $months = (('January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December') | ForEach-Object { "<$_ />" }) -join ''
-            $schedule = "<ScheduleByMonth><DaysOfMonth><Day>$day</Day></DaysOfMonth><Months>$months</Months></ScheduleByMonth>"
-        }
-    }
+    $start = "2000-01-01T${Time}:00"
+    $schedule = '<ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay>'
 
-    $cmdArgs = "--headless powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$SendScript`" -Group `"$($Reminder.group)`" -Name `"$($Reminder.name)`""
+    $cmdArgs = "--headless powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$SendScript`" -Time `"$Time`""
+    if ($ConfigPath) { $cmdArgs += " -ConfigPath `"$ConfigPath`"" }
     if ($EnvPath) { $cmdArgs += " -EnvPath `"$EnvPath`"" }
     if ($LogPath) { $cmdArgs += " -LogPath `"$LogPath`"" }
     $argsXml = [Security.SecurityElement]::Escape($cmdArgs)

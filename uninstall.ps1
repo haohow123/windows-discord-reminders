@@ -1,7 +1,8 @@
-﻿# 刪除提醒排程資料夾裡所有排程，再刪掉資料夾。
+﻿# 刪除提醒排程資料夾裡所有排程、資料夾，以及安裝時存的快照。
 # 此檔含中文，必須存成 UTF-8 with BOM。
 param(
-    [string]$TaskFolder = '\game-macros-reminders\'
+    [string]$TaskFolder = '\game-macros-reminders\',
+    [string]$SnapshotPath = (Join-Path $PSScriptRoot 'reminders.installed.json')
 )
 
 $name = $TaskFolder.Trim('\')
@@ -11,6 +12,7 @@ if ([string]::IsNullOrWhiteSpace($name)) {
 }
 
 try {
+    if (Test-Path -LiteralPath $SnapshotPath -PathType Leaf) { Remove-Item -LiteralPath $SnapshotPath -Force }
     $svc = New-Object -ComObject Schedule.Service
     $svc.Connect()
     $root = $svc.GetFolder('\')

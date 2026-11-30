@@ -1,11 +1,12 @@
-﻿# 依 reminders.json 在工作排程器建立提醒排程（會先清掉資料夾裡舊的排程）。
+﻿# 依 reminders.json 在工作排程器建立提醒排程：每個提醒時間一個排程（會先清掉資料夾裡舊的排程）。
 # 此檔含中文，必須存成 UTF-8 with BOM。
 param(
     [string]$ConfigPath = (Join-Path $PSScriptRoot 'reminders.json'),
     [switch]$DryRun,
     [string]$TaskFolder = '\game-macros-reminders\',
     [string]$EnvPath = (Join-Path $PSScriptRoot '.env'),
-    [string]$LogPath = (Join-Path $PSScriptRoot 'reminders.log')
+    [string]$LogPath = (Join-Path $PSScriptRoot 'reminders.log'),
+    [string]$SnapshotPath = (Join-Path $PSScriptRoot 'reminders.installed.json')
 )
 
 . (Join-Path $PSScriptRoot 'lib.ps1')
@@ -30,7 +31,25 @@ if ($errors.Count -gt 0) {
     Write-Host '沒有更動任何排程。'
     exit 1
 }
-$reminders = @($config.reminders)
+# 有效項目：沒有 end，或 end 在今天以後（含今天）
+$today = (Get-Date).Date
+$inv = [Globalization.CultureInfo]::InvariantCulture
+$times = @()
+foreach ($group in @($config.groups)) {
+    foreach ($item in @($group.items)) {
+        $prefix = "$($group.name) $($item.name)  "
+        if ($item.end -and [datetime]::ParseExact([string]$item.end, 'yyyy-MM-dd', $inv) -lt $today) {
+            Write-Host ($prefix + "已過期（$($item.end) 結束），不會發")
+            continue
+        }
+        $times += [string]$item.time
+        $next = @(Get-NextReminderDates -Item $item -From $today -Count 1)
+        $nextText = if ($next.Count -gt 0) { $next[0].ToString('yyyy-MM-dd') } else { '無' }
+        Write-Host ($prefix + (Format-ReminderSchedule -Item $item) + "  下次：$nextText")
+    }
+}
+$times = @($times | Sort-Object -Unique)
+$names = @($times | ForEach-Object { Get-ReminderTaskName -Time $_ })
 
 # 2. 檢查 webhook
 if (-not $DryRun) {
@@ -50,27 +69,22 @@ if (-not $DryRun) {
 
 # 3. DryRun
 if ($DryRun) {
-    for ($i = 0; $i -lt $reminders.Count; $i++) {
-        $r = $reminders[$i]
-        Write-Host ('{0}  {1}' -f (Get-ReminderTaskName -Index ($i + 1) -Reminder $r), (Format-ReminderSchedule -Reminder $r))
-    }
+    Write-Host ('會建立的排程：' + ($names -join ', '))
     exit 0
 }
 
-# 4. 先把所有排程名稱和 XML 都建好並確認能解析（此時還沒刪任何東西）
+# 4. 先把所有 XML 都建好並確認能解析（此時還沒刪任何東西），再寫快照
 try {
     $userId = "$env:USERDOMAIN\$env:USERNAME"
     $sendScript = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot 'send.ps1')).Path
-    $xmlArgs = @{}
+    $snapshotFull = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($SnapshotPath)
+    $xmlArgs = @{ ConfigPath = $snapshotFull }
     if ($PSBoundParameters.ContainsKey('EnvPath')) { $xmlArgs.EnvPath = $EnvPath }
     if ($PSBoundParameters.ContainsKey('LogPath')) { $xmlArgs.LogPath = $LogPath }
 
-    $names = @()
     $xmls = @()
-    for ($i = 0; $i -lt $reminders.Count; $i++) {
-        $r = $reminders[$i]
-        $names += Get-ReminderTaskName -Index ($i + 1) -Reminder $r
-        $xml = New-ReminderTaskXml -Reminder $r -SendScript $sendScript -UserId $userId @xmlArgs
+    foreach ($time in $times) {
+        $xml = New-ReminderTaskXml -Time $time -SendScript $sendScript -UserId $userId @xmlArgs
         [xml]$xml | Out-Null
         $xmls += $xml
     }
@@ -80,6 +94,17 @@ try {
     exit 1
 }
 
+# 快照：排程讀的是這份安裝時驗證過的內容，不是 reminders.json。先寫 .tmp 再換上。
+try {
+    $raw = Get-Content -LiteralPath $ConfigPath -Raw -Encoding UTF8
+    $tmpSnapshot = "$snapshotFull.tmp"
+    [IO.File]::WriteAllText($tmpSnapshot, $raw, (New-Object System.Text.UTF8Encoding $false))
+    Move-Item -LiteralPath $tmpSnapshot -Destination $snapshotFull -Force -ErrorAction Stop
+} catch {
+    Write-Host "寫入快照失敗：$($_.Exception.Message)"
+    Write-Host '沒有更動任何排程。'
+    exit 1
+}
 # 5. 清掉舊排程，再依序建立
 $oldRemoved = $false
 try {
@@ -103,7 +128,7 @@ try {
 }
 
 if ($names.Count -eq 0) {
-    Write-Host '沒有提醒，已清空排程。'
+    Write-Host '沒有要發的提醒，已清空排程。'
     exit 0
 }
 

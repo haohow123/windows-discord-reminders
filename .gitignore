@@ -1,3 +1,4 @@
 .env
 reminders.json
 reminders.log
+reminders.installed.json
