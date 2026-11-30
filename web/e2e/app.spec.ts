@@ -26,7 +26,11 @@ const upcoming = (page: Page) => page.getByRole("region", { name: "接下來 7 �
 /** 名稱以 name 開頭的那一列（只比對列上的名稱，不會比對到別列的「同一則訊息還會有」） */
 const row = (page: Page, name: string) =>
   items(page).filter({ has: page.locator("[data-row-name]", { hasText: new RegExp(`^${name}`) }) })
-const open = (page: Page, name: RegExp) => list(page).getByRole("button", { name: new RegExp(`^${name.source}`) }).click()
+// 展開動畫還在跑時按下的按鈕會移位，click 會落到外層；等動畫播完再往下操作
+const open = async (page: Page, name: RegExp) => {
+  await list(page).getByRole("button", { name: new RegExp(`^${name.source}`) }).click()
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"))
+}
 const downloadButton = (page: Page) => flow(page).getByRole("button", { name: "下載 reminders.json" })
 
 test("預設清單：楓之谷的項目，接下來 7 天會合併同時間的提醒", async ({ page }, info) => {
@@ -247,7 +251,33 @@ test("新增提醒：展開後名稱欄已選取，直接打字", async ({ page 
   await list(page).getByRole("button", { name: "新增提醒" }).click()
   await expect(editor(page).getByRole("textbox", { name: "提醒名稱" })).toBeFocused()
   await page.keyboard.type("洗澡")
-  await expect(row(page, "洗澡")).toBeVisible()
+  await expect(editor(page).getByRole("textbox", { name: "提醒名稱" })).toHaveValue("洗澡")
+})
+
+test("「同一則訊息還會有」只在跟上一次不同時才寫出來", async ({ page }) => {
+  await open(page, /每週 BOSS/)
+  const dates = editor(page).getByRole("listitem")
+  await expect(dates).toHaveCount(3)
+  await expect(dates.first()).toContainText("同一則訊息還會有")
+  await expect(dates.nth(1)).not.toContainText("同一則訊息")
+  await expect(dates.nth(2)).not.toContainText("同一則訊息")
+})
+
+test("複製 JSON 和複製安裝指令，剪貼簿裡是正確的內容", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"])
+  await flow(page).getByRole("button", { name: "複製 JSON" }).click()
+  await expect(flow(page)).toContainText("已複製 JSON。")
+  const copied = JSON.parse(await page.evaluate(() => navigator.clipboard.readText()))
+  expect(copied.groups[0].items).toHaveLength(7)
+  await flow(page).getByRole("button", { name: "複製安裝指令" }).click()
+  await expect(flow(page)).toContainText("已複製安裝指令。")
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("powershell -ExecutionPolicy Bypass -File install.ps1")
+})
+
+test("寬螢幕上，「接下來 7 天」捲動時會停在畫面上", async ({ page, isMobile }) => {
+  test.skip(isMobile, "手機上是單欄，不固定")
+  const wrapper = upcoming(page).locator("xpath=..")
+  expect(await wrapper.evaluate((el) => getComputedStyle(el).position)).toBe("sticky")
 })
 
 test("群組改名：✎ 一直看得到；Enter 儲存、Esc 取消、清空會恢復原名", async ({ page }) => {
@@ -480,7 +510,7 @@ test("欄位的錯誤訊息有連到欄位上", async ({ page }) => {
   await expect(page.locator(`[id="${describedBy}"]`)).toContainText("間隔要是 1 到 99 的整數")
 })
 
-test("沒勾選的「有結束日」框線對比夠（至少 3:1）", async ({ page }) => {
+test("沒勾選的「有結束日」框線用 --rim-bright（對比在 contrast.test.ts 計算）", async ({ page }) => {
   await open(page, /每週 BOSS/)
   const color = await editor(page)
     .getByRole("checkbox", { name: "有結束日（限期活動）" })

@@ -27,7 +27,7 @@ export default defineConfig({
     { name: "mobile", use: { ...devices["Pixel 7"] } },
   ],
   webServer: {
-    command: "npm run build && npx vite preview --port 4173 --strictPort",
+    command: `${process.env.CI ? "" : "npm run build && "}npx vite preview --port 4173 --strictPort`,
     url,
     reuseExistingServer: false,
   },
