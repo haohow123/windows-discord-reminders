@@ -77,7 +77,7 @@ export function ReminderList(props: Props) {
       }
     >
       <p className="mb-4 text-sm text-text-dim">
-        清單裡的提醒都會寫進 reminders.json。要改時間按「編輯」，不需要的提醒在編輯裡刪除。
+        清單裡的提醒都會寫進 reminders.json。點一列就能修改，不需要的提醒在修改時刪除。
       </p>
 
       <div ref={listRef} className="flex flex-col gap-5">
@@ -147,35 +147,39 @@ export function ReminderList(props: Props) {
                           onDelete={() => props.onDeleteItem(group.id, item.id)}
                           renderRow={(actions, unsaved) => (
                             <div className="flex flex-wrap items-center gap-2">
-                              <RowLabel
-                                item={item}
-                                broken={broken}
-                                className="basis-56"
-                              />
+                              {/* 點名稱收起；有還沒儲存的修改時要用「儲存」或「取消」離開 */}
+                              <button
+                                type="button"
+                                aria-expanded
+                                aria-controls={editorId}
+                                disabled={unsaved}
+                                title={unsaved ? "先儲存或取消目前的修改" : undefined}
+                                onClick={() => props.onSelect(null)}
+                                className="flex min-w-0 flex-1 items-center gap-2 rounded text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed basis-56"
+                              >
+                                <RowLabel item={item} broken={broken} />
+                              </button>
                               {unsaved ? <span className="text-xs text-gold">還沒儲存</span> : null}
                               {actions}
                             </div>
                           )}
                         />
                       ) : (
-                        <div className="flex items-center gap-2">
-                          <RowLabel
-                            item={item}
-                            broken={broken}
-                          />
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            disabled={dirty}
-                            title={dirty ? "先儲存或取消目前的修改" : undefined}
-                            aria-expanded={false}
-                            aria-label={`編輯「${item.name || "未命名"}」`}
-                            onClick={() => props.onSelect({ groupId: group.id, itemId: item.id })}
-                          >
-                            <Pencil data-icon="inline-start" />
+                        // 整列只有「編輯」一個動作，所以整列就是展開的按鈕
+                        <button
+                          type="button"
+                          aria-expanded={false}
+                          disabled={dirty}
+                          title={dirty ? "先儲存或取消目前的修改" : undefined}
+                          onClick={() => props.onSelect({ groupId: group.id, itemId: item.id })}
+                          className="flex min-w-0 flex-1 items-center gap-2 rounded text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed group/row w-full"
+                        >
+                          <RowLabel item={item} broken={broken} />
+                          <span className="flex shrink-0 items-center gap-1 px-2 text-sm font-medium text-text-dim group-hover/row:text-foreground group-disabled/row:opacity-50" aria-hidden>
+                            <Pencil className="size-3.5" />
                             編輯
-                          </Button>
-                        </div>
+                          </span>
+                        </button>
                       )}
                     </li>
                   )

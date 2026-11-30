@@ -28,9 +28,8 @@ const upcoming = (page: Page) => page.getByRole("region", { name: "接下來 7 �
 /** 名稱以 name 開頭的那一列（只比對列上的名稱，不會比對到別列的「同一則訊息還會有」） */
 const row = (page: Page, name: string) =>
   items(page).filter({ has: page.locator("[data-row-name]", { hasText: new RegExp(`^${name}`) }) })
-/** 按那一列右邊的「編輯」，在原地展開；展開中的那列按鈕會變成「收起」 */
-const open = (page: Page, name: RegExp) =>
-  list(page).getByRole("button", { name: new RegExp(`^(編輯|收起)「${name.source}`) }).click()
+/** 點那一列（名稱開頭是 name），在原地展開；展開中的再點一次就收起 */
+const open = (page: Page, name: RegExp) => list(page).getByRole("button", { name: new RegExp(`^${name.source}`) }).click()
 const downloadButton = (page: Page) => flow(page).getByRole("button", { name: "下載 reminders.json" })
 
 test("預設清單：楓之谷的項目，接下來 7 天會合併同時間的提醒", async ({ page }, info) => {
@@ -171,7 +170,7 @@ test("有還沒儲存的修改時，其他列的「編輯」不能按", async ({
   await open(page, /每週 BOSS/)
   // 儲存、取消、刪除在那一列的右上角
   await expect(row(page, "每週 BOSS").getByRole("button", { name: "儲存" })).toBeVisible()
-  const other = list(page).getByRole("button", { name: "編輯「黑魔法師」" })
+  const other = list(page).getByRole("button", { name: /^黑魔法師/ })
   await expect(other).toBeEnabled()
   await editor(page).getByLabel("時間").fill("21:00")
   await expect(other).toBeDisabled()
@@ -262,4 +261,18 @@ test("不要的提醒直接刪掉，就不會寫進 reminders.json", async ({ pa
   await downloadButton(page).click()
   const json = JSON.parse(readFileSync(await (await downloadPromise).path(), "utf8"))
   expect(json.groups[0].items.map((i: { name: string }) => i.name)).not.toContain("每週任務")
+})
+
+test("點展開中那一列的名稱就收起；有還沒儲存的修改時不會收起", async ({ page }) => {
+  await open(page, /每週 BOSS/)
+  const header = list(page).getByRole("button", { name: /^每週 BOSS/ })
+  await expect(header).toHaveAttribute("aria-expanded", "true")
+  await header.click()
+  await expect(editor(page)).toHaveCount(0)
+
+  await open(page, /每週 BOSS/)
+  await editor(page).getByLabel("時間").fill("21:00")
+  await expect(header).toBeDisabled()
+  await list(page).getByRole("button", { name: "取消" }).click()
+  await expect(editor(page)).toHaveCount(0)
 })
