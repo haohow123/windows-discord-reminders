@@ -229,8 +229,8 @@ test("複製：在原本那一列下面多一份同週期的提醒，直接打�
   await editor(page).getByLabel("時間").fill("21:00")
   await editor(page).getByRole("button", { name: "複製" }).click()
 
-  const names = await items(page).locator("[data-row-name]").allTextContents()
-  expect(names.map((n) => n.trim()).slice(1, 3)).toEqual(["每週 BOSS", "每週 BOSS（複本）"])
+  await expect(items(page).locator("[data-row-name]").nth(1)).toHaveText("每週 BOSS")
+  await expect(items(page).locator("[data-row-name]").nth(2)).toHaveText("每週 BOSS（複本）")
   await expect(row(page, "每週 BOSS（複本）")).toContainText("每週三 21:00")
   const name = editor(page).getByRole("textbox", { name: "提醒名稱" })
   await expect(name).toBeFocused()
@@ -318,5 +318,78 @@ test("展開讓捲軸出現時，版面不會往左晃", async ({ page, isMobile
   await open(page, /每週 BOSS/)
   await expect(editor(page)).toBeVisible()
   await expect.poll(hasScrollbar).toBe(true)
+  expect(await page.evaluate(() => innerWidth - document.documentElement.clientWidth), "捲軸要佔寬度，這個測試才有意義").toBeGreaterThan(0)
   expect((await list(page).boundingBox())!.x).toBe(before)
+})
+
+test("刪除後，鍵盤焦點移到相鄰的那一列；群組空了就移到「新增提醒」", async ({ page }) => {
+  await open(page, /黑魔法師/)
+  await editor(page).getByRole("button", { name: "刪除" }).click()
+  await page.getByRole("alertdialog").getByRole("button", { name: "刪除" }).click()
+  await expect(list(page).getByRole("button", { name: /^每週任務/ })).toBeFocused()
+
+  await list(page).getByRole("button", { name: /新增群組/ }).click()
+  await page.keyboard.type("原神")
+  await page.keyboard.press("Enter")
+  const addItem = list(page).locator("[data-add-item]").last()
+  await open(page, /新提醒/)
+  await editor(page).getByRole("button", { name: "刪除" }).click()
+  await page.getByRole("alertdialog").getByRole("button", { name: "刪除" }).click()
+  await expect(addItem).toBeFocused()
+
+  await list(page).getByRole("button", { name: "刪除群組 原神" }).click()
+  await expect(list(page).getByRole("button", { name: /新增群組/ })).toBeFocused()
+})
+
+test("群組不能改成跟別的群組同名", async ({ page }) => {
+  await list(page).getByRole("button", { name: /新增群組/ }).click()
+  const input = list(page).getByRole("textbox", { name: "群組名稱" })
+  await input.fill("楓之谷")
+  await page.keyboard.press("Enter")
+  await expect(list(page).getByRole("alert")).toContainText("已經有叫「楓之谷」的群組")
+  await expect(input).toHaveAttribute("aria-invalid", "true")
+  await input.fill("原神")
+  await page.keyboard.press("Enter")
+  await expect(list(page).getByRole("button", { name: "修改群組名稱「原神」" })).toBeVisible()
+})
+
+test("群組名稱很長時，手機上的提醒名稱欄還是可以輸入", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 })
+  await list(page).getByRole("button", { name: "修改群組名稱「楓之谷」" }).click()
+  await list(page).getByRole("textbox", { name: "群組名稱" }).fill("楓之谷台版測試伺服器第二個帳號的角色們全部的提醒")
+  await page.keyboard.press("Enter")
+  await open(page, /每週 BOSS/)
+  const name = editor(page).getByRole("textbox", { name: "提醒名稱" })
+  expect((await name.boundingBox())!.width).toBeGreaterThan(80)
+  await name.fill("改名")
+  await expect(row(page, "改名")).toBeVisible()
+})
+
+test("改過清單之後，步驟 1 會標示（已修改）", async ({ page }) => {
+  await expect(flow(page)).toContainText("目前是楓之谷預設清單。")
+  await open(page, /每週 BOSS/)
+  await editor(page).getByLabel("時間").fill("21:00")
+  await expect(flow(page)).toContainText("目前是楓之谷預設清單（已修改）")
+})
+
+test("匯入失敗之後改用預設，錯誤訊息會清掉", async ({ page }) => {
+  await flow(page).locator('input[type="file"]').setInputFiles({ name: "old.json", mimeType: "application/json", buffer: Buffer.from('{"reminders":[]}') })
+  await expect(flow(page).getByRole("alert")).toBeVisible()
+  await flow(page).getByRole("button", { name: "改用楓之谷預設" }).click()
+  await page.getByRole("alertdialog").getByRole("button", { name: "改用預設" }).click()
+  await expect(flow(page).getByRole("alert")).toHaveCount(0)
+})
+
+test("取消「有結束日」時，原本設定的開始日會保留", async ({ page }) => {
+  await flow(page).locator('input[type="file"]').setInputFiles(examplePath)
+  await page.getByRole("alertdialog").getByRole("button", { name: "匯入" }).click()
+  await open(page, /冬季活動每日/)
+  await editor(page).getByRole("checkbox", { name: "有結束日（限期活動）" }).click()
+  await expect(editor(page).getByLabel("開始的日期")).toHaveValue("2026-12-10")
+
+  const downloadPromise = page.waitForEvent("download")
+  await downloadButton(page).click()
+  const json = JSON.parse(readFileSync(await (await downloadPromise).path(), "utf8"))
+  const winter = json.groups[0].items.find((i: { name: string }) => i.name === "冬季活動每日")
+  expect(winter).toEqual({ name: "冬季活動每日", every: "day", interval: 1, time: "21:00", start: "2026-12-10" })
 })

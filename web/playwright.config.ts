@@ -6,6 +6,7 @@ export default defineConfig({
   testDir: "e2e",
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
+  retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? "github" : "list",
   use: {
     baseURL: url,
@@ -28,6 +29,6 @@ export default defineConfig({
   webServer: {
     command: "npm run build && npx vite preview --port 4173 --strictPort",
     url,
-    reuseExistingServer: !process.env.CI,
+    reuseExistingServer: false,
   },
 })

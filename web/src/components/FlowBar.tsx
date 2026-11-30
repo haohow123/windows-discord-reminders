@@ -84,6 +84,7 @@ export function FlowBar({ draft, onImport, onReset }: Props) {
   }
 
   function confirm() {
+    setImportErrors([])
     if (pending?.kind === "import") {
       onImport(pending.config, pending.fileName)
       setImportStatus(`已匯入 ${pending.fileName}。`)
@@ -100,7 +101,7 @@ export function FlowBar({ draft, onImport, onReset }: Props) {
     a.href = url
     a.download = "reminders.json"
     a.click()
-    URL.revokeObjectURL(url)
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
     setExportStatus("已下載 reminders.json。")
   }
 

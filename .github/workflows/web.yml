@@ -36,6 +36,7 @@ jobs:
       - run: npm run typecheck
       - name: 規則測試（vitest，含 tests/due-cases.json）
         run: npm test
+      - run: npm run build
       - run: npx playwright install --with-deps chromium
       - name: 瀏覽器測試（Playwright）
         run: npm run test:e2e

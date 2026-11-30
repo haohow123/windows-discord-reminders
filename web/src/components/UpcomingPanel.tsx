@@ -17,8 +17,8 @@ export function UpcomingPanel({ batches, now }: { batches: Batch[]; now: LocalNo
                 {shortDate(b.day, now)} {b.time}
               </p>
               <div className="mt-1 rounded-lg bg-ink/70 px-3 py-2 text-sm leading-relaxed">
-                {b.reminders.map((r) => (
-                  <p key={`${r.group}-${r.name}`} className="break-words">
+                {b.reminders.map((r, i) => (
+                  <p key={`${i}-${r.group}-${r.name}`} className="break-words">
                     <span className="text-gold">【{r.group}】</span>
                     {r.name}
                   </p>

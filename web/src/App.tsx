@@ -40,7 +40,8 @@ export function App() {
   const batches = useMemo(() => upcomingBatches(draft, now), [draft, now])
   const next = batches[0]
 
-  const updateGroups = (fn: (groups: Draft["groups"]) => Draft["groups"]) => setDraft((d) => ({ ...d, groups: fn(d.groups) }))
+  const updateGroups = (fn: (groups: Draft["groups"]) => Draft["groups"]) =>
+    setDraft((d) => ({ ...d, source: d.source && { ...d.source, edited: true }, groups: fn(d.groups) }))
 
   const updateItem = (groupId: string, itemId: string, patch: Partial<DraftItem>) =>
     updateGroups((gs) =>

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useId, useRef, useState } from "react"
 import { FolderPlus, Pencil, Plus, ScrollText, Trash2 } from "lucide-react"
 import { cn } from "cn"
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
@@ -30,26 +30,49 @@ interface Props {
   newGroupId: string | null
 }
 
-function GroupName({ name, startEditing, onRename }: { name: string; startEditing: boolean; onRename: (name: string) => void }) {
+function GroupName({
+  name,
+  takenNames,
+  startEditing,
+  onRename,
+}: {
+  name: string
+  takenNames: string[]
+  startEditing: boolean
+  onRename: (name: string) => void
+}) {
   const [editing, setEditing] = useState(startEditing)
   const [text, setText] = useState(name)
+  const [duplicate, setDuplicate] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
+  const inputId = useId()
   const skipBlur = useRef(false)
 
   useEffect(() => {
     if (editing) inputRef.current?.select()
   }, [editing])
 
-  const commit = () => {
+  const commit = (fromBlur: boolean) => {
     const trimmed = text.trim()
+    if (trimmed !== name && takenNames.includes(trimmed)) {
+      if (!fromBlur) {
+        setDuplicate(true)
+        return
+      }
+      setText(name)
+      setDuplicate(false)
+      setEditing(false)
+      return
+    }
     if (trimmed !== "" && trimmed !== name) onRename(trimmed)
     setText(trimmed === "" ? name : trimmed)
+    setDuplicate(false)
     setEditing(false)
   }
 
   if (editing) {
     return (
-      <span className="flex min-w-0 items-center gap-1.5 font-bold">
+      <span className="flex min-w-0 flex-wrap items-center gap-1.5 font-bold">
         <span className="text-gold" aria-hidden>
           【
         </span>
@@ -60,21 +83,28 @@ function GroupName({ name, startEditing, onRename }: { name: string; startEditin
           autoComplete="off"
           spellCheck={false}
           value={text}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => {
+            setText(e.target.value)
+            setDuplicate(false)
+          }}
+          aria-invalid={duplicate || undefined}
+          aria-describedby={duplicate ? `${inputId}-error` : undefined}
+          id={inputId}
           onBlur={() => {
             if (skipBlur.current) skipBlur.current = false
-            else commit()
+            else commit(true)
           }}
           onKeyDown={(e) => {
             if (e.key === "Enter") {
               e.preventDefault()
               // 注音、倉頡選字時的 Enter 不算儲存（Safari 要靠 keyCode 229 判斷）
               if (e.nativeEvent.isComposing || e.keyCode === 229) return
-              commit()
+              commit(false)
             } else if (e.key === "Escape") {
               e.preventDefault()
               skipBlur.current = true
               setText(name)
+              setDuplicate(false)
               setEditing(false)
             }
           }}
@@ -83,6 +113,11 @@ function GroupName({ name, startEditing, onRename }: { name: string; startEditin
         <span className="text-gold" aria-hidden>
           】
         </span>
+        {duplicate ? (
+          <span id={`${inputId}-error`} role="alert" className="text-xs font-normal text-destructive">
+            已經有叫「{text.trim()}」的群組，換一個名字。
+          </span>
+        ) : null}
       </span>
     )
   }
@@ -135,6 +170,8 @@ export function ReminderList(props: Props) {
   const { draft, selected, now } = props
   const total = draft.groups.reduce((n, g) => n + g.items.length, 0)
   const listRef = useRef<HTMLDivElement>(null)
+  const focusLater = (selector: string) =>
+    requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector<HTMLElement>(selector)?.focus()))
 
   useEffect(() => {
     if (!selected) return
@@ -163,16 +200,20 @@ export function ReminderList(props: Props) {
             <div className="flex items-center">
               <GroupName
                 name={group.name}
+                takenNames={draft.groups.filter((g) => g.id !== group.id).map((g) => g.name)}
                 startEditing={group.id === props.newGroupId}
                 onRename={(name) => props.onRenameGroup(group.id, name)}
               />
               <div className="ml-auto flex gap-1">
-                <Button variant="ghost" size="sm" onClick={() => props.onAddItem(group.id)}>
+                <Button variant="ghost" size="sm" data-add-item={group.id} onClick={() => props.onAddItem(group.id)}>
                   <Plus data-icon="inline-start" />
                   新增提醒
                 </Button>
                 {group.items.length === 0 ? (
-                  <Button variant="ghost" size="icon-sm" aria-label={`刪除群組 ${group.name}`} onClick={() => props.onDeleteGroup(group.id)}>
+                  <Button variant="ghost" size="icon-sm" aria-label={`刪除群組 ${group.name}`} onClick={() => {
+                      props.onDeleteGroup(group.id)
+                      focusLater("[data-add-group]")
+                    }}>
                     <Trash2 />
                   </Button>
                 ) : null}
@@ -217,7 +258,14 @@ export function ReminderList(props: Props) {
                           item={item}
                           now={now}
                           onChange={(patch) => props.onChangeItem(group.id, item.id, patch)}
-                          onDelete={() => props.onDeleteItem(group.id, item.id)}
+                          onDelete={() => {
+                            const index = group.items.findIndex((i) => i.id === item.id)
+                            const neighbor = group.items[index + 1] ?? group.items[index - 1]
+                            props.onDeleteItem(group.id, item.id)
+                            focusLater(
+                              neighbor ? `[data-item-id="${neighbor.id}"] [data-slot=accordion-trigger]` : `[data-add-item="${group.id}"]`,
+                            )
+                          }}
                           onDuplicate={() => props.onDuplicateItem(group.id, item.id)}
                           focusName={open && selected?.focusName}
                         />
@@ -231,7 +279,7 @@ export function ReminderList(props: Props) {
         ))}
       </div>
 
-      <Button variant="outline" className="mt-5 self-start" onClick={props.onAddGroup}>
+      <Button variant="outline" className="mt-5 self-start" data-add-group onClick={props.onAddGroup}>
         <FolderPlus data-icon="inline-start" />
         新增群組（例如另一款遊戲）
       </Button>

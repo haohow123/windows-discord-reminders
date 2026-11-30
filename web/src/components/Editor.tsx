@@ -121,7 +121,7 @@ export function ItemEditor({ id, draft, group, item, now, onChange, onDelete, on
           提醒名稱
         </label>
         <div className="flex min-w-0 flex-1 items-baseline text-lg font-bold">
-          <span className="shrink-0 text-gold" aria-hidden>
+          <span className="max-w-[45%] min-w-0 shrink-0 truncate text-gold" aria-hidden>
             【{group.name || "群組"}】
           </span>
           <input
@@ -209,7 +209,7 @@ export function ItemEditor({ id, draft, group, item, now, onChange, onDelete, on
 
         <div className="flex flex-wrap items-center gap-2">
           <label className="flex items-center gap-2">
-            <Checkbox checked={item.hasEnd} onCheckedChange={(checked) => onChange({ hasEnd: checked })} />
+            <Checkbox checked={item.hasEnd} onCheckedChange={(checked) => onChange(checked ? { hasEnd: true, startSet: true } : { hasEnd: false })} />
             有結束日（限期活動）
           </label>
           {item.hasEnd ? (
