@@ -1,0 +1,213 @@
+import { readFileSync } from "node:fs"
+import { fileURLToPath } from "node:url"
+import { describe, expect, it } from "vitest"
+import {
+  dayOfWeek,
+  dueReminders,
+  formatBatch,
+  formatDate,
+  fromDayNumber,
+  isDue,
+  nextDates,
+  parseConfigText,
+  parseDate,
+  startDay,
+  toDayNumber,
+  validateConfig,
+  type ReminderConfig,
+  type ReminderItem,
+} from "./reminders"
+
+// 跟 PowerShell 測試共用的資料，放在 repo 根目錄
+const repoFile = (path: string) => readFileSync(fileURLToPath(new URL(`../../../${path}`, import.meta.url)), "utf8")
+
+const day = (text: string) => {
+  const n = parseDate(text)
+  if (n === null) throw new Error(`bad date ${text}`)
+  return n
+}
+
+/** 對應 unit-tests.ps1 的 Get-Errors：解析 json 文字再檢查 */
+const errorsOf = (json: string) => {
+  const parsed = parseConfigText(json)
+  return parsed.errors.length > 0 ? parsed.errors : validateConfig(parsed.value)
+}
+const one = (itemJson: string) => `{"groups":[{"name":"g","items":[${itemJson}]}]}`
+const expectMatch = (pattern: RegExp, errors: string[]) =>
+  expect(errors.some((e) => pattern.test(e)), `沒有符合 ${pattern} 的錯誤：${JSON.stringify(errors)}`).toBe(true)
+
+describe("日期換算", () => {
+  it("天數和日期可以互換", () => {
+    for (let n = toDayNumber({ year: 1999, month: 12, day: 1 }); n < toDayNumber({ year: 2031, month: 1, day: 1 }); n++) {
+      expect(toDayNumber(fromDayNumber(n))).toBe(n)
+    }
+    expect(toDayNumber({ year: 1970, month: 1, day: 1 })).toBe(0)
+  })
+  it("星期跟 .NET 的 DayOfWeek 一樣（0 = 星期日）", () => {
+    expect(dayOfWeek(day("2026-12-01"))).toBe(2)
+    expect(dayOfWeek(day("2026-12-06"))).toBe(0)
+    expect(dayOfWeek(day("1969-12-31"))).toBe(3)
+  })
+  it("只接受真正存在的日期", () => {
+    expect(parseDate("2026-02-30")).toBeNull()
+    expect(parseDate("2028-02-29")).not.toBeNull()
+    expect(parseDate("2026-1-01")).toBeNull()
+    expect(parseDate("2026-12-01\n")).toBeNull()
+    expect(formatDate(day("2027-03-09"))).toBe("2027-03-09")
+  })
+})
+
+describe("due-cases.json（跟 PowerShell 共用）", () => {
+  const cases = JSON.parse(repoFile("tests/due-cases.json")) as {
+    label: string
+    item: Omit<ReminderItem, "name" | "time">
+    date: string
+    due: boolean
+  }[]
+  it("有資料", () => expect(cases.length).toBeGreaterThan(0))
+  it.each(cases.map((c) => [`${c.label} ${c.date}`, c] as const))("%s", (_, c) => {
+    expect(isDue(c.item, day(c.date))).toBe(c.due)
+  })
+})
+
+describe("validateConfig（對應 unit-tests.ps1）", () => {
+  it("example json passes", () => {
+    expect(errorsOf(repoFile("reminders.example.json"))).toEqual([])
+  })
+  it("empty, [] and null config are reported", () => {
+    for (const j of ["", "[]", "null"]) expectMatch(/設定檔：/, errorsOf(j))
+  })
+  it("duplicate names are case sensitive", () => {
+    const a = '{"name":"Boss","every":"day","time":"22:00"}'
+    const b = '{"name":"boss","every":"day","time":"22:00"}'
+    expect(errorsOf(one(`${a},${b}`))).toEqual([])
+    expect(errorsOf('{"groups":[{"name":"g","items":[]},{"name":"G","items":[]}]}')).toEqual([])
+  })
+  it("old format gets migration hint", () => expectMatch(/格式已改成 groups/, errorsOf('{"reminders":[]}')))
+  it("missing groups", () => expectMatch(/設定檔：缺少 groups/, errorsOf("{}")))
+  it("empty groups and empty items pass", () => {
+    expect(errorsOf('{"groups":[]}')).toEqual([])
+    expect(errorsOf('{"groups":[{"name":"g","items":[]}]}')).toEqual([])
+  })
+  it("group missing items", () => expectMatch(/第 1 個群組：items/, errorsOf('{"groups":[{"name":"g"}]}')))
+  it("duplicate group name", () => {
+    expectMatch(/第 2 個群組：name/, errorsOf('{"groups":[{"name":"g","items":[]},{"name":"g","items":[]}]}'))
+  })
+  it("duplicate item in group", () => {
+    const i = '{"name":"n","every":"day","time":"22:00"}'
+    expectMatch(/g 第 2 項：name/, errorsOf(one(`${i},${i}`)))
+  })
+  it("same item name in different groups passes", () => {
+    const i = '{"name":"n","every":"day","time":"22:00"}'
+    expect(errorsOf(`{"groups":[{"name":"a","items":[${i}]},{"name":"b","items":[${i}]}]}`)).toEqual([])
+  })
+  it("item error prefix uses group name", () => {
+    expectMatch(/^g 第 1 項：time/, errorsOf(one('{"name":"n","every":"day","time":"25:00"}')))
+  })
+  it("names allow punctuation", () => {
+    expect(errorsOf(one('{"name":"-Happy: Day?","every":"day","time":"22:00"}'))).toEqual([])
+  })
+  it("missing name", () => expectMatch(/g 第 1 項：name/, errorsOf(one('{"every":"day","time":"22:00"}'))))
+  it("bad time", () => {
+    for (const t of ["25:00", "7:05", "07:5"]) {
+      expectMatch(/g 第 1 項：time/, errorsOf(one(`{"name":"n","every":"day","time":"${t}"}`)))
+    }
+  })
+  it("bad weekday", () => {
+    expectMatch(/g 第 1 項：weekday/, errorsOf(one('{"name":"n","every":"week","time":"22:00","weekday":"wednesday"}')))
+  })
+  it("bad day", () => {
+    for (const d of ["0", "32", '"first"']) {
+      expectMatch(/g 第 1 項：day/, errorsOf(one(`{"name":"n","every":"month","time":"12:00","day":${d}}`)))
+    }
+    for (const d of ['"last"', "31"]) {
+      expect(errorsOf(one(`{"name":"n","every":"month","time":"12:00","day":${d}}`))).toEqual([])
+    }
+  })
+  it("unknown field", () => {
+    expectMatch(/weekdays/, errorsOf(one('{"name":"n","every":"week","time":"22:00","weekday":"wed","weekdays":"wed"}')))
+  })
+  it("field not for this type", () => {
+    expectMatch(/g 第 1 項：weekday/, errorsOf(one('{"name":"n","every":"day","time":"22:00","weekday":"wed"}')))
+  })
+  it("control chars", () => {
+    for (const esc of ["\\n", "\\t", "\\r", "\\u0001"]) {
+      expectMatch(/g 第 1 項：name/, errorsOf(one(`{"name":"a${esc}b","every":"day","time":"22:00"}`)))
+      expectMatch(/第 1 個群組：name/, errorsOf(`{"groups":[{"name":"a${esc}b","items":[]}]}`))
+    }
+  })
+  it("time with trailing newline rejected", () => {
+    expectMatch(/g 第 1 項：time/, errorsOf(one('{"name":"n","every":"day","time":"22:00\\n"}')))
+  })
+  it("interval must be 1..99 integer", () => {
+    for (const v of ["0", "100", "1.5", '"2"']) {
+      expectMatch(/g 第 1 項：interval/, errorsOf(one(`{"name":"n","every":"day","time":"22:00","interval":${v},"start":"2026-12-01"}`)))
+    }
+    for (const v of ["1", "99"]) {
+      expect(errorsOf(one(`{"name":"n","every":"day","time":"22:00","interval":${v},"start":"2026-12-01"}`))).toEqual([])
+    }
+  })
+  it("interval >1 requires start", () => {
+    expectMatch(/start/, errorsOf(one('{"name":"n","every":"week","interval":2,"weekday":"wed","time":"22:00"}')))
+  })
+  it("month start format", () => {
+    expect(errorsOf(one('{"name":"n","every":"month","day":1,"time":"12:00","start":"2026-12"}'))).toEqual([])
+    for (const v of ["2026-12-01", "2026-13"]) {
+      expectMatch(/yyyy-MM/, errorsOf(one(`{"name":"n","every":"month","day":1,"time":"12:00","start":"${v}"}`)))
+    }
+  })
+  it("day/week start format", () => {
+    expect(errorsOf(one('{"name":"n","every":"day","time":"12:00","start":"2026-12-03"}'))).toEqual([])
+    for (const v of ["2026-12", "2026-02-30"]) {
+      expectMatch(/g 第 1 項：start/, errorsOf(one(`{"name":"n","every":"day","time":"12:00","start":"${v}"}`)))
+    }
+  })
+  it("end before start rejected", () => {
+    expectMatch(/end/, errorsOf(one('{"name":"n","every":"day","time":"12:00","start":"2026-12-10","end":"2026-12-09"}')))
+    expect(errorsOf(one('{"name":"n","every":"day","time":"12:00","start":"2026-12-10","end":"2026-12-10"}'))).toEqual([])
+  })
+  it("end with month start compares first day", () => {
+    expect(errorsOf(one('{"name":"n","every":"month","day":1,"time":"12:00","start":"2026-12","end":"2026-12-01"}'))).toEqual([])
+    expectMatch(/end/, errorsOf(one('{"name":"n","every":"month","day":1,"time":"12:00","start":"2026-12","end":"2026-11-30"}')))
+  })
+  it("error points to the right item", () => {
+    const errs = errorsOf(
+      one('{"name":"a","every":"day","time":"22:00"},{"name":"m","every":"day","time":"22:00"},{"name":"x","every":"day","time":"99:99"}'),
+    )
+    expect(errs.length).toBeGreaterThan(0)
+    for (const e of errs) expect(e).toMatch(/^g 第 3 項/)
+  })
+  it("bad json", () => expectMatch(/不是有效的 JSON/, errorsOf("{")))
+  it("欄位名稱不分大小寫，跟 PowerShell 的 PSCustomObject 一樣", () => {
+    expect(errorsOf('{"Groups":[{"Name":"g","Items":[{"Name":"n","Every":"day","Time":"22:00"}]}]}')).toEqual([])
+    expectMatch(/不是有效的 JSON/, errorsOf('{"groups":[],"Groups":[]}'))
+  })
+  it("值仍然分大小寫", () => {
+    expectMatch(/every/, errorsOf(one('{"name":"n","every":"Day","time":"22:00"}')))
+  })
+})
+
+describe("下次日期", () => {
+  it("next dates quarterly", () => {
+    const d = nextDates({ every: "month", interval: 3, day: "last", start: "2026-12" }, day("2026-12-01"), 4)
+    expect(d.map(formatDate)).toEqual(["2026-12-31", "2027-03-31", "2027-06-30", "2027-09-30"])
+  })
+  it("next dates never due returns empty", () => {
+    expect(nextDates({ every: "month", interval: 12, day: 31, start: "2027-04" }, day("2026-12-01"), 1)).toEqual([])
+  })
+  it("start day depends on the clock", () => {
+    const now = { day: day("2026-12-31"), time: "21:00" }
+    expect(formatDate(startDay({ time: "20:00" }, now))).toBe("2027-01-01")
+    expect(formatDate(startDay({ time: "22:00" }, now))).toBe("2026-12-31")
+    expect(formatDate(startDay({ time: "21:00" }, now))).toBe("2027-01-01")
+  })
+})
+
+describe("同一則訊息", () => {
+  it("同一天同一時間的提醒合成一則，照 json 的順序", () => {
+    const config = JSON.parse(repoFile("reminders.example.json")) as ReminderConfig
+    const batch = dueReminders(config, day("2026-12-31"), "20:00")
+    expect(formatBatch(batch)).toBe("【楓之谷】Happy Day 最後一天\n【楓之谷】Happy Day硬幣要用光")
+    expect(dueReminders(config, day("2026-12-31"), "21:00").map((r) => r.name)).toEqual(["冬季活動每日"])
+  })
+})

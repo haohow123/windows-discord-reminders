@@ -1,0 +1,433 @@
+// reminders.json 的規則，逐條對應 lib.ps1：
+//   validateConfig  ↔ Test-ReminderConfig / Test-ReminderItem
+//   isDue           ↔ Test-ReminderDue
+//   nextDates       ↔ Get-NextReminderDates
+//   startDay        ↔ Get-ReminderStartDay
+//   dueReminders    ↔ Get-DueReminders
+//   formatBatch     ↔ Format-ReminderBatch
+// 錯誤訊息的文字和 PowerShell 版一字不差，改其中一邊時兩邊要一起改。
+//
+// 日期一律用「從 1970-01-01 算起的天數」這個整數表示，不經過 Date，
+// 所以不會因為時區或日光節約時間而差一天。
+
+export type Every = "day" | "week" | "month"
+export type Weekday = "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun"
+
+export interface ReminderItem {
+  name: string
+  every: Every
+  interval?: number
+  time: string
+  weekday?: Weekday
+  day?: number | "last"
+  start?: string
+  end?: string
+}
+
+export interface ReminderGroup {
+  name: string
+  items: ReminderItem[]
+}
+
+export interface ReminderConfig {
+  groups: ReminderGroup[]
+}
+
+export const WEEKDAYS: readonly Weekday[] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+const WEEKDAY_NUMBER: Record<Weekday, number> = { sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6 }
+const ALLOWED_ITEM_FIELDS = ["name", "every", "interval", "time", "weekday", "day", "start", "end"]
+
+// ---------- 日期 ----------
+
+export interface CivilDate {
+  year: number
+  month: number
+  day: number
+}
+
+export function daysInMonth(year: number, month: number): number {
+  if (month === 2) {
+    const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0
+    return leap ? 29 : 28
+  }
+  return [4, 6, 9, 11].includes(month) ? 30 : 31
+}
+
+// Howard Hinnant 的 days_from_civil：公曆日期 → 從 1970-01-01 起算的天數
+export function toDayNumber({ year, month, day }: CivilDate): number {
+  const y = month <= 2 ? year - 1 : year
+  const era = Math.floor(y / 400)
+  const yoe = y - era * 400
+  const mp = (month + 9) % 12
+  const doy = Math.floor((153 * mp + 2) / 5) + day - 1
+  const doe = yoe * 365 + Math.floor(yoe / 4) - Math.floor(yoe / 100) + doy
+  return era * 146097 + doe - 719468
+}
+
+export function fromDayNumber(n: number): CivilDate {
+  const z = n + 719468
+  const era = Math.floor(z / 146097)
+  const doe = z - era * 146097
+  const yoe = Math.floor((doe - Math.floor(doe / 1460) + Math.floor(doe / 36524) - Math.floor(doe / 146096)) / 365)
+  const doy = doe - (365 * yoe + Math.floor(yoe / 4) - Math.floor(yoe / 100))
+  const mp = Math.floor((5 * doy + 2) / 153)
+  const day = doy - Math.floor((153 * mp + 2) / 5) + 1
+  const month = mp < 10 ? mp + 3 : mp - 9
+  return { year: yoe + era * 400 + (month <= 2 ? 1 : 0), month, day }
+}
+
+/** 0 = 星期日 … 6 = 星期六，跟 .NET 的 DayOfWeek 一樣 */
+export function dayOfWeek(n: number): number {
+  return (((n + 4) % 7) + 7) % 7
+}
+
+const pad = (n: number, width = 2) => String(n).padStart(width, "0")
+
+export function formatDate(n: number): string {
+  const { year, month, day } = fromDayNumber(n)
+  return `${pad(year, 4)}-${pad(month)}-${pad(day)}`
+}
+
+/** 嚴格解析 yyyy-MM-dd，不存在的日期（例如 2026-02-30）回傳 null */
+export function parseDate(text: unknown): number | null {
+  if (typeof text !== "string") return null
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text)
+  if (!m) return null
+  const year = Number(m[1])
+  const month = Number(m[2])
+  const day = Number(m[3])
+  if (year < 1 || month < 1 || month > 12 || day < 1 || day > daysInMonth(year, month)) return null
+  return toDayNumber({ year, month, day })
+}
+
+/** 嚴格解析 yyyy-MM，回傳那個月 1 號的天數 */
+export function parseMonth(text: unknown): number | null {
+  if (typeof text !== "string") return null
+  const m = /^(\d{4})-(\d{2})$/.exec(text)
+  if (!m) return null
+  const year = Number(m[1])
+  const month = Number(m[2])
+  if (year < 1 || month < 1 || month > 12) return null
+  return toDayNumber({ year, month, day: 1 })
+}
+
+// ---------- 驗證 ----------
+
+type Json = null | boolean | number | string | Json[] | { [key: string]: Json }
+type JsonObject = { [key: string]: Json }
+
+const isObject = (v: unknown): v is JsonObject => typeof v === "object" && v !== null && !Array.isArray(v)
+const isInteger = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v)
+
+// .NET 的 String.IsNullOrWhiteSpace 認定的空白字元（跟 JS 的 trim 不完全一樣）
+const DOTNET_WHITESPACE = new Set([
+  0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x20, 0x85, 0xa0, 0x1680, 0x2000, 0x2001, 0x2002, 0x2003, 0x2004, 0x2005, 0x2006,
+  0x2007, 0x2008, 0x2009, 0x200a, 0x2028, 0x2029, 0x202f, 0x205f, 0x3000,
+])
+const isBlank = (s: string) => [...s].every((ch) => DOTNET_WHITESPACE.has(ch.codePointAt(0) ?? 0))
+const CONTROL_CHARS = /[\x00-\x1F]/
+
+export class DuplicateKeyError extends Error {}
+
+/**
+ * PowerShell 讀進來的 PSCustomObject，欄位名稱不分大小寫（"Name" 也算 name）。
+ * 這裡把所有物件的欄位名稱轉成小寫，讓檢查結果跟 install.ps1 一樣。
+ * Windows PowerShell 5.1 的 ConvertFrom-Json 遇到只差大小寫的重複欄位會直接失敗，這裡也一樣。
+ */
+export function normalizeKeys(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(normalizeKeys)
+  if (!isObject(value)) return value
+  const out: Record<string, unknown> = {}
+  for (const [key, v] of Object.entries(value)) {
+    const lower = key.toLowerCase()
+    if (Object.hasOwn(out, lower)) throw new DuplicateKeyError(`欄位 ${key} 重複（不分大小寫）`)
+    out[lower] = normalizeKeys(v)
+  }
+  return out
+}
+
+/** 解析 json 文字。格式錯誤時回傳 errors，訊息跟 Read-ReminderConfig 一樣 */
+export function parseConfigText(text: string): { value: unknown; errors: string[] } {
+  // PowerShell 把空檔案讀成 null
+  if (text.trim() === "") return { value: null, errors: [] }
+  try {
+    return { value: normalizeKeys(JSON.parse(text)), errors: [] }
+  } catch (e) {
+    return { value: undefined, errors: [`設定檔不是有效的 JSON：${(e as Error).message}`] }
+  }
+}
+
+export function validateItem(item: JsonObject, prefix: string, errors: string[]): void {
+  const props = Object.keys(item)
+  const has = (k: string) => props.includes(k)
+
+  for (const p of props) {
+    if (!ALLOWED_ITEM_FIELDS.includes(p)) errors.push(`${prefix}：${p} 不是允許的欄位`)
+  }
+
+  if (!has("name")) {
+    errors.push(`${prefix}：name 必填`)
+  } else if (typeof item.name !== "string" || isBlank(item.name)) {
+    errors.push(`${prefix}：name 必須是非空字串`)
+  } else if (CONTROL_CHARS.test(item.name)) {
+    errors.push(`${prefix}：name 不可包含控制字元（換行、tab 等）`)
+  }
+
+  let every: Every | null = null
+  if (!has("every")) {
+    errors.push(`${prefix}：every 必填`)
+  } else if (item.every !== "day" && item.every !== "week" && item.every !== "month") {
+    errors.push(`${prefix}：every 必須是 day、week 或 month`)
+  } else {
+    every = item.every
+  }
+
+  if (!has("time")) {
+    errors.push(`${prefix}：time 必填`)
+  } else if (typeof item.time !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(item.time)) {
+    errors.push(`${prefix}：time 格式必須是 HH:mm（24 小時制）`)
+  }
+
+  if (every === "week") {
+    if (!has("weekday")) {
+      errors.push(`${prefix}：weekday 必填（every=week）`)
+    } else if (typeof item.weekday !== "string" || !(WEEKDAYS as readonly string[]).includes(item.weekday)) {
+      errors.push(`${prefix}：weekday 必須是 mon tue wed thu fri sat sun 其中之一`)
+    }
+  } else if (has("weekday") && every) {
+    errors.push(`${prefix}：weekday 只能用在 every=week`)
+  }
+
+  if (every === "month") {
+    if (!has("day")) {
+      errors.push(`${prefix}：day 必填（every=month）`)
+    } else {
+      const d = item.day
+      if (!((isInteger(d) && d >= 1 && d <= 31) || d === "last")) {
+        errors.push(`${prefix}：day 必須是 1 到 31 的整數或 "last"`)
+      }
+    }
+  } else if (has("day") && every) {
+    errors.push(`${prefix}：day 只能用在 every=month`)
+  }
+
+  let interval = 1
+  if (has("interval")) {
+    const v = item.interval
+    if (isInteger(v) && v >= 1 && v <= 99) {
+      interval = v
+    } else {
+      errors.push(`${prefix}：interval 必須是 1 到 99 的整數`)
+    }
+  }
+
+  let startDay: number | null = null
+  if (has("start")) {
+    const parsed = every === "month" ? parseMonth(item.start) : parseDate(item.start)
+    if (parsed !== null) {
+      startDay = parsed
+    } else if (every === "month") {
+      errors.push(`${prefix}：start 格式必須是 yyyy-MM（例如 2026-12）`)
+    } else {
+      errors.push(`${prefix}：start 格式必須是 yyyy-MM-dd，且是真正存在的日期`)
+    }
+  } else if (interval > 1) {
+    errors.push(`${prefix}：start 必填（interval 大於 1 時要指定從哪天開始算）`)
+  }
+
+  if (has("end")) {
+    const parsed = parseDate(item.end)
+    if (parsed === null) {
+      errors.push(`${prefix}：end 格式必須是 yyyy-MM-dd，且是真正存在的日期`)
+    } else if (startDay !== null && parsed < startDay) {
+      errors.push(`${prefix}：end 不可早於 start`)
+    }
+  }
+}
+
+/**
+ * 檢查已經解析、而且欄位名稱轉成小寫（normalizeKeys）的設定。
+ * 回傳錯誤訊息陣列，空陣列代表沒問題。
+ */
+export function validateConfig(config: unknown): string[] {
+  const errors: string[] = []
+  if (!isObject(config)) {
+    errors.push("設定檔：最上層必須是物件")
+    return errors
+  }
+  const top = Object.keys(config)
+  if (top.includes("reminders")) {
+    errors.push("設定檔：格式已改成 groups，請參考 reminders.example.json")
+    return errors
+  }
+  if (!top.includes("groups")) {
+    errors.push("設定檔：缺少 groups 陣列")
+    return errors
+  }
+  for (const p of top) {
+    if (p !== "groups") errors.push(`設定檔：${p} 不是允許的欄位`)
+  }
+  const groups = config.groups
+  if (!Array.isArray(groups)) {
+    errors.push("設定檔：groups 必須是陣列")
+    return errors
+  }
+
+  const seenGroups = new Map<string, number>()
+  groups.forEach((group, i) => {
+    const n = i + 1
+    const gp = `第 ${n} 個群組`
+    if (!isObject(group)) {
+      errors.push(`${gp}：必須是物件`)
+      return
+    }
+    const props = Object.keys(group)
+    for (const p of props) {
+      if (p !== "name" && p !== "items") errors.push(`${gp}：${p} 不是允許的欄位`)
+    }
+
+    let itemPrefix = gp
+    if (!props.includes("name")) {
+      errors.push(`${gp}：name 必填`)
+    } else if (typeof group.name !== "string" || isBlank(group.name)) {
+      errors.push(`${gp}：name 必須是非空字串`)
+    } else if (CONTROL_CHARS.test(group.name)) {
+      errors.push(`${gp}：name 不可包含控制字元（換行、tab 等）`)
+    } else {
+      itemPrefix = group.name
+      const seen = seenGroups.get(group.name)
+      if (seen !== undefined) {
+        errors.push(`${gp}：name 與第 ${seen} 個群組重複`)
+      } else {
+        seenGroups.set(group.name, n)
+      }
+    }
+
+    if (!props.includes("items")) {
+      errors.push(`${gp}：items 必填`)
+      return
+    }
+    const items = group.items
+    if (!Array.isArray(items)) {
+      errors.push(`${gp}：items 必須是陣列`)
+      return
+    }
+
+    const seenItems = new Map<string, number>()
+    items.forEach((item, j) => {
+      const m = j + 1
+      const ip = `${itemPrefix} 第 ${m} 項`
+      if (!isObject(item)) {
+        errors.push(`${ip}：必須是物件`)
+        return
+      }
+      validateItem(item, ip, errors)
+      if (typeof item.name === "string" && !isBlank(item.name)) {
+        const seen = seenItems.get(item.name)
+        if (seen !== undefined) {
+          errors.push(`${ip}：name 與第 ${seen} 項重複`)
+        } else {
+          seenItems.set(item.name, m)
+        }
+      }
+    })
+  })
+  return errors
+}
+
+// ---------- 到期判斷 ----------
+
+/** 這個提醒在 day 這天會不會發。item 必須是通過 validateConfig 的項目 */
+export function isDue(item: Omit<ReminderItem, "name" | "time">, day: number): boolean {
+  const interval = isInteger(item.interval) ? item.interval : 1
+
+  if (item.end) {
+    const end = parseDate(item.end)
+    if (end !== null && day > end) return false
+  }
+
+  const date = fromDayNumber(day)
+  switch (item.every) {
+    case "month": {
+      if (item.start) {
+        const s = parseMonth(item.start)
+        if (s === null) return false
+        const sd = fromDayNumber(s)
+        const diff = date.year * 12 + date.month - (sd.year * 12 + sd.month)
+        if (diff < 0 || diff % interval !== 0) return false
+      }
+      if (item.day === "last") return date.day === daysInMonth(date.year, date.month)
+      return date.day === item.day
+    }
+    case "week": {
+      const target = WEEKDAY_NUMBER[item.weekday as Weekday]
+      if (dayOfWeek(day) !== target) return false
+      if (item.start) {
+        const s = parseDate(item.start)
+        if (s === null) return false
+        const first = s + ((target - dayOfWeek(s) + 7) % 7)
+        if (day < first) return false
+        return (day - first) % (7 * interval) === 0
+      }
+      return true
+    }
+    case "day": {
+      if (item.start) {
+        const s = parseDate(item.start)
+        if (s === null) return false
+        if (day < s) return false
+        return (day - s) % interval === 0
+      }
+      return true
+    }
+  }
+  return false
+}
+
+/** 從 from 這天（含）開始，最多往後找 3660 天，回傳前 count 個會發的日期 */
+export function nextDates(item: Omit<ReminderItem, "name" | "time">, from: number, count: number): number[] {
+  const found: number[] = []
+  for (let i = 0; i < 3660 && found.length < count; i++) {
+    if (isDue(item, from + i)) found.push(from + i)
+  }
+  return found
+}
+
+export interface LocalNow {
+  /** 今天，從 1970-01-01 起算的天數 */
+  day: number
+  /** 現在幾點，HH:mm */
+  time: string
+}
+
+export function localNow(date = new Date()): LocalNow {
+  return {
+    day: toDayNumber({ year: date.getFullYear(), month: date.getMonth() + 1, day: date.getDate() }),
+    time: `${pad(date.getHours())}:${pad(date.getMinutes())}`,
+  }
+}
+
+/** 提醒第一個可能發出的日期：時間還沒到就是今天，已經到或過了就從明天算 */
+export function startDay(item: Pick<ReminderItem, "time">, now: LocalNow): number {
+  return item.time > now.time ? now.day : now.day + 1
+}
+
+export interface DueReminder {
+  group: string
+  name: string
+}
+
+/** 某天某個時間到期的提醒，照 json 裡群組和項目的順序 */
+export function dueReminders(config: ReminderConfig, day: number, time: string): DueReminder[] {
+  const result: DueReminder[] = []
+  for (const group of config.groups) {
+    for (const item of group.items) {
+      if (item.time === time && isDue(item, day)) result.push({ group: group.name, name: item.name })
+    }
+  }
+  return result
+}
+
+export function formatBatch(reminders: DueReminder[]): string {
+  return reminders.map((r) => `【${r.group}】${r.name}`).join("\n")
+}
