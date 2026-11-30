@@ -6,7 +6,7 @@ import { Panel } from "./Panel"
 /** 接下來 7 天會發出的訊息，畫成一條時間軸；同一天同一時間的提醒合成一則 */
 export function UpcomingPanel({ batches, now }: { batches: Batch[]; now: LocalNow }) {
   return (
-    <Panel title="接下來 7 天" icon={CalendarClock} className="lg:[grid-area:upcoming]">
+    <Panel title="接下來 7 天" icon={CalendarClock}>
       {batches.length === 0 ? (
         <p className="text-sm text-text-dim">接下來 7 天沒有會發的提醒。在清單裡勾選項目，或新增一個。</p>
       ) : (

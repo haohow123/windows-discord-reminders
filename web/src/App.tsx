@@ -1,5 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react"
-import { Editor } from "@/components/Editor"
+import { useEffect, useMemo, useState } from "react"
 import { FlowBar } from "@/components/FlowBar"
 import { ReminderList, type Selection } from "@/components/ReminderList"
 import { UpcomingPanel } from "@/components/UpcomingPanel"
@@ -26,14 +25,6 @@ function useNow(): LocalNow {
   return now
 }
 
-function firstSelection(draft: Draft): Selection | null {
-  for (const g of draft.groups) {
-    const item = g.items[0]
-    if (item) return { groupId: g.id, itemId: item.id }
-  }
-  return null
-}
-
 function uniqueName(base: string, taken: string[]): string {
   if (!taken.includes(base)) return base
   for (let n = 2; ; n++) if (!taken.includes(`${base} ${n}`)) return `${base} ${n}`
@@ -42,13 +33,11 @@ function uniqueName(base: string, taken: string[]): string {
 export function App() {
   const now = useNow()
   const [draft, setDraft] = useState<Draft>(() => loadDraft() ?? presetDraft(localNow()))
-  const [selected, setSelected] = useState<Selection | null>(() => firstSelection(draft))
-  const editorRef = useRef<HTMLDivElement>(null)
+  // 一開始全部收起，先看到整份清單
+  const [selected, setSelected] = useState<Selection | null>(null)
 
   useEffect(() => saveDraft(draft), [draft])
 
-  const group = draft.groups.find((g) => g.id === selected?.groupId) ?? null
-  const item = group?.items.find((i) => i.id === selected?.itemId) ?? null
   const batches = useMemo(() => upcomingBatches(draft, now), [draft, now])
   const next = batches[0]
 
@@ -59,14 +48,7 @@ export function App() {
       gs.map((g) => (g.id === groupId ? { ...g, items: g.items.map((i) => (i.id === itemId ? { ...i, ...patch } : i)) } : g)),
     )
 
-  const select = (s: Selection) => {
-    setSelected(s)
-    // 窄螢幕上編輯區在清單下面，選了之後捲過去
-    if (window.matchMedia("(max-width: 1023px)").matches) {
-      const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches
-      requestAnimationFrame(() => editorRef.current?.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "start" }))
-    }
-  }
+  const select = setSelected
 
   const addItem = (groupId: string) => {
     const g = draft.groups.find((x) => x.id === groupId)
@@ -76,13 +58,9 @@ export function App() {
     select({ groupId, itemId: created.id })
   }
 
-  const deleteItem = () => {
-    if (!group || !item) return
-    const index = group.items.findIndex((i) => i.id === item.id)
-    const rest = group.items.filter((i) => i.id !== item.id)
-    updateGroups((gs) => gs.map((g) => (g.id === group.id ? { ...g, items: rest } : g)))
-    const neighbor = rest[Math.min(index, rest.length - 1)]
-    setSelected(neighbor ? { groupId: group.id, itemId: neighbor.id } : null)
+  const deleteItem = (groupId: string, itemId: string) => {
+    updateGroups((gs) => gs.map((g) => (g.id === groupId ? { ...g, items: g.items.filter((i) => i.id !== itemId) } : g)))
+    setSelected(null)
   }
 
   const addGroup = () => {
@@ -95,7 +73,7 @@ export function App() {
 
   const replace = (d: Draft) => {
     setDraft(d)
-    setSelected(firstSelection(d))
+    setSelected(null)
   }
 
   return (
@@ -122,36 +100,23 @@ export function App() {
 
       <FlowBar draft={draft} onImport={(c, fileName) => replace(fromConfig(c, now, fileName))} onReset={() => replace(presetDraft(now))} />
 
-      <main
-        className={[
-          "grid grid-cols-1 gap-6",
-          "lg:grid-cols-2 lg:[grid-template-areas:'list_editor''list_upcoming']",
-          "xl:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_minmax(0,0.9fr)] xl:[grid-template-areas:'list_editor_upcoming']",
-        ].join(" ")}
-      >
-        <div className="lg:[grid-area:list]">
-          <ReminderList
-            draft={draft}
-            selected={selected}
-            onSelect={select}
-            onToggle={(g, i, enabled) => updateItem(g, i, { enabled })}
-            onAddItem={addItem}
-            onAddGroup={addGroup}
-            onRenameGroup={(id, name) => updateGroups((gs) => gs.map((g) => (g.id === id ? { ...g, name } : g)))}
-            onDeleteGroup={(id) => updateGroups((gs) => gs.filter((g) => g.id !== id))}
-          />
+      <main className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
+        <ReminderList
+          draft={draft}
+          now={now}
+          selected={selected}
+          onSelect={select}
+          onChangeItem={updateItem}
+          onDeleteItem={deleteItem}
+          onAddItem={addItem}
+          onAddGroup={addGroup}
+          onRenameGroup={(id, name) => updateGroups((gs) => gs.map((g) => (g.id === id ? { ...g, name } : g)))}
+          onDeleteGroup={(id) => updateGroups((gs) => gs.filter((g) => g.id !== id))}
+        />
+        {/* 清單展開後會變長，預覽跟著捲動停在畫面上 */}
+        <div className="lg:sticky lg:top-4">
+          <UpcomingPanel batches={batches} now={now} />
         </div>
-        <div ref={editorRef} className="scroll-mt-4 lg:[grid-area:editor]">
-          <Editor
-            draft={draft}
-            group={group}
-            item={item}
-            now={now}
-            onChange={(patch) => group && item && updateItem(group.id, item.id, patch)}
-            onDelete={deleteItem}
-          />
-        </div>
-        <UpcomingPanel batches={batches} now={now} />
       </main>
     </div>
   )

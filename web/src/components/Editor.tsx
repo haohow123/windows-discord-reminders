@@ -1,5 +1,5 @@
 import { useId, useState } from "react"
-import { CircleCheck, CircleHelp, PenLine, Trash2 } from "lucide-react"
+import { Trash2 } from "lucide-react"
 import { cn } from "cn"
 import {
   AlertDialog,
@@ -27,14 +27,15 @@ import {
   type Draft,
   type DraftGroup,
   type DraftItem,
+  type Occurrence,
 } from "@/lib/model"
 import { WEEKDAYS, fromDayNumber, parseMonth, type Every, type LocalNow, type Weekday } from "@/lib/reminders"
-import { Panel } from "./Panel"
 
 interface Props {
+  id: string
   draft: Draft
-  group: DraftGroup | null
-  item: DraftItem | null
+  group: DraftGroup
+  item: DraftItem
   now: LocalNow
   onChange: (patch: Partial<DraftItem>) => void
   onDelete: () => void
@@ -64,7 +65,8 @@ function monthItems(now: LocalNow, current: string) {
 }
 
 /** 句子裡的一格：道具格的外框 */
-const slot = "slot h-11 font-display text-xl font-semibold text-foreground md:text-xl"
+const slot = "slot h-10 font-display text-lg font-semibold text-foreground md:text-lg"
+const smallSlot = "slot h-9 px-2.5 text-sm font-medium text-foreground md:text-sm dark:bg-slot"
 
 function SlotSelect({
   label,
@@ -81,7 +83,7 @@ function SlotSelect({
 }) {
   return (
     <Select items={items} value={value} onValueChange={(v) => v !== null && onChange(v)}>
-      <SelectTrigger aria-label={label} className={cn(slot, "gap-2 px-3 data-[size=default]:h-11 dark:bg-slot dark:hover:bg-accent", className)}>
+      <SelectTrigger aria-label={label} className={cn(slot, "gap-2 px-3 data-[size=default]:h-10 dark:bg-slot dark:hover:bg-accent", className)}>
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
@@ -95,30 +97,182 @@ function SlotSelect({
   )
 }
 
-export function Editor({ draft, group, item, now, onChange, onDelete }: Props) {
+/** 改了這些欄位，就表示使用者已經照自己的情況設好時間，「未核對」標記自動拿掉 */
+const TIMING_FIELDS: (keyof DraftItem)[] = ["every", "interval", "weekday", "day", "time", "startDate", "startMonth"]
+
+const companionText = (o: Occurrence) => o.companions.map((c) => `【${c.group}】${c.name}`).join("、")
+
+/** 清單裡展開的那一列：直接在原地修改 */
+export function ItemEditor({ id, draft, group, item, now, onChange: rawChange, onDelete }: Props) {
+  const onChange = (patch: Partial<DraftItem>) =>
+    rawChange(TIMING_FIELDS.some((k) => k in patch) ? { ...patch, unverified: false } : patch)
   const nameId = useId()
   const errorsId = useId()
   const [confirmDelete, setConfirmDelete] = useState(false)
 
-  if (!group || !item) {
-    return (
-      <Panel title="編輯提醒" icon={PenLine}>
-        <p className="text-text-dim">在左邊的清單點一個提醒來修改，或按「新增提醒」。</p>
-      </Panel>
-    )
-  }
-
   const errors = fieldErrors(item, group.items)
   const broken = hasErrors(errors)
-  const occurrences = broken ? [] : upcomingFor(item, group.name, draft, now)
+  const occurrences = broken ? [] : upcomingFor(item, group.name, draft, now, 3)
   const errorList = Object.values(errors)
 
   return (
-    <Panel
-      title="編輯提醒"
-      icon={PenLine}
-     
-      actions={
+    <section id={id} aria-label="編輯提醒" className="mt-2 flex flex-col gap-4 rounded-lg border border-rim bg-ink/60 p-4">
+      {/* 名稱：Discord 上會看到的那一行 */}
+      <div className="flex flex-col gap-1">
+        <label htmlFor={nameId} className="text-sm text-text-dim">
+          提醒名稱
+        </label>
+        <div className="flex min-w-0 flex-1 items-baseline text-lg font-bold">
+          <span className="shrink-0 text-gold" aria-hidden>
+            【{group.name || "群組"}】
+          </span>
+          <input
+            id={nameId}
+            value={item.name}
+            onChange={(e) => onChange({ name: e.target.value })}
+            aria-invalid={Boolean(errors.name) || undefined}
+            aria-describedby={errors.name ? errorsId : undefined}
+            name="reminder-name"
+            autoComplete="off"
+            spellCheck={false}
+            placeholder="例如 每週 BOSS…"
+            className="min-w-0 flex-1 border-b-2 border-dashed border-rim-bright bg-transparent pb-0.5 outline-none placeholder:text-text-dim focus:border-gold aria-invalid:border-destructive"
+          />
+        </div>
+      </div>
+
+      {/* 一句填空：每 [N] [天/週/個月] 的 [星期／幾號] [HH:mm] */}
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-2.5 text-lg">
+        <span>每</span>
+        <Input
+          aria-label="間隔"
+          inputMode="numeric"
+          maxLength={2}
+          value={item.interval}
+          onChange={(e) => onChange({ interval: e.target.value.replace(/[^\d]/g, "") })}
+          aria-invalid={Boolean(errors.interval) || undefined}
+          className={cn(slot, "w-auto min-w-11 px-3 text-center [field-sizing:content] dark:bg-slot")}
+        />
+        <SlotSelect label="單位" value={item.every} items={EVERY_ITEMS} onChange={(v) => onChange({ every: v as Every })} />
+        <span>的</span>
+        {item.every === "week" ? (
+          <SlotSelect label="星期幾" value={item.weekday} items={WEEKDAY_ITEMS} onChange={(v) => onChange({ weekday: v as Weekday })} />
+        ) : null}
+        {item.every === "month" ? (
+          <SlotSelect
+            label="幾號"
+            value={String(item.day)}
+            items={DAY_ITEMS}
+            onChange={(v) => onChange({ day: v === "last" ? "last" : Number(v) })}
+          />
+        ) : null}
+        <Input
+          type="time"
+          aria-label="時間"
+          step={60}
+          required
+          value={item.time}
+          onChange={(e) => onChange({ time: e.target.value })}
+          aria-invalid={Boolean(errors.time) || undefined}
+          className={cn(slot, "w-auto px-3 dark:bg-slot")}
+        />
+      </div>
+
+      {typeof item.day === "number" && item.day >= 29 && item.every === "month" ? (
+        <p className="-mt-2 text-sm text-text-dim">沒有 {item.day} 號的月份不會發。要每月月底提醒，請選「最後一天」。</p>
+      ) : null}
+
+      {/* 開始、結束、核對 */}
+      <div className="flex flex-col gap-2.5 text-sm">
+        {usesStart(item) ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <span>從</span>
+            {item.every === "month" ? (
+              <SlotSelect
+                label="開始的月份"
+                value={item.startMonth}
+                items={monthItems(now, item.startMonth)}
+                onChange={(v) => onChange({ startMonth: v })}
+                className="h-9 text-sm data-[size=default]:h-9 md:text-sm"
+              />
+            ) : (
+              <Input
+                type="date"
+                aria-label="開始的日期"
+                required
+                value={item.startDate}
+                onChange={(e) => onChange({ startDate: e.target.value })}
+                aria-invalid={Boolean(errors.start) || undefined}
+                className={cn(smallSlot, "w-auto")}
+              />
+            )}
+            <span>開始算{Number(item.interval) > 1 ? `，之後每 ${item.interval} ${EVERY_LABEL[item.every]}一次` : ""}</span>
+          </div>
+        ) : null}
+
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="flex items-center gap-2">
+            <Checkbox checked={item.hasEnd} onCheckedChange={(checked) => onChange({ hasEnd: checked })} />
+            有結束日（限期活動）
+          </label>
+          {item.hasEnd ? (
+            <>
+              <span>到</span>
+              <Input
+                type="date"
+                aria-label="結束的日期"
+                required
+                value={item.end}
+                onChange={(e) => onChange({ end: e.target.value })}
+                aria-invalid={Boolean(errors.end) || undefined}
+                className={cn(smallSlot, "w-auto")}
+              />
+              <span>為止（含這天）</span>
+            </>
+          ) : null}
+        </div>
+
+      </div>
+
+      {errorList.length > 0 ? (
+        <ul id={errorsId} role="alert" className="flex flex-col gap-1 rounded-lg border border-destructive/50 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+          {errorList.map((e) => (
+            <li key={e}>{e}</li>
+          ))}
+        </ul>
+      ) : null}
+
+      {/* 接下來 3 次；「同一則訊息」只在跟上一次不同時寫出來 */}
+      {!broken ? (
+        <div className="border-t border-rim/60 pt-3 text-sm">
+          {occurrences.length === 0 ? (
+            <p className="text-text-dim">十年內都不會發。檢查一下開始、結束日和日期設定。</p>
+          ) : (
+            <>
+              <h4 className="mb-1.5 font-bold text-text-dim">下次</h4>
+              <ol className="flex flex-col gap-1.5">
+                {occurrences.map((o, i) => {
+                  const text = companionText(o)
+                  const changed = i === 0 || text !== companionText(occurrences[i - 1]!)
+                  return (
+                    <li key={o.day}>
+                      <span className="font-display font-semibold whitespace-nowrap text-mint tabular-nums">
+                        {shortDate(o.day, now)} {item.time}
+                      </span>
+                      {changed ? (
+                        <p className="text-text-dim">{text ? `同一則訊息還會有：${text}` : "這則訊息只有這一項"}</p>
+                      ) : null}
+                    </li>
+                  )
+                })}
+              </ol>
+            </>
+          )}
+          {!item.enabled ? <p className="mt-2 text-gold">這個提醒沒有勾選，不會寫進 reminders.json。</p> : null}
+        </div>
+      ) : null}
+
+      <div className="-mb-1 flex justify-end border-t border-rim/60 pt-2">
         <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
           <AlertDialogTrigger render={<Button variant="ghost" size="sm" />}>
             <Trash2 data-icon="inline-start" />
@@ -143,183 +297,7 @@ export function Editor({ draft, group, item, now, onChange, onDelete }: Props) {
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
-      }
-    >
-      {/* Discord 上會看到的那一行 */}
-      <div className="flex flex-wrap items-baseline gap-x-1 text-2xl font-bold sm:text-3xl">
-        <span className="text-gold">【{group.name || "群組"}】</span>
-        <label htmlFor={nameId} className="sr-only">
-          提醒名稱
-        </label>
-        <input
-          id={nameId}
-          value={item.name}
-          onChange={(e) => onChange({ name: e.target.value })}
-          aria-invalid={Boolean(errors.name) || undefined}
-          aria-describedby={errors.name ? errorsId : undefined}
-          name="reminder-name"
-          autoComplete="off"
-          spellCheck={false}
-          placeholder="例如 每週 BOSS…"
-          className="min-w-[6ch] max-w-full flex-1 border-b-2 border-dashed border-rim-bright bg-transparent pb-0.5 outline-none [field-sizing:content] placeholder:text-text-dim focus:border-gold aria-invalid:border-destructive"
-        />
       </div>
-
-      {/* 一句填空：每 [N] [天/週/個月] 的 [星期／幾號] [HH:mm] */}
-      <div className="mt-6 flex flex-wrap items-center gap-x-2.5 gap-y-3 text-xl">
-        <span>每</span>
-        <Input
-          aria-label="間隔"
-          inputMode="numeric"
-          maxLength={2}
-          value={item.interval}
-          onChange={(e) => onChange({ interval: e.target.value.replace(/[^\d]/g, "") })}
-          aria-invalid={Boolean(errors.interval) || undefined}
-          className={cn(slot, "w-auto min-w-12 px-3 text-center [field-sizing:content] dark:bg-slot")}
-        />
-        <SlotSelect
-          label="單位"
-          value={item.every}
-          items={EVERY_ITEMS}
-          onChange={(v) => onChange({ every: v as Every })}
-        />
-        <span>的</span>
-        {item.every === "week" ? (
-          <SlotSelect
-            label="星期幾"
-            value={item.weekday}
-            items={WEEKDAY_ITEMS}
-            onChange={(v) => onChange({ weekday: v as Weekday })}
-          />
-        ) : null}
-        {item.every === "month" ? (
-          <SlotSelect
-            label="幾號"
-            value={String(item.day)}
-            items={DAY_ITEMS}
-            onChange={(v) => onChange({ day: v === "last" ? "last" : Number(v) })}
-          />
-        ) : null}
-        <Input
-          type="time"
-          aria-label="時間"
-          step={60}
-          required
-          value={item.time}
-          onChange={(e) => onChange({ time: e.target.value })}
-          aria-invalid={Boolean(errors.time) || undefined}
-          className={cn(slot, "w-auto px-3 dark:bg-slot")}
-        />
-      </div>
-
-      {typeof item.day === "number" && item.day >= 29 && item.every === "month" ? (
-        <p className="mt-2 text-sm text-text-dim">沒有 {item.day} 號的月份不會發。要每月月底提醒，請選「最後一天」。</p>
-      ) : null}
-
-      {/* 開始和結束 */}
-      <div className="mt-5 flex flex-col gap-3 border-t border-rim/60 pt-4 text-base">
-        {usesStart(item) ? (
-          <div className="flex flex-wrap items-center gap-2.5">
-            <span>從</span>
-            {item.every === "month" ? (
-              <SlotSelect
-                label="開始的月份"
-                value={item.startMonth}
-                items={monthItems(now, item.startMonth)}
-                onChange={(v) => onChange({ startMonth: v })}
-                className="text-base"
-              />
-            ) : (
-              <Input
-                type="date"
-                aria-label="開始的日期"
-                required
-                value={item.startDate}
-                onChange={(e) => onChange({ startDate: e.target.value })}
-                aria-invalid={Boolean(errors.start) || undefined}
-                className={cn(slot, "w-auto px-3 text-base md:text-base dark:bg-slot")}
-              />
-            )}
-            <span>開始算{Number(item.interval) > 1 ? `，之後每 ${item.interval} ${EVERY_LABEL[item.every]}一次` : ""}</span>
-          </div>
-        ) : null}
-
-        <div className="flex flex-wrap items-center gap-2.5">
-          <label className="flex items-center gap-2">
-            <Checkbox checked={item.hasEnd} onCheckedChange={(checked) => onChange({ hasEnd: checked })} />
-            有結束日（限期活動）
-          </label>
-          {item.hasEnd ? (
-            <>
-              <span>到</span>
-              <Input
-                type="date"
-                aria-label="結束的日期"
-                required
-                value={item.end}
-                onChange={(e) => onChange({ end: e.target.value })}
-                aria-invalid={Boolean(errors.end) || undefined}
-                className={cn(slot, "w-auto px-3 text-base md:text-base dark:bg-slot")}
-              />
-              <span>為止（含這天）</span>
-            </>
-          ) : null}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-          <label className="flex items-center gap-2">
-            <Checkbox checked={item.enabled} onCheckedChange={(checked) => onChange({ enabled: checked })} />
-            寫進 reminders.json
-          </label>
-          {item.unverified ? (
-            <span className="flex items-center gap-2">
-              <span className="unverified inline-flex items-center gap-0.5 rounded px-1 text-xs">
-                <CircleHelp className="size-3" aria-hidden />
-                未核對
-              </span>
-              <Button variant="outline" size="sm" onClick={() => onChange({ unverified: false })}>
-                <CircleCheck data-icon="inline-start" />
-                我在遊戲裡確認過了
-              </Button>
-            </span>
-          ) : null}
-        </div>
-      </div>
-
-      {errorList.length > 0 ? (
-        <ul id={errorsId} role="alert" className="mt-4 flex flex-col gap-1 rounded-lg border border-destructive/50 bg-destructive/10 px-3 py-2 text-sm text-destructive">
-          {errorList.map((e) => (
-            <li key={e}>{e}</li>
-          ))}
-        </ul>
-      ) : null}
-
-      {/* 接下來幾次 */}
-      {!broken ? (
-        <div className="mt-5">
-          <h3 className="mb-2 text-sm font-bold text-text-dim">接下來會發的日子</h3>
-          {occurrences.length === 0 ? (
-            <p className="text-sm text-text-dim">十年內都不會發。檢查一下開始、結束日和日期設定。</p>
-          ) : (
-            <ol className="flex flex-col gap-1.5">
-              {occurrences.map((o) => (
-                <li key={o.day} className="grid grid-cols-[9.5rem_minmax(0,1fr)] items-baseline gap-x-3 text-sm">
-                  <span className="font-display font-semibold text-mint tabular-nums">
-                    {shortDate(o.day, now)} {item.time}
-                  </span>
-                  <span className="text-text-dim">
-                    {o.companions.length > 0
-                      ? `同一則訊息還會有：${o.companions.map((c) => `【${c.group}】${c.name}`).join("、")}`
-                      : "這則訊息只有這一項"}
-                  </span>
-                </li>
-              ))}
-            </ol>
-          )}
-          {!item.enabled ? <p className="mt-2 text-sm text-gold">這個提醒沒有勾選，不會寫進 reminders.json。</p> : null}
-        </div>
-      ) : null}
-    </Panel>
+    </section>
   )
 }
-

@@ -1,9 +1,12 @@
-import { CircleHelp, FolderPlus, Plus, ScrollText, Trash2 } from "lucide-react"
+import { useEffect, useRef } from "react"
+import { ChevronDown, CircleHelp, FolderPlus, Plus, ScrollText, Trash2 } from "lucide-react"
 import { cn } from "cn"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
-import { describeItem, fieldErrors, hasErrors, type Draft } from "@/lib/model"
+import { describeItem, fieldErrors, hasErrors, type Draft, type DraftItem } from "@/lib/model"
+import type { LocalNow } from "@/lib/reminders"
+import { ItemEditor } from "./Editor"
 import { Panel } from "./Panel"
 
 export interface Selection {
@@ -13,9 +16,12 @@ export interface Selection {
 
 interface Props {
   draft: Draft
+  now: LocalNow
+  /** 展開編輯中的那一列；null 代表全部收起 */
   selected: Selection | null
-  onSelect: (s: Selection) => void
-  onToggle: (groupId: string, itemId: string, enabled: boolean) => void
+  onSelect: (s: Selection | null) => void
+  onChangeItem: (groupId: string, itemId: string, patch: Partial<DraftItem>) => void
+  onDeleteItem: (groupId: string, itemId: string) => void
   onAddItem: (groupId: string) => void
   onAddGroup: () => void
   onRenameGroup: (groupId: string, name: string) => void
@@ -23,9 +29,18 @@ interface Props {
 }
 
 export function ReminderList(props: Props) {
-  const { draft, selected } = props
+  const { draft, selected, now } = props
   const total = draft.groups.reduce((n, g) => n + g.items.length, 0)
   const enabled = draft.groups.reduce((n, g) => n + g.items.filter((i) => i.enabled).length, 0)
+  const listRef = useRef<HTMLDivElement>(null)
+
+  // 展開另一列時，上面那列收起會讓畫面跳動；把展開的那列捲回畫面內
+  useEffect(() => {
+    if (!selected) return
+    const row = listRef.current?.querySelector(`[data-item-id="${selected.itemId}"]`)
+    const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    row?.scrollIntoView({ block: "nearest", behavior: smooth ? "smooth" : "auto" })
+  }, [selected])
 
   return (
     <Panel
@@ -38,15 +53,15 @@ export function ReminderList(props: Props) {
       }
     >
       <p className="mb-4 text-sm text-text-dim">
-        勾選的提醒才會寫進 reminders.json。點名稱可以修改。標著
+        勾選的提醒才會寫進 reminders.json。點一列就能在原地修改。標著
         <span className="unverified mx-1 inline-flex items-center gap-0.5 rounded px-1 text-xs">
           <CircleHelp className="size-3" aria-hidden />
           未核對
         </span>
-        的是預設項目，重置時間還沒對照遊戲內確認過。
+        的是預設項目，重置時間還沒對照遊戲內確認過；改過時間後標記就會拿掉。
       </p>
 
-      <div className="flex flex-col gap-5">
+      <div ref={listRef} className="flex flex-col gap-5">
         {draft.groups.map((group) => (
           <div key={group.id} className="flex flex-col gap-1.5">
             <div className="flex items-center">
@@ -86,40 +101,62 @@ export function ReminderList(props: Props) {
             ) : (
               <ul className="flex flex-col gap-1">
                 {group.items.map((item) => {
-                  const isSelected = selected?.itemId === item.id
+                  const open = selected?.itemId === item.id
                   const broken = hasErrors(fieldErrors(item, group.items))
+                  const editorId = `editor-${item.id}`
                   return (
                     <li
                       key={item.id}
+                      data-item-id={item.id}
                       className={cn(
-                        "relative flex items-center gap-3 rounded-lg border px-3 py-2 transition-colors",
-                        isSelected ? "border-gold/70 bg-accent" : "border-transparent hover:bg-slot",
+                        "relative scroll-my-4 rounded-lg border px-3 py-2 transition-colors",
+                        open ? "border-gold/70 bg-accent" : "border-transparent hover:bg-slot",
                       )}
                     >
-                      {isSelected ? <span className="absolute inset-y-2 -left-px w-0.5 rounded bg-gold" aria-hidden /> : null}
-                      <Checkbox
-                        checked={item.enabled}
-                        onCheckedChange={(checked) => props.onToggle(group.id, item.id, checked)}
-                        aria-label={`匯出「${item.name || "未命名"}」`}
-                      />
-                      <button
-                        type="button"
-                        aria-current={isSelected || undefined}
-                        onClick={() => props.onSelect({ groupId: group.id, itemId: item.id })}
-                        className="flex min-w-0 flex-1 flex-col items-start gap-0.5 rounded text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-                      >
-                        <span className={cn("w-full truncate font-medium", !item.enabled && "text-text-dim")}>
-                          {item.name || "（未命名）"}
-                        </span>
-                        <span className="font-display text-sm text-text-dim tabular-nums">{describeItem(item)}</span>
-                      </button>
-                      {broken ? (
-                        <span className="shrink-0 text-xs font-medium text-destructive">要修正</span>
-                      ) : item.unverified ? (
-                        <span className="unverified inline-flex shrink-0 items-center gap-0.5 rounded px-1 text-xs">
-                          <CircleHelp className="size-3" aria-hidden />
-                          未核對
-                        </span>
+                      {open ? <span className="absolute top-2 bottom-2 -left-px w-0.5 rounded bg-gold" aria-hidden /> : null}
+                      <div className="flex items-center gap-3">
+                        <Checkbox
+                          checked={item.enabled}
+                          onCheckedChange={(checked) => props.onChangeItem(group.id, item.id, { enabled: checked })}
+                          aria-label={`匯出「${item.name || "未命名"}」`}
+                        />
+                        <button
+                          type="button"
+                          aria-expanded={open}
+                          aria-controls={open ? editorId : undefined}
+                          onClick={() => props.onSelect(open ? null : { groupId: group.id, itemId: item.id })}
+                          className="flex min-w-0 flex-1 items-center gap-2 rounded text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+                        >
+                          <span className="flex min-w-0 flex-1 flex-col items-start gap-0.5">
+                            <span className={cn("w-full truncate font-medium", !item.enabled && "text-text-dim")}>
+                              {item.name || "（未命名）"}
+                            </span>
+                            <span className="font-display text-sm text-text-dim tabular-nums">{describeItem(item)}</span>
+                          </span>
+                          {broken ? (
+                            <span className="shrink-0 text-xs font-medium text-destructive">要修正</span>
+                          ) : item.unverified ? (
+                            <span className="unverified inline-flex shrink-0 items-center gap-0.5 rounded px-1 text-xs">
+                              <CircleHelp className="size-3" aria-hidden />
+                              未核對
+                            </span>
+                          ) : null}
+                          <ChevronDown
+                            className={cn("size-4 shrink-0 text-text-dim transition-transform", open && "rotate-180 text-gold")}
+                            aria-hidden
+                          />
+                        </button>
+                      </div>
+                      {open ? (
+                        <ItemEditor
+                          id={editorId}
+                          draft={draft}
+                          group={group}
+                          item={item}
+                          now={now}
+                          onChange={(patch) => props.onChangeItem(group.id, item.id, patch)}
+                          onDelete={() => props.onDeleteItem(group.id, item.id)}
+                        />
                       ) : null}
                     </li>
                   )

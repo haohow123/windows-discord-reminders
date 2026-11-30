@@ -25,6 +25,11 @@ const list = (page: Page) => page.getByRole("region", { name: "提醒清單" })
 const items = (page: Page) => list(page).getByRole("listitem").filter({ has: page.getByRole("checkbox") })
 const editor = (page: Page) => page.getByRole("region", { name: "編輯提醒" })
 const upcoming = (page: Page) => page.getByRole("region", { name: "接下來 7 天" })
+/** 名稱是 name 的那一列（用按鈕名稱的開頭找，避免比對到別列的「同一則訊息還會有」） */
+const row = (page: Page, name: string) =>
+  items(page).filter({ has: page.getByRole("button", { name: new RegExp(`^${name}`) }) })
+/** 點清單裡的一列，在原地展開編輯 */
+const open = (page: Page, name: RegExp) => list(page).getByRole("button", { name }).click()
 const downloadButton = (page: Page) => flow(page).getByRole("button", { name: "下載 reminders.json" })
 
 test("預設清單：楓之谷的項目都標成未核對，接下來 7 天會合併同時間的提醒", async ({ page }, info) => {
@@ -60,7 +65,7 @@ test("流程列在清單上面，匯入和下載都在裡面", async ({ page }) 
 })
 
 test("編輯：改成每 3 個月的最後一天，會出現開始月份，清單和預覽跟著更新", async ({ page }, info) => {
-  await list(page).getByRole("button", { name: /每週 BOSS/ }).click()
+  await open(page, /每週 BOSS/)
   await expect(editor(page).getByRole("textbox", { name: "提醒名稱" })).toHaveValue("每週 BOSS")
 
   await editor(page).getByRole("combobox", { name: "單位" }).click()
@@ -118,6 +123,7 @@ test("匯入 reminders.example.json：先確認，再取代清單", async ({ pag
   expect(exported).toEqual(JSON.parse(readFileSync(examplePath, "utf8")))
 
   // 修改後，來源還是同一個檔案
+  await open(page, /每日任務/)
   await editor(page).getByRole("textbox", { name: "提醒名稱" }).fill("每日任務（已改）")
   await expect(flow(page)).toContainText("目前是匯入的 reminders.example.json")
 })
@@ -134,6 +140,7 @@ test("匯入有錯的檔案：不取代清單，列出跟 install.ps1 一樣的�
 })
 
 test("表單有錯時不能下載；修好就可以", async ({ page }) => {
+  await open(page, /每日任務、每日 BOSS/)
   const name = editor(page).getByRole("textbox", { name: "提醒名稱" })
   await name.fill("每週 BOSS")
   await expect(editor(page).getByRole("alert")).toContainText("同一個群組裡已經有這個名稱")
@@ -145,6 +152,7 @@ test("表單有錯時不能下載；修好就可以", async ({ page }) => {
 })
 
 test("重新整理後，修改還在", async ({ page }) => {
+  await open(page, /每日任務、每日 BOSS/)
   await editor(page).getByRole("textbox", { name: "提醒名稱" }).fill("每日任務（已改）")
   await page.reload()
   await expect(list(page).getByRole("button", { name: /每日任務（已改）/ })).toBeVisible()
@@ -158,7 +166,7 @@ test("新增群組會選到新的提醒，名稱不會跟現有的撞", async ({
 })
 
 test("刪除要先確認；取消就不刪", async ({ page }) => {
-  await list(page).getByRole("button", { name: /黑魔法師/ }).click()
+  await open(page, /黑魔法師/)
   await editor(page).getByRole("button", { name: "刪除" }).click()
   const dialog = page.getByRole("alertdialog")
   await expect(dialog).toContainText("刪除「黑魔法師」？")
@@ -172,9 +180,37 @@ test("刪除要先確認；取消就不刪", async ({ page }) => {
 })
 
 test("改用楓之谷預設：先確認，再換回預設項目", async ({ page }) => {
+  await open(page, /每日任務、每日 BOSS/)
   await editor(page).getByRole("textbox", { name: "提醒名稱" }).fill("改過的名字")
   await flow(page).getByRole("button", { name: "改用楓之谷預設" }).click()
   await page.getByRole("alertdialog").getByRole("button", { name: "改用預設" }).click()
   await expect(list(page).getByRole("button", { name: /每日任務、每日 BOSS/ })).toBeVisible()
   await expect(flow(page).getByText("已改用楓之谷預設清單。")).toBeVisible()
+})
+
+test("一開始全部收起；點一列就在那一列底下展開，同時只展開一列，再點一次收起", async ({ page }) => {
+  await expect(editor(page)).toHaveCount(0)
+
+  await open(page, /每週 BOSS/)
+  const boss = row(page, "每週 BOSS")
+  await expect(boss.getByRole("region", { name: "編輯提醒" })).toBeVisible()
+  await expect(list(page).getByRole("button", { name: /每週 BOSS/ })).toHaveAttribute("aria-expanded", "true")
+
+  await open(page, /終極怪物公園/)
+  await expect(editor(page)).toHaveCount(1)
+  await expect(row(page, "終極怪物公園").getByRole("region", { name: "編輯提醒" })).toBeVisible()
+  await expect(boss.getByRole("region", { name: "編輯提醒" })).toHaveCount(0)
+
+  await open(page, /終極怪物公園/)
+  await expect(editor(page)).toHaveCount(0)
+})
+
+test("改了時間就拿掉「未核對」；只改名稱不會", async ({ page }) => {
+  await open(page, /每週 BOSS/)
+  const boss = () => list(page).getByRole("button", { name: /每週 BOSS/ })
+  await editor(page).getByRole("textbox", { name: "提醒名稱" }).fill("每週 BOSS（改名）")
+  await expect(boss()).toContainText("未核對")
+  await editor(page).getByLabel("時間").fill("21:00")
+  await expect(boss()).toContainText("每週三 21:00")
+  await expect(boss()).not.toContainText("未核對")
 })
