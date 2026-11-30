@@ -149,6 +149,36 @@ try {
     Test-Case 'message format' {
         Assert-Equal '【楓之谷】每日任務' (Format-ReminderMessage -Group '楓之谷' -Name '每日任務')
     }
+    Test-Case 'due cases' {
+        $cases = Get-Content -LiteralPath (Join-Path $here 'due-cases.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+        Assert-True (@($cases).Count -gt 0) 'no cases'
+        foreach ($c in $cases) {
+            $d = [datetime]::ParseExact($c.date, 'yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
+            $got = Test-ReminderDue -Item $c.item -Date $d
+            if ($got -ne $c.due) { throw "$($c.label) $($c.date): expected $($c.due) but got $got" }
+        }
+    }
+    Test-Case 'next dates quarterly' {
+        $i = '{"every":"month","interval":3,"day":"last","start":"2026-12"}' | ConvertFrom-Json
+        $d = @(Get-NextReminderDates -Item $i -From ([datetime]'2026-12-01') -Count 4 | ForEach-Object { $_.ToString('yyyy-MM-dd') })
+        Assert-Equal '2026-12-31,2027-03-31,2027-06-30,2027-09-30' ($d -join ',')
+    }
+    Test-Case 'next dates never due returns empty' {
+        $i = '{"every":"month","interval":12,"day":31,"start":"2027-04"}' | ConvertFrom-Json
+        Assert-Equal 0 @(Get-NextReminderDates -Item $i -From ([datetime]'2026-12-01') -Count 1).Count
+    }
+    Test-Case 'due reminders merge same time in file order' {
+        $cfg = '{"groups":[{"name":"A","items":[{"name":"a1","every":"day","time":"20:00"},{"name":"a2","every":"day","time":"22:00"}]},{"name":"B","items":[{"name":"b1","every":"month","day":"last","time":"20:00"}]}]}' | ConvertFrom-Json
+        $r = @(Get-DueReminders -Config $cfg -Date ([datetime]'2026-12-31') -Time '20:00')
+        Assert-Equal 'A/a1,B/b1' (($r | ForEach-Object { "$($_.Group)/$($_.Name)" }) -join ',')
+        $r = @(Get-DueReminders -Config $cfg -Date ([datetime]'2026-12-30') -Time '20:00')
+        Assert-Equal 'A/a1' (($r | ForEach-Object { "$($_.Group)/$($_.Name)" }) -join ',')
+        Assert-Equal 0 @(Get-DueReminders -Config $cfg -Date ([datetime]'2026-12-30') -Time '21:00').Count
+    }
+    Test-Case 'batch format' {
+        $r = @([pscustomobject]@{Group='楓之谷';Name='A'}, [pscustomobject]@{Group='楓之谷';Name='B'})
+        Assert-Equal "【楓之谷】A`n【楓之谷】B" (Format-ReminderBatch -Reminders $r)
+    }
     function NewR([string]$Json) { $Json | ConvertFrom-Json }
     function Get-Xml($r, [string]$Send = 'C:\r\send.ps1') {
         [xml](New-ReminderTaskXml -Reminder $r -SendScript $Send -UserId 'PC\me')

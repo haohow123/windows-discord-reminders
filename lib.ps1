@@ -220,6 +220,83 @@ function Format-ReminderMessage {
     return "【$Group】$Name"
 }
 
+function Test-ReminderDue {
+    param([Parameter(Mandatory)]$Item, [Parameter(Mandatory)][datetime]$Date)
+    $inv = [Globalization.CultureInfo]::InvariantCulture
+    $day = $Date.Date
+    $interval = 1
+    if ($Item.interval -is [int] -or $Item.interval -is [long]) { $interval = [int]$Item.interval }
+
+    if ($Item.end) {
+        $end = [datetime]::ParseExact([string]$Item.end, 'yyyy-MM-dd', $inv)
+        if ($day -gt $end.Date) { return $false }
+    }
+
+    switch ($Item.every) {
+        'month' {
+            $months = $day.Year * 12 + $day.Month
+            if ($Item.start) {
+                $s = [datetime]::ParseExact([string]$Item.start, 'yyyy-MM', $inv)
+                $diff = $months - ($s.Year * 12 + $s.Month)
+                if ($diff -lt 0 -or ($diff % $interval) -ne 0) { return $false }
+            }
+            if ($Item.day -eq 'last') {
+                return ($day.Day -eq [datetime]::DaysInMonth($day.Year, $day.Month))
+            }
+            return ($day.Day -eq [int]$Item.day)
+        }
+        'week' {
+            $map = @{ mon = 1; tue = 2; wed = 3; thu = 4; fri = 5; sat = 6; sun = 0 }
+            $target = $map[[string]$Item.weekday]
+            if ([int]$day.DayOfWeek -ne $target) { return $false }
+            if ($Item.start) {
+                $s = [datetime]::ParseExact([string]$Item.start, 'yyyy-MM-dd', $inv).Date
+                $first = $s.AddDays((($target - [int]$s.DayOfWeek) + 7) % 7)
+                if ($day -lt $first) { return $false }
+                return ((($day - $first).Days % (7 * $interval)) -eq 0)
+            }
+            return $true
+        }
+        'day' {
+            if ($Item.start) {
+                $s = [datetime]::ParseExact([string]$Item.start, 'yyyy-MM-dd', $inv).Date
+                if ($day -lt $s) { return $false }
+                return ((($day - $s).Days % $interval) -eq 0)
+            }
+            return $true
+        }
+    }
+    return $false
+}
+
+function Get-NextReminderDates {
+    param([Parameter(Mandatory)]$Item, [Parameter(Mandatory)][datetime]$From, [Parameter(Mandatory)][int]$Count)
+    $found = 0
+    for ($i = 0; $i -lt 3660 -and $found -lt $Count; $i++) {
+        $d = $From.Date.AddDays($i)
+        if (Test-ReminderDue -Item $Item -Date $d) {
+            $found++
+            $d
+        }
+    }
+}
+
+function Get-DueReminders {
+    param([Parameter(Mandatory)]$Config, [Parameter(Mandatory)][datetime]$Date, [Parameter(Mandatory)][string]$Time)
+    foreach ($group in @($Config.groups)) {
+        foreach ($item in @($group.items)) {
+            if ($item.time -ceq $Time -and (Test-ReminderDue -Item $item -Date $Date)) {
+                [pscustomobject]@{ Group = $group.name; Name = $item.name }
+            }
+        }
+    }
+}
+
+function Format-ReminderBatch {
+    param([Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Reminders)
+    return (@($Reminders | ForEach-Object { "【$($_.Group)】$($_.Name)" }) -join "`n")
+}
+
 function Get-ReminderTaskName {
     param([Parameter(Mandatory)][int]$Index, [Parameter(Mandatory)]$Reminder)
     return ('{0:000} {1} {2}' -f $Index, $Reminder.group, $Reminder.name)
