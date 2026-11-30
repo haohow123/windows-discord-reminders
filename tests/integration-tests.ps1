@@ -3,7 +3,7 @@ $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $root = Split-Path -Parent $here
 . (Join-Path $here 'testing.ps1')
 
-$testFolder = '\game-macros-reminders-test\'
+$testFolder = '\windows-discord-reminders-test\'
 $install = Join-Path $root 'install.ps1'
 $uninstall = Join-Path $root 'uninstall.ps1'
 $utf8NoBom = New-Object Text.UTF8Encoding $false

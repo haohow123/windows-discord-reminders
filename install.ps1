@@ -3,7 +3,7 @@
 param(
     [string]$ConfigPath = (Join-Path $PSScriptRoot 'reminders.json'),
     [switch]$DryRun,
-    [string]$TaskFolder = '\game-macros-reminders\',
+    [string]$TaskFolder = '\windows-discord-reminders\',
     [string]$EnvPath = (Join-Path $PSScriptRoot '.env'),
     [string]$LogPath = (Join-Path $PSScriptRoot 'reminders.log'),
     [string]$SnapshotPath = (Join-Path $PSScriptRoot 'reminders.installed.json')
