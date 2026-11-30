@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react"
 import { FolderPlus, Pencil, Plus, ScrollText, Trash2 } from "lucide-react"
 import { cn } from "cn"
 import { Button } from "@/components/ui/button"
-import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { describeItem, fieldErrors, hasErrors, type Draft, type DraftItem } from "@/lib/model"
 import type { LocalNow } from "@/lib/reminders"
@@ -20,8 +19,7 @@ interface Props {
   /** 展開編輯中的那一列；null 代表全部收起 */
   selected: Selection | null
   onSelect: (s: Selection | null) => void
-  onChangeItem: (groupId: string, itemId: string, patch: Partial<DraftItem>) => void
-  onSaveItem: (groupId: string, itemId: string, fields: Omit<DraftItem, "id" | "enabled">) => void
+  onSaveItem: (groupId: string, itemId: string, fields: Omit<DraftItem, "id">) => void
   onCancelEdit: () => void
   onDeleteItem: (groupId: string, itemId: string) => void
   onAddItem: (groupId: string) => void
@@ -30,39 +28,32 @@ interface Props {
   onDeleteGroup: (groupId: string) => void
 }
 
-/** 整列（勾選框、名稱、說明）是同一個點擊範圍：點了就勾選或取消 */
+/** 一列的名稱和時間說明 */
 function RowLabel({
   item,
   broken,
-  onToggle,
   className,
 }: {
   item: DraftItem
   broken: boolean
-  onToggle: (enabled: boolean) => void
   className?: string
 }) {
   return (
-    <label
-      className={cn(
-        "flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded py-0.5 has-focus-visible:ring-3 has-focus-visible:ring-ring/50",
-        className,
-      )}
-    >
-      <Checkbox checked={item.enabled} onCheckedChange={onToggle} aria-label={`匯出「${item.name || "未命名"}」`} />
+    <div className={cn("flex min-w-0 flex-1 items-center gap-3 py-0.5", className)}>
       <span className="flex min-w-0 flex-1 flex-col items-start gap-0.5">
-        <span className={cn("w-full truncate font-medium", !item.enabled && "text-text-dim")}>{item.name || "（未命名）"}</span>
+        <span data-row-name className="w-full truncate font-medium">
+          {item.name || "（未命名）"}
+        </span>
         <span className="font-display text-sm text-text-dim tabular-nums">{describeItem(item)}</span>
       </span>
       {broken ? <span className="shrink-0 text-xs font-medium text-destructive">要修正</span> : null}
-    </label>
+    </div>
   )
 }
 
 export function ReminderList(props: Props) {
   const { draft, selected, now } = props
   const total = draft.groups.reduce((n, g) => n + g.items.length, 0)
-  const enabled = draft.groups.reduce((n, g) => n + g.items.filter((i) => i.enabled).length, 0)
   const listRef = useRef<HTMLDivElement>(null)
   // 展開中的那列有沒有還沒儲存的修改；有的話，其他列的「編輯」先不能按
   const [dirty, setDirty] = useState(false)
@@ -81,12 +72,12 @@ export function ReminderList(props: Props) {
       icon={ScrollText}
       actions={
         <span className="font-display text-sm text-text-dim tabular-nums">
-          已勾選 {enabled} / {total}
+          共 {total} 個提醒
         </span>
       }
     >
       <p className="mb-4 text-sm text-text-dim">
-        點一列就能勾選或取消，勾選的提醒才會寫進 reminders.json。要改時間，按右邊的「編輯」。
+        清單裡的提醒都會寫進 reminders.json。要改時間按「編輯」，不需要的提醒在編輯裡刪除。
       </p>
 
       <div ref={listRef} className="flex flex-col gap-5">
@@ -159,7 +150,6 @@ export function ReminderList(props: Props) {
                               <RowLabel
                                 item={item}
                                 broken={broken}
-                                onToggle={(enabled) => props.onChangeItem(group.id, item.id, { enabled })}
                                 className="basis-56"
                               />
                               {unsaved ? <span className="text-xs text-gold">還沒儲存</span> : null}
@@ -172,7 +162,6 @@ export function ReminderList(props: Props) {
                           <RowLabel
                             item={item}
                             broken={broken}
-                            onToggle={(enabled) => props.onChangeItem(group.id, item.id, { enabled })}
                           />
                           <Button
                             variant="ghost"

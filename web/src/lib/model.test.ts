@@ -39,14 +39,14 @@ describe("匯出", () => {
     expect(Object.keys(item)).toEqual(["name", "every", "interval", "weekday", "time", "start", "end"])
     expect(item.start).toBe("2026-12-10")
   })
-  it("沒勾選的提醒、沒有勾選任何提醒的群組不匯出", () => {
+  it("清單裡的提醒全部匯出；沒有提醒的群組不匯出", () => {
     const draft: Draft = {
       groups: [
-        { id: "1", name: "A", items: [blankItem(now, { name: "x" }), blankItem(now, { name: "y", enabled: false })] },
-        { id: "2", name: "B", items: [blankItem(now, { name: "z", enabled: false })] },
+        { id: "1", name: "A", items: [blankItem(now, { name: "x" }), blankItem(now, { name: "y" })] },
+        { id: "2", name: "B", items: [] },
       ],
     }
-    expect(toConfig(draft)).toEqual({ groups: [{ name: "A", items: [toItem(draft.groups[0]!.items[0]!)] }] })
+    expect(toConfig(draft)).toEqual({ groups: [{ name: "A", items: draft.groups[0]!.items.map(toItem) }] })
   })
   it("間隔不是整數時，匯出前的檢查會報錯", () => {
     const draft: Draft = { groups: [{ id: "1", name: "A", items: [blankItem(now, { name: "x", interval: "abc" })] }] }
@@ -61,9 +61,9 @@ describe("匯入", () => {
     const draft = fromConfig(parsed.value as ReminderConfig, now)
     expect(JSON.parse(configToJson(toConfig(draft)))).toEqual(JSON.parse(example))
   })
-  it("匯入的提醒都是已勾選", () => {
-    const draft = fromConfig(parseConfigText(example).value as ReminderConfig, now)
-    expect(draft.groups[0]!.items.every((i) => i.enabled)).toBe(true)
+  it("匯入後記下來源檔名", () => {
+    const draft = fromConfig(parseConfigText(example).value as ReminderConfig, now, "my.json")
+    expect(draft.source).toEqual({ kind: "file", name: "my.json" })
   })
 })
 
@@ -129,7 +129,6 @@ describe("預覽", () => {
           blankItem(now, { name: "每日任務", every: "day", time: "22:00" }),
           blankItem(now, { name: "每週 BOSS", every: "week", weekday: "wed", time: "22:00" }),
           blankItem(now, { name: "早上", every: "day", time: "08:00" }),
-          blankItem(now, { name: "沒勾", every: "day", time: "22:00", enabled: false }),
         ],
       },
     ],

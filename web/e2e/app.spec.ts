@@ -21,13 +21,13 @@ test.afterEach(async ({ page }) => {
 /** 最上方的流程列：1 開始（匯入）→ 2 修改 → 3 下載並安裝 */
 const flow = (page: Page) => page.getByRole("region", { name: "使用步驟" })
 const list = (page: Page) => page.getByRole("region", { name: "提醒清單" })
-/** 清單裡的提醒（有勾選框的那幾列） */
-const items = (page: Page) => list(page).getByRole("listitem").filter({ has: page.getByRole("checkbox") })
+/** 清單裡的提醒（每一列） */
+const items = (page: Page) => list(page).locator("li[data-item-id]")
 const editor = (page: Page) => page.getByRole("region", { name: "編輯提醒" })
 const upcoming = (page: Page) => page.getByRole("region", { name: "接下來 7 天" })
-/** 名稱以 name 開頭的那一列（用勾選框的名稱找，避免比對到別列的「同一則訊息還會有」） */
+/** 名稱以 name 開頭的那一列（只比對列上的名稱，不會比對到別列的「同一則訊息還會有」） */
 const row = (page: Page, name: string) =>
-  items(page).filter({ has: page.getByRole("checkbox", { name: new RegExp(`^匯出「${name}`) }) })
+  items(page).filter({ has: page.locator("[data-row-name]", { hasText: new RegExp(`^${name}`) }) })
 /** 按那一列右邊的「編輯」，在原地展開；展開中的那列按鈕會變成「收起」 */
 const open = (page: Page, name: RegExp) =>
   list(page).getByRole("button", { name: new RegExp(`^(編輯|收起)「${name.source}`) }).click()
@@ -35,10 +35,10 @@ const downloadButton = (page: Page) => flow(page).getByRole("button", { name: "�
 
 test("預設清單：楓之谷的項目，接下來 7 天會合併同時間的提醒", async ({ page }, info) => {
   await expect(items(page)).toHaveCount(7)
-  await expect(list(page).getByRole("checkbox", { checked: true })).toHaveCount(6)
-  await expect(list(page)).toContainText("已勾選 6 / 7")
+  await expect(list(page).getByRole("checkbox")).toHaveCount(0)
+  await expect(list(page)).toContainText("共 7 個提醒")
   await expect(flow(page)).toContainText("目前是楓之谷預設清單")
-  await expect(flow(page)).toContainText("會寫進 reminders.json：6 個提醒")
+  await expect(flow(page)).toContainText("會寫進 reminders.json：7 個提醒")
 
   const first = upcoming(page).getByRole("listitem").first()
   await expect(first).toContainText("今天 12/01（二） 22:00")
@@ -95,7 +95,7 @@ test("編輯：改成每 3 個月的最後一天，會出現開始月份，清�
   await expect(row(page, "每週 BOSS")).toContainText("每 3 個月的最後一天 22:00")
 })
 
-test("下載的 reminders.json：只有勾選的項目、一律寫 interval", async ({ page }) => {
+test("下載的 reminders.json：清單裡的提醒全部寫出、一律寫 interval", async ({ page }) => {
   const downloadPromise = page.waitForEvent("download")
   await downloadButton(page).click()
   const download = await downloadPromise
@@ -104,8 +104,8 @@ test("下載的 reminders.json：只有勾選的項目、一律寫 interval", as
 
   expect(json.groups).toHaveLength(1)
   const names = json.groups[0].items.map((i: { name: string }) => i.name)
-  expect(names).not.toContain("每週任務")
-  expect(names).toHaveLength(6)
+  expect(names).toContain("每週任務")
+  expect(names).toHaveLength(7)
   for (const item of json.groups[0].items) expect(item.interval).toBe(1)
   expect(json.groups[0].items.at(-1)).toEqual({ name: "黑魔法師", every: "month", interval: 1, day: "last", time: "20:00" })
   await expect(flow(page).getByText("已下載 reminders.json。")).toBeVisible()
@@ -251,22 +251,15 @@ test("一開始全部收起；按「編輯」就在那一列底下展開，同�
   await expect(editor(page)).toHaveCount(0)
 })
 
-test("編輯中勾選或取消那一列，儲存後不會被蓋掉", async ({ page }) => {
-  await open(page, /每週 BOSS/)
-  await editor(page).getByLabel("時間").fill("21:00")
-  await list(page).getByRole("checkbox", { name: "匯出「每週 BOSS」" }).click()
-  await list(page).getByRole("button", { name: "儲存" }).click()
-  await expect(list(page).getByRole("checkbox", { name: "匯出「每週 BOSS」" })).not.toBeChecked()
-  await expect(row(page, "每週 BOSS")).toContainText("每週三 21:00")
-})
 
-test("點一列就是勾選或取消，不會展開編輯", async ({ page }) => {
-  const checkbox = list(page).getByRole("checkbox", { name: "匯出「每週任務」" })
-  await expect(checkbox).not.toBeChecked()
-  await row(page, "每週任務").getByText("每週日 22:00").click()
-  await expect(checkbox).toBeChecked()
-  await expect(editor(page)).toHaveCount(0)
-  await expect(flow(page)).toContainText("會寫進 reminders.json：7 個提醒")
-  await row(page, "每週任務").getByText("每週任務", { exact: true }).click()
-  await expect(checkbox).not.toBeChecked()
+test("不要的提醒直接刪掉，就不會寫進 reminders.json", async ({ page }) => {
+  await open(page, /每週任務/)
+  await list(page).getByRole("button", { name: "刪除" }).click()
+  await page.getByRole("alertdialog").getByRole("button", { name: "刪除" }).click()
+  await expect(list(page)).toContainText("共 6 個提醒")
+
+  const downloadPromise = page.waitForEvent("download")
+  await downloadButton(page).click()
+  const json = JSON.parse(readFileSync(await (await downloadPromise).path(), "utf8"))
+  expect(json.groups[0].items.map((i: { name: string }) => i.name)).not.toContain("每週任務")
 })

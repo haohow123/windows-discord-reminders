@@ -118,7 +118,6 @@ export function App() {
           now={now}
           selected={selected}
           onSelect={select}
-          onChangeItem={updateItem}
           onSaveItem={(g, i, fields) => {
             updateItem(g, i, fields)
             select(null)

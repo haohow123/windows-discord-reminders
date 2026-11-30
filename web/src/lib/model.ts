@@ -20,8 +20,6 @@ import {
 
 export interface DraftItem {
   id: string
-  /** 有勾選才會匯出 */
-  enabled: boolean
   name: string
   every: Every
   /** 輸入框裡的文字，匯出時才轉成整數 */
@@ -79,7 +77,6 @@ export function thisMonth(now: LocalNow): string {
 export function blankItem(now: LocalNow, overrides: Partial<DraftItem> = {}): DraftItem {
   return {
     id: newId(),
-    enabled: true,
     name: "",
     every: "day",
     interval: "1",
@@ -112,8 +109,7 @@ export function presetDraft(now: LocalNow): Draft {
           item({ name: "終極怪物公園", every: "week", weekday: "wed", time: "22:00" }),
           item({ name: "史詩副本 bonus 獎勵", every: "week", weekday: "wed", time: "22:00" }),
           item({ name: "公會內容（水道、旗幟、公會任務）", every: "week", weekday: "wed", time: "22:00" }),
-          // 重置日還不確定（週一或週四），先不勾
-          item({ name: "每週任務", every: "week", weekday: "sun", time: "22:00", enabled: false }),
+          item({ name: "每週任務", every: "week", weekday: "sun", time: "22:00" }),
           item({ name: "黑魔法師", every: "month", day: "last", time: "20:00" }),
         ],
       },
@@ -139,11 +135,11 @@ export function toItem(d: DraftItem): ReminderItem {
   return out as unknown as ReminderItem
 }
 
-/** 匯出：只放有勾選的提醒，沒有勾選任何提醒的群組不寫出 */
+/** 匯出：清單裡的提醒全部寫出；沒有提醒的群組不寫出 */
 export function toConfig(draft: Draft): ReminderConfig {
   return {
     groups: draft.groups
-      .map((g) => ({ name: g.name, items: g.items.filter((i) => i.enabled).map(toItem) }))
+      .map((g) => ({ name: g.name, items: g.items.map(toItem) }))
       .filter((g) => g.items.length > 0),
   }
 }
@@ -248,12 +244,12 @@ export function shortDate(day: number, now?: LocalNow): string {
 
 // ---------- 預覽 ----------
 
-/** 能拿來預覽的提醒：有勾選、而且表單沒有錯 */
+/** 能拿來預覽的提醒：表單沒有錯的 */
 export function previewConfig(draft: Draft): ReminderConfig {
   return {
     groups: draft.groups.map((g) => ({
       name: g.name,
-      items: g.items.filter((i) => i.enabled && !hasErrors(fieldErrors(i, g.items))).map(toItem),
+      items: g.items.filter((i) => !hasErrors(fieldErrors(i, g.items))).map(toItem),
     })),
   }
 }

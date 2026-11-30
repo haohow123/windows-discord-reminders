@@ -38,7 +38,7 @@ interface Props {
   item: DraftItem
   now: LocalNow
   /** 儲存：寫回清單。勾選狀態由清單那一列管，不在這裡 */
-  onSave: (fields: Omit<DraftItem, "id" | "enabled">) => void
+  onSave: (fields: Omit<DraftItem, "id">) => void
   onCancel: () => void
   onDelete: () => void
   /** 有沒有還沒儲存的修改，讓清單暫停其他列的「編輯」 */
@@ -109,16 +109,16 @@ const companionText = (o: Occurrence) => o.companions.map((c) => `【${c.group}�
 export function ItemEditor({ id, draft, group, item: saved, now, onSave, onCancel, onDelete, onDirtyChange, renderRow }: Props) {
   // 編輯的是暫存副本，按「儲存」才寫回清單
   const [staged, setStaged] = useState(saved)
-  const item: DraftItem = { ...staged, enabled: saved.enabled }
+  const item = staged
   const onChange = (patch: Partial<DraftItem>) =>
     setStaged((prev) => ({ ...prev, ...patch }))
-  const dirty = (Object.keys(staged) as (keyof DraftItem)[]).some((k) => k !== "enabled" && staged[k] !== saved[k])
+  const dirty = (Object.keys(staged) as (keyof DraftItem)[]).some((k) => staged[k] !== saved[k])
 
   useEffect(() => onDirtyChange(dirty), [dirty]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => onDirtyChange(false), []) // eslint-disable-line react-hooks/exhaustive-deps
 
   function save() {
-    const { id: _id, enabled: _enabled, ...fields } = staged
+    const { id: _id, ...fields } = staged
     onSave(fields)
   }
   const nameId = useId()
@@ -326,7 +326,6 @@ export function ItemEditor({ id, draft, group, item: saved, now, onSave, onCance
               </ol>
             </>
           )}
-          {!item.enabled ? <p className="mt-2 text-gold">這個提醒沒有勾選，不會寫進 reminders.json。</p> : null}
         </div>
       ) : null}
 
