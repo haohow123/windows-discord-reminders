@@ -1,10 +1,14 @@
-# reminders
+# windows-discord-reminders
 
-用 Windows 工作排程器定時發提醒到 Discord 頻道。訊息格式為 `【群組】名稱`，例如 `【楓之谷】每日任務`。不 tag 身分組，也不記錄是否完成。
+用 Windows 工作排程器定時發提醒到 Discord 頻道，例如遊戲的每日、每週、每月重置。訊息格式為 `【群組】名稱`，例如 `【楓之谷】每日任務`。不 tag 身分組，也不記錄是否完成。
 
 ## 需求
 
 Windows 10/11。不用裝任何東西，只用內建的 Windows PowerShell，不需要管理員權限。
+
+## 下載
+
+用 `git clone`，或在 GitHub 頁面按 Code → Download ZIP 後解壓縮。下面的指令都在這個資料夾裡執行。
 
 ## 設定
 
@@ -20,59 +24,92 @@ Windows 10/11。不用裝任何東西，只用內建的 Windows PowerShell，不
 
 ### 提醒清單：`reminders.json`
 
-複製 `reminders.example.json` 成 `reminders.json` 再修改。格式是一個 `reminders` 陣列，每筆提醒的欄位如下：
+複製 `reminders.example.json` 成 `reminders.json` 再修改。最上層是 `groups` 陣列，每個群組有 `name`（訊息開頭 `【】` 內的文字）和 `items`（提醒陣列）。同一個群組裡的提醒 `name` 不能重複。每筆提醒的欄位如下：
 
 | 欄位 | 必填 | 說明 |
 |---|---|---|
-| `group` | 是 | 群組，訊息開頭的 `【】` 內容 |
-| `name` | 是 | 提醒名稱。`group` 加 `name` 不能與其他筆重複 |
+| `name` | 是 | 提醒名稱 |
 | `every` | 是 | `day`（每天）、`week`（每週）、`month`（每月） |
 | `time` | 是 | `HH:mm`，24 小時制，本機時間 |
 | `weekday` | `every=week` 時必填 | `mon` `tue` `wed` `thu` `fri` `sat` `sun` 其中之一。只接受單一值，要多天就寫多筆 |
 | `day` | `every=month` 時必填 | 1 到 31 的整數，或 `"last"`（每月最後一天） |
+| `interval` | 否 | 每隔幾天／週／月，1 到 99 的整數，預設 1。大於 1 時必須有 `start` |
+| `start` | 否 | 從哪天開始算。`every=month` 寫 `yyyy-MM`，其他寫 `yyyy-MM-dd`。有 `interval` 時以它為基準 |
+| `end` | 否 | `yyyy-MM-dd`，最後一天（含）。過了這天就不會再發，`install.ps1` 也不會為它建排程 |
 
-- `group` 和 `name` 不可包含 `\ / : * ? " < > |`（它們會變成排程名稱），不可包含控制字元（換行、tab 等），也不可以 `-` 開頭（會被當成命令列參數）。
 - 出現上表以外的欄位會視為錯誤（用來抓 `weekdays` 這類拼錯）。
-- `day` 填 29、30、31 時，沒有那一天的月份會直接跳過（工作排程器的原生行為）。要每月月底提醒請用 `"last"`。
+- 群組和提醒的 `name` 不可包含控制字元（換行、tab 等）。
+- `day` 填 29、30、31 時，沒有那一天的月份不會發。要每月月底提醒請用 `"last"`。
+- 同一天同一時間到期的提醒會合成一則訊息，一行一項，例如：
 
-範例：
+  ```
+  【楓之谷】Happy Day 最後一天
+  【楓之谷】Happy Day硬幣要用光
+  ```
+
+範例（Happy Day 每月最後一天、每 3 個月一次；限期活動）：
 
 ```json
 {
-  "reminders": [
-    { "group": "楓之谷", "name": "每日任務", "every": "day", "time": "22:00" },
-    { "group": "楓之谷", "name": "每週 Boss", "every": "week", "weekday": "wed", "time": "22:00" },
-    { "group": "楓之谷", "name": "月初領獎勵", "every": "month", "day": 1, "time": "12:00" },
-    { "group": "楓之谷", "name": "月底結算", "every": "month", "day": "last", "time": "12:00" }
+  "groups": [
+    {
+      "name": "楓之谷",
+      "items": [
+        { "name": "Happy Day 最後一天", "every": "month", "interval": 1, "day": "last", "time": "20:00" },
+        { "name": "Happy Day硬幣要用光", "every": "month", "interval": 3, "day": "last", "time": "20:00", "start": "2026-12" },
+        { "name": "冬季活動每日", "every": "day", "interval": 1, "time": "21:00", "start": "2026-12-10", "end": "2027-01-07" }
+      ]
+    }
   ]
 }
 ```
 
+完整範例見 `reminders.example.json`。
+
 ## 使用
 
-以下指令都要在 `reminders/` 資料夾裡執行（先 `cd reminders`）：
+以下指令都要在 repo 資料夾裡執行：
 
 ```
 powershell -ExecutionPolicy Bypass -File install.ps1            # 依 reminders.json 建立排程
-powershell -ExecutionPolicy Bypass -File install.ps1 -DryRun    # 只列出會建立的排程，不更動任何東西、不讀 .env
+powershell -ExecutionPolicy Bypass -File install.ps1 -DryRun    # 只列出每個提醒的下次日期和會建立的排程，不更動任何東西、不讀 .env
 powershell -ExecutionPolicy Bypass -File send.ps1 -Test         # 發一則測試訊息到 .env 的 webhook
+powershell -ExecutionPolicy Bypass -File send.ps1 -Time 20:00 -Date 2026-12-31   # 手動補發某天某時間的提醒（會真的發出；要預覽下次日期請用 install.ps1 -DryRun）
 powershell -ExecutionPolicy Bypass -File uninstall.ps1          # 刪除所有提醒排程
 ```
 
 - `send.ps1 -Test` 會真的發一則 `【測試】reminders 連線正常` 到頻道。
+- `send.ps1 -Time 20:00 -Date 2026-12-31` 會**真的發到 Discord**：把 12/31 的 20:00 到期的提醒合成一則發出。沒有任何提醒到期就什麼都不發。
 - `install.ps1` 每次都會先清掉資料夾裡舊的排程再依 json 重建。json 或 `.env` 有錯時會印出錯誤並結束（exit code 1），原本的排程不動。
-- 排程放在工作排程器的 `\game-macros-reminders\` 資料夾，可以用「工作排程器」（`taskschd.msc`）查看。排程名稱格式是 `序號 群組 名稱`。
+- 排程是「每個提醒時間一個」，不是每個提醒一個：所有還沒過期的提醒，時間去掉重複後各建一個每天執行的排程。排程到點時由 `send.ps1` 判斷今天有哪些提醒到期，沒有就不發。
+- 排程放在工作排程器的 `\windows-discord-reminders\` 資料夾，可以用「工作排程器」（`taskschd.msc`）查看。排程名稱格式是 `HH-mm`，例如 `20-00`。
 - 排程以目前登入的使用者身分執行，不存密碼。
 
 ## 注意事項
 
-- **改了 `reminders.json` 要重跑 `install.ps1`**，排程不會自動更新。
-- **把 repo 資料夾搬到別處要重跑 `install.ps1`**，排程裡記的是 `send.ps1` 的路徑。
+- **改了 `reminders.json` 要重跑 `install.ps1`**，排程不會自動更新。排程讀的是安裝時驗證過的快照 `reminders.installed.json`（與腳本同一個資料夾，不進 git），不是 `reminders.json` 本身，所以 json 寫錯會在安裝時就發現，不會等到時間到才默默不發。
+- **把 repo 資料夾搬到別處要重跑 `install.ps1`**，排程裡記的是 `send.ps1` 和快照的路徑。
 - **要登入 Windows 才會發**。沒登入、關機或睡眠時不會發，**錯過的提醒不補發**。
+- **用過舊版的人**：這個工具原本放在 [game-macros](https://github.com/haohow123/game-macros) 的 `reminders/`，排程資料夾叫 `\game-macros-reminders\`。在新資料夾先執行一次 `powershell -ExecutionPolicy Bypass -File uninstall.ps1 -TaskFolder '\game-macros-reminders\'` 清掉舊排程，再跑 `install.ps1`。
+- 單則訊息超過 Discord 的 2000 字元上限時，會依行拆成多則依序發出。
 - 發送失敗會重試，最多 3 次，間隔 10 秒。
 - 紀錄寫在 `reminders.log`（與腳本同一個資料夾，不進 git），每行開頭是時間，接著是 `<時間> OK …` 或 `<時間> ERROR …`。
 - 工作排程器裡的「上次執行結果」通常是 0，即使 Discord 發送失敗也一樣（排程透過 `conhost --headless` 隱藏視窗執行，不會傳回 exit code）。要確認有沒有發出去，請看 `reminders.log`。
 
+## 移除
+
+- 刪掉 repo 資料夾之前，先跑 `uninstall.ps1`。不跑的話，排程會留在 Windows 裡，每天去找已經不存在的 `send.ps1`。
+- 如果資料夾已經刪掉了：開 `taskschd.msc`，在左邊刪掉 `windows-discord-reminders` 資料夾裡的排程，再刪掉資料夾本身。
+
 ## 測試
 
-見 `CLAUDE.md` 的 reminders/ 段落。
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File tests\unit-tests.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File tests\integration-tests.ps1
+```
+
+整合測試會在工作排程器建立再刪除 `\windows-discord-reminders-test\`，webhook 用的是假的網址，不會發到 Discord。
+
+## 授權
+
+MIT，見 `LICENSE`。

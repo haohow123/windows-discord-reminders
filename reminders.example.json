@@ -1,8 +1,14 @@
 {
-  "reminders": [
-    { "group": "楓之谷", "name": "每日任務", "every": "day", "time": "22:00" },
-    { "group": "楓之谷", "name": "每週 Boss", "every": "week", "weekday": "wed", "time": "22:00" },
-    { "group": "楓之谷", "name": "月初領獎勵", "every": "month", "day": 1, "time": "12:00" },
-    { "group": "楓之谷", "name": "月底結算", "every": "month", "day": "last", "time": "12:00" }
+  "groups": [
+    {
+      "name": "楓之谷",
+      "items": [
+        { "name": "每日任務", "every": "day", "interval": 1, "time": "22:00" },
+        { "name": "每週 Boss", "every": "week", "interval": 1, "weekday": "wed", "time": "22:00" },
+        { "name": "Happy Day 最後一天", "every": "month", "interval": 1, "day": "last", "time": "20:00" },
+        { "name": "Happy Day硬幣要用光", "every": "month", "interval": 3, "day": "last", "time": "20:00", "start": "2026-12" },
+        { "name": "冬季活動每日", "every": "day", "interval": 1, "time": "21:00", "start": "2026-12-10", "end": "2027-01-07" }
+      ]
+    }
   ]
 }

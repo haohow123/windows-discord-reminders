@@ -1,9 +1,10 @@
 ﻿# 發送一則提醒到 Discord webhook。由排程在隱藏視窗執行，所有結果都寫進 log。
 # 此檔含中文，必須存成 UTF-8 with BOM。
 param(
-    [string]$Group,
-    [string]$Name,
+    [string]$Time,
+    [string]$Date,
     [switch]$Test,
+    [string]$ConfigPath = (Join-Path $PSScriptRoot 'reminders.installed.json'),
     [string]$EnvPath = (Join-Path $PSScriptRoot '.env'),
     [string]$LogPath = (Join-Path $PSScriptRoot 'reminders.log')
 )
@@ -15,14 +16,58 @@ function Write-SafeLog([string]$Message) {
     try { Write-ReminderLog -Path $LogPath -Message $Message } catch { }
 }
 
+# 發送一則訊息（最多 3 次，間隔 10 秒）。失敗原因寫 log 時會遮掉網址。成功回傳 $true。
+function Send-ReminderMessage([string]$Url, [string]$Message) {
+    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+    $body = New-DiscordPayload -Content $Message
+    $maxAttempts = 3
+    $sent = $false
+    for ($attempt = 1; $attempt -le $maxAttempts -and -not $sent; $attempt++) {
+        try {
+            Invoke-RestMethod -Uri $Url -Method Post -ContentType 'application/json; charset=utf-8' -Body $body -UseBasicParsing -TimeoutSec 30 | Out-Null
+            $sent = $true
+        } catch {
+            # 錯誤訊息可能含網址，先遮掉再寫 log
+            $err = $_.Exception.Message.Replace($Url, '<webhook>')
+            Write-SafeLog "ERROR 發送失敗（第 $attempt 次）：$($Message.Replace("`n", ' | '))：$err"
+            if ($attempt -lt $maxAttempts) { Start-Sleep -Seconds 10 }
+        }
+    }
+    return $sent
+}
+
 $url = $null
 try {
+    $okLabel = ''
     if ($Test) {
         $message = '【測試】reminders 連線正常'
-    } elseif ($Group -and $Name) {
-        $message = Format-ReminderMessage -Group $Group -Name $Name
+    } elseif ($Time -cmatch '^([01]\d|2[0-3]):[0-5]\d\z') {
+        $day = Get-Date
+        if ($Date) {
+            $parsed = [datetime]::MinValue
+            if (-not [datetime]::TryParseExact($Date, 'yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::None, [ref]$parsed)) {
+                Write-SafeLog "ERROR -Date 必須是 yyyy-MM-dd：$Date"
+                exit 1
+            }
+            $day = $parsed
+        }
+        $okLabel = "$Time "
+        try {
+            $config = Read-ReminderConfig -Path $ConfigPath
+            $errors = @(Test-ReminderConfig -Config $config)
+            if ($errors.Count -gt 0) { throw $errors[0] }
+        } catch {
+            Write-SafeLog "ERROR 設定檔有錯，$Time 的提醒沒有發出：$($_.Exception.Message)"
+            $message = "【reminders】已安裝的設定讀不到，$Time 的提醒沒有發出。請重新執行 install.ps1。"
+            $broken = $true
+        }
+        if (-not $broken) {
+            $due = @(Get-DueReminders -Config $config -Date $day -Time $Time)
+            if ($due.Count -eq 0) { exit 0 }
+            $message = Format-ReminderBatch -Reminders $due
+        }
     } else {
-        Write-SafeLog 'ERROR 需要 -Group 和 -Name，或 -Test'
+        Write-SafeLog 'ERROR 需要 -Time HH:mm 或 -Test'
         exit 1
     }
 
@@ -32,23 +77,12 @@ try {
         exit 1
     }
 
-    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-    $body = New-DiscordPayload -Content $message
-    $maxAttempts = 3
-    $sent = $false
-    for ($attempt = 1; $attempt -le $maxAttempts -and -not $sent; $attempt++) {
-        try {
-            Invoke-RestMethod -Uri $url -Method Post -ContentType 'application/json; charset=utf-8' -Body $body -UseBasicParsing -TimeoutSec 30 | Out-Null
-            $sent = $true
-        } catch {
-            # 錯誤訊息可能含網址，先遮掉再寫 log
-            $err = $_.Exception.Message.Replace($url, '<webhook>')
-            Write-SafeLog "ERROR 發送失敗（第 $attempt 次）：$message：$err"
-            if ($attempt -lt $maxAttempts) { Start-Sleep -Seconds 10 }
-        }
+    $sent = $true
+    foreach ($part in @(Split-ReminderMessage -Message $message -Limit 2000)) {
+        if (-not (Send-ReminderMessage -Url $url -Message $part)) { $sent = $false; break }
     }
-    if ($sent) {
-        Write-SafeLog "OK $message"
+    if ($sent -and -not $broken) {
+        Write-SafeLog ("OK $okLabel" + $message.Replace("`n", ' | '))
         exit 0
     }
     exit 1

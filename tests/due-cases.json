@@ -1,0 +1,308 @@
+[
+ {
+  "label": "monthly last",
+  "item": {
+   "every": "month",
+   "interval": 1,
+   "day": "last"
+  },
+  "date": "2026-12-31",
+  "due": true
+ },
+ {
+  "label": "monthly last",
+  "item": {
+   "every": "month",
+   "interval": 1,
+   "day": "last"
+  },
+  "date": "2027-02-28",
+  "due": true
+ },
+ {
+  "label": "monthly last",
+  "item": {
+   "every": "month",
+   "interval": 1,
+   "day": "last"
+  },
+  "date": "2027-02-27",
+  "due": false
+ },
+ {
+  "label": "quarterly last",
+  "item": {
+   "every": "month",
+   "interval": 3,
+   "day": "last",
+   "start": "2026-12"
+  },
+  "date": "2026-11-30",
+  "due": false
+ },
+ {
+  "label": "quarterly last",
+  "item": {
+   "every": "month",
+   "interval": 3,
+   "day": "last",
+   "start": "2026-12"
+  },
+  "date": "2026-12-31",
+  "due": true
+ },
+ {
+  "label": "quarterly last",
+  "item": {
+   "every": "month",
+   "interval": 3,
+   "day": "last",
+   "start": "2026-12"
+  },
+  "date": "2027-01-31",
+  "due": false
+ },
+ {
+  "label": "quarterly last",
+  "item": {
+   "every": "month",
+   "interval": 3,
+   "day": "last",
+   "start": "2026-12"
+  },
+  "date": "2027-03-31",
+  "due": true
+ },
+ {
+  "label": "day 31 skips short months",
+  "item": {
+   "every": "month",
+   "interval": 1,
+   "day": 31
+  },
+  "date": "2027-04-30",
+  "due": false
+ },
+ {
+  "label": "day 31 skips short months",
+  "item": {
+   "every": "month",
+   "interval": 1,
+   "day": 31
+  },
+  "date": "2027-03-31",
+  "due": true
+ },
+ {
+  "label": "monthly with start",
+  "item": {
+   "every": "month",
+   "interval": 1,
+   "day": 1,
+   "start": "2027-01"
+  },
+  "date": "2026-12-01",
+  "due": false
+ },
+ {
+  "label": "monthly with start",
+  "item": {
+   "every": "month",
+   "interval": 1,
+   "day": 1,
+   "start": "2027-01"
+  },
+  "date": "2027-01-01",
+  "due": true
+ },
+ {
+  "label": "monthly with end",
+  "item": {
+   "every": "month",
+   "interval": 1,
+   "day": 1,
+   "end": "2027-02-15"
+  },
+  "date": "2027-02-01",
+  "due": true
+ },
+ {
+  "label": "monthly with end",
+  "item": {
+   "every": "month",
+   "interval": 1,
+   "day": 1,
+   "end": "2027-02-15"
+  },
+  "date": "2027-03-01",
+  "due": false
+ },
+ {
+  "label": "biweekly from thursday",
+  "item": {
+   "every": "week",
+   "interval": 2,
+   "weekday": "wed",
+   "start": "2026-12-03"
+  },
+  "date": "2026-12-02",
+  "due": false
+ },
+ {
+  "label": "biweekly from thursday",
+  "item": {
+   "every": "week",
+   "interval": 2,
+   "weekday": "wed",
+   "start": "2026-12-03"
+  },
+  "date": "2026-12-09",
+  "due": true
+ },
+ {
+  "label": "biweekly from thursday",
+  "item": {
+   "every": "week",
+   "interval": 2,
+   "weekday": "wed",
+   "start": "2026-12-03"
+  },
+  "date": "2026-12-16",
+  "due": false
+ },
+ {
+  "label": "biweekly from thursday",
+  "item": {
+   "every": "week",
+   "interval": 2,
+   "weekday": "wed",
+   "start": "2026-12-03"
+  },
+  "date": "2026-12-23",
+  "due": true
+ },
+ {
+  "label": "biweekly start on weekday",
+  "item": {
+   "every": "week",
+   "interval": 2,
+   "weekday": "wed",
+   "start": "2026-12-09"
+  },
+  "date": "2026-12-09",
+  "due": true
+ },
+ {
+  "label": "biweekly start on weekday",
+  "item": {
+   "every": "week",
+   "interval": 2,
+   "weekday": "wed",
+   "start": "2026-12-09"
+  },
+  "date": "2026-12-16",
+  "due": false
+ },
+ {
+  "label": "weekly",
+  "item": {
+   "every": "week",
+   "interval": 1,
+   "weekday": "wed"
+  },
+  "date": "2026-12-02",
+  "due": true
+ },
+ {
+  "label": "weekly",
+  "item": {
+   "every": "week",
+   "interval": 1,
+   "weekday": "wed"
+  },
+  "date": "2026-12-03",
+  "due": false
+ },
+ {
+  "label": "event daily",
+  "item": {
+   "every": "day",
+   "interval": 1,
+   "start": "2026-12-10",
+   "end": "2027-01-07"
+  },
+  "date": "2026-12-09",
+  "due": false
+ },
+ {
+  "label": "event daily",
+  "item": {
+   "every": "day",
+   "interval": 1,
+   "start": "2026-12-10",
+   "end": "2027-01-07"
+  },
+  "date": "2026-12-10",
+  "due": true
+ },
+ {
+  "label": "event daily",
+  "item": {
+   "every": "day",
+   "interval": 1,
+   "start": "2026-12-10",
+   "end": "2027-01-07"
+  },
+  "date": "2027-01-07",
+  "due": true
+ },
+ {
+  "label": "event daily",
+  "item": {
+   "every": "day",
+   "interval": 1,
+   "start": "2026-12-10",
+   "end": "2027-01-07"
+  },
+  "date": "2027-01-08",
+  "due": false
+ },
+ {
+  "label": "every 3 days",
+  "item": {
+   "every": "day",
+   "interval": 3,
+   "start": "2026-12-01"
+  },
+  "date": "2026-12-01",
+  "due": true
+ },
+ {
+  "label": "every 3 days",
+  "item": {
+   "every": "day",
+   "interval": 3,
+   "start": "2026-12-01"
+  },
+  "date": "2026-12-02",
+  "due": false
+ },
+ {
+  "label": "every 3 days",
+  "item": {
+   "every": "day",
+   "interval": 3,
+   "start": "2026-12-01"
+  },
+  "date": "2026-12-04",
+  "due": true
+ },
+ {
+  "label": "interval omitted",
+  "item": {
+   "every": "day"
+  },
+  "date": "2026-12-01",
+  "due": true
+ }
+]
