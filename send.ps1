@@ -39,7 +39,6 @@ function Send-ReminderMessage([string]$Url, [string]$Message) {
 $url = $null
 try {
     $okLabel = ''
-    $dueMessage = $null
     if ($Test) {
         $message = '【測試】reminders 連線正常'
     } elseif ($Time -cmatch '^([01]\d|2[0-3]):[0-5]\d\z') {
@@ -78,7 +77,10 @@ try {
         exit 1
     }
 
-    $sent = Send-ReminderMessage -Url $url -Message $message
+    $sent = $true
+    foreach ($part in @(Split-ReminderMessage -Message $message -Limit 2000)) {
+        if (-not (Send-ReminderMessage -Url $url -Message $part)) { $sent = $false; break }
+    }
     if ($sent -and -not $broken) {
         Write-SafeLog ("OK $okLabel" + $message.Replace("`n", ' | '))
         exit 0

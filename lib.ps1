@@ -109,7 +109,7 @@ function Test-ReminderItem {
 }
 
 function Test-ReminderConfig {
-    param([Parameter(Mandatory)]$Config)
+    param([Parameter(Mandatory)][AllowNull()][AllowEmptyString()]$Config)
     $errors = New-Object System.Collections.Generic.List[string]
 
     if ($null -eq $Config -or $Config -isnot [System.Management.Automation.PSCustomObject]) {
@@ -134,7 +134,7 @@ function Test-ReminderConfig {
         return $errors.ToArray()
     }
 
-    $seenGroups = @{}
+    $seenGroups = New-Object 'System.Collections.Generic.Dictionary[string,int]'
     for ($i = 0; $i -lt $groups.Count; $i++) {
         $n = $i + 1
         $group = $groups[$i]
@@ -174,7 +174,7 @@ function Test-ReminderConfig {
             continue
         }
 
-        $seenItems = @{}
+        $seenItems = New-Object 'System.Collections.Generic.Dictionary[string,int]'
         for ($j = 0; $j -lt $items.Count; $j++) {
             $m = $j + 1
             $item = $items[$j]
@@ -276,6 +276,14 @@ function Get-NextReminderDates {
     }
 }
 
+# 提醒第一個可能發出的日期：時間還沒到就是今天，已經到或過了就從明天算。
+function Get-ReminderStartDay {
+    param([Parameter(Mandatory)]$Item, [Parameter(Mandatory)][datetime]$Now)
+    $nowText = $Now.ToString('HH:mm', [Globalization.CultureInfo]::InvariantCulture)
+    if ([string]::CompareOrdinal([string]$Item.time, $nowText) -gt 0) { return $Now.Date }
+    return $Now.Date.AddDays(1)
+}
+
 function Get-DueReminders {
     param([Parameter(Mandatory)]$Config, [Parameter(Mandatory)][datetime]$Date, [Parameter(Mandatory)][string]$Time)
     foreach ($group in @($Config.groups)) {
@@ -290,6 +298,25 @@ function Get-DueReminders {
 function Format-ReminderBatch {
     param([Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Reminders)
     return (@($Reminders | ForEach-Object { "【$($_.Group)】$($_.Name)" }) -join "`n")
+}
+
+# Discord 單則訊息上限 2000 字元。依行切開，單行超過上限時硬切。
+function Split-ReminderMessage {
+    param([Parameter(Mandatory)][string]$Message, [int]$Limit = 2000)
+    $parts = New-Object System.Collections.Generic.List[string]
+    $current = $null
+    foreach ($line in ($Message -split "`n")) {
+        while ($line.Length -gt $Limit) {
+            if ($null -ne $current) { $parts.Add($current); $current = $null }
+            $parts.Add($line.Substring(0, $Limit))
+            $line = $line.Substring($Limit)
+        }
+        if ($null -eq $current) { $current = $line }
+        elseif (($current.Length + 1 + $line.Length) -le $Limit) { $current += "`n" + $line }
+        else { $parts.Add($current); $current = $line }
+    }
+    if ($null -ne $current) { $parts.Add($current) }
+    return $parts.ToArray()
 }
 
 function Get-ReminderTaskName {
@@ -312,7 +339,7 @@ function Format-ReminderSchedule {
         }
         'month' {
             $dayText = if ($Item.day -eq 'last') { '最後一天' } else { "$($Item.day) 號" }
-            $text = if ($interval -gt 1) { "每 $interval 個月的$dayText $($Item.time)" } else { "每月$(if ($Item.day -eq 'last') { '' } else { ' ' })$dayText $($Item.time)" }
+            $text = if ($interval -gt 1) { "每 $interval 個月的$(if ($Item.day -eq 'last') { '' } else { ' ' })$dayText $($Item.time)" } else { "每月$(if ($Item.day -eq 'last') { '' } else { ' ' })$dayText $($Item.time)" }
         }
     }
     $hasStart = [bool]$Item.start

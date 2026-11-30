@@ -31,20 +31,21 @@ if ($errors.Count -gt 0) {
     Write-Host '沒有更動任何排程。'
     exit 1
 }
-# 有效項目：沒有 end，或 end 在今天以後（含今天）
-$today = (Get-Date).Date
+# 有效項目：沒有 end，或 end 不早於「第一個可能發出的日期」（今天的時間已過就從明天算）
+$now = Get-Date
 $inv = [Globalization.CultureInfo]::InvariantCulture
 $times = @()
 foreach ($group in @($config.groups)) {
     foreach ($item in @($group.items)) {
         $prefix = "$($group.name) $($item.name)  "
-        if ($item.end -and [datetime]::ParseExact([string]$item.end, 'yyyy-MM-dd', $inv) -lt $today) {
+        $startDay = Get-ReminderStartDay -Item $item -Now $now
+        if ($item.end -and [datetime]::ParseExact([string]$item.end, 'yyyy-MM-dd', $inv) -lt $startDay) {
             Write-Host ($prefix + "已過期（$($item.end) 結束），不會發")
             continue
         }
         $times += [string]$item.time
-        $next = @(Get-NextReminderDates -Item $item -From $today -Count 1)
-        $nextText = if ($next.Count -gt 0) { $next[0].ToString('yyyy-MM-dd') } else { '無' }
+        $next = @(Get-NextReminderDates -Item $item -From $startDay -Count 1)
+        $nextText = if ($next.Count -gt 0) { $next[0].ToString('yyyy-MM-dd', $inv) } else { '無' }
         Write-Host ($prefix + (Format-ReminderSchedule -Item $item) + "  下次：$nextText")
     }
 }
@@ -95,12 +96,13 @@ try {
 }
 
 # 快照：排程讀的是這份安裝時驗證過的內容，不是 reminders.json。先寫 .tmp 再換上。
+$tmpSnapshot = "$snapshotFull.tmp"
 try {
     $raw = Get-Content -LiteralPath $ConfigPath -Raw -Encoding UTF8
-    $tmpSnapshot = "$snapshotFull.tmp"
     [IO.File]::WriteAllText($tmpSnapshot, $raw, (New-Object System.Text.UTF8Encoding $false))
     Move-Item -LiteralPath $tmpSnapshot -Destination $snapshotFull -Force -ErrorAction Stop
 } catch {
+    if (Test-Path -LiteralPath $tmpSnapshot) { Remove-Item -LiteralPath $tmpSnapshot -Force -ErrorAction SilentlyContinue }
     Write-Host "寫入快照失敗：$($_.Exception.Message)"
     Write-Host '沒有更動任何排程。'
     exit 1

@@ -22,6 +22,17 @@ try {
         $errs = @(Test-ReminderConfig (Read-ReminderConfig -Path (Join-Path $root 'reminders.example.json')))
         Assert-Equal 0 $errs.Count
     }
+    Test-Case 'empty, [] and null config are reported' {
+        foreach ($j in '', '[]', 'null') {
+            Assert-Match '設定檔：' (Get-Errors $j)
+        }
+    }
+    Test-Case 'duplicate names are case sensitive' {
+        $a = '{"name":"Boss","every":"day","time":"22:00"}'
+        $b = '{"name":"boss","every":"day","time":"22:00"}'
+        Assert-Equal 0 (Get-Errors (One ($a + ',' + $b))).Count
+        Assert-Equal 0 (Get-Errors '{"groups":[{"name":"g","items":[]},{"name":"G","items":[]}]}').Count
+    }
     Test-Case 'old format gets migration hint' { Assert-Match '格式已改成 groups' (Get-Errors '{"reminders":[]}') }
     Test-Case 'missing groups' { Assert-Match '設定檔：缺少 groups' (Get-Errors '{}') }
     Test-Case 'empty groups and empty items pass' {
@@ -164,6 +175,31 @@ try {
         $i = '{"every":"month","interval":12,"day":31,"start":"2027-04"}' | ConvertFrom-Json
         Assert-Equal 0 @(Get-NextReminderDates -Item $i -From ([datetime]'2026-12-01') -Count 1).Count
     }
+    Test-Case 'start day depends on the clock' {
+        $i = '{"every":"day","time":"20:00"}' | ConvertFrom-Json
+        $now = [datetime]'2026-12-31 21:00'
+        Assert-Equal '2027-01-01' (Get-ReminderStartDay -Item $i -Now $now).ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
+        $i = '{"every":"day","time":"22:00"}' | ConvertFrom-Json
+        Assert-Equal '2026-12-31' (Get-ReminderStartDay -Item $i -Now $now).ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
+        $i = '{"every":"day","time":"21:00"}' | ConvertFrom-Json
+        Assert-Equal '2027-01-01' (Get-ReminderStartDay -Item $i -Now $now).ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
+    }
+    Test-Case 'split message' {
+        $short = "【g】a`n【g】b"
+        $p = @(Split-ReminderMessage -Message $short -Limit 2000)
+        Assert-Equal 1 $p.Count
+        Assert-Equal $short $p[0]
+        $lines = @(1..150 | ForEach-Object { ('line{0:D3}' -f $_) + ('x' * 13) })
+        Assert-Equal 20 $lines[0].Length
+        $p = @(Split-ReminderMessage -Message ($lines -join "`n") -Limit 2000)
+        Assert-True ($p.Count -gt 1) 'expected several parts'
+        foreach ($x in $p) { Assert-True ($x.Length -le 2000) "part too long: $($x.Length)" }
+        Assert-Equal ($lines -join ',') (($p | ForEach-Object { $_ -split "`n" }) -join ',')
+        $long = 'y' * 4500
+        $p = @(Split-ReminderMessage -Message $long -Limit 2000)
+        foreach ($x in $p) { Assert-True ($x.Length -le 2000) 'hard cut too long' }
+        Assert-Equal $long ($p -join '')
+    }
     Test-Case 'due reminders merge same time in file order' {
         $cfg = '{"groups":[{"name":"A","items":[{"name":"a1","every":"day","time":"20:00"},{"name":"a2","every":"day","time":"22:00"}]},{"name":"B","items":[{"name":"b1","every":"month","day":"last","time":"20:00"}]}]}' | ConvertFrom-Json
         $r = @(Get-DueReminders -Config $cfg -Date ([datetime]'2026-12-31') -Time '20:00')
@@ -190,6 +226,7 @@ try {
         Assert-Equal '每天 22:00' (Fmt '{"every":"day","time":"22:00"}')
         Assert-Equal '每週三 22:00' (Fmt '{"every":"week","interval":1,"weekday":"wed","time":"22:00"}')
         Assert-Equal '每月 1 號 12:00' (Fmt '{"every":"month","day":1,"time":"12:00"}')
+        Assert-Equal '每 3 個月的 1 號 12:00' (Fmt '{"every":"month","interval":3,"day":1,"time":"12:00"}')
         Assert-Equal '每月最後一天 20:00' (Fmt '{"every":"month","day":"last","time":"20:00"}')
         Assert-Equal '每 3 天 22:00（2026-12-01 起）' (Fmt '{"every":"day","interval":3,"start":"2026-12-01","time":"22:00"}')
         Assert-Equal '每 2 週的週三 22:00（2026-12-03 起）' (Fmt '{"every":"week","interval":2,"weekday":"wed","start":"2026-12-03","time":"22:00"}')
@@ -290,7 +327,7 @@ try {
     Test-Case 'send rejects bad date' {
         $r = Invoke-Send '{"groups":[]}' @('-Date', '2026-13-45', '-Time', '20:00') 'baddate'
         Assert-Equal 1 $r.Code
-        Assert-Match 'ERROR' $r.Text
+        Assert-Match 'ERROR -Date 必須是 yyyy-MM-dd：2026-13-45' $r.Text
     }
     Test-Case 'ps1 with non-ascii has BOM' {
         foreach ($f in Get-ChildItem -Path $root -Recurse -Filter *.ps1) {

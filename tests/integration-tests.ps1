@@ -17,8 +17,8 @@ $missingEnv = Join-Path $tmp 'no-such.env'
 [IO.File]::WriteAllText($envFile, "DISCORD_WEBHOOK_URL=http://127.0.0.1:9/`n", $utf8NoBom)
 
 # 測試檔依「今天」產生，避免日期寫死後隨時間失效。
-$future = (Get-Date).AddDays(30).ToString('yyyy-MM-dd')
-$yesterday = (Get-Date).AddDays(-1).ToString('yyyy-MM-dd')
+$future = (Get-Date).AddDays(30).ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
+$yesterday = (Get-Date).AddDays(-1).ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
 $threeTimes = '{"groups":[{"name":"g","items":[' +
     '{"name":"a","every":"day","time":"20:00"},' +
     '{"name":"b","every":"day","time":"22:00"},' +
@@ -76,7 +76,7 @@ try {
         foreach ($t in Get-TestTasks) {
             $next = (Get-ScheduledTaskInfo -TaskPath $testFolder -TaskName $t.TaskName).NextRunTime
             Assert-True ($null -ne $next -and $next.Year -gt 2000) "task $($t.TaskName) has no NextRunTime"
-            Assert-Equal ($t.TaskName -replace '-', ':') $next.ToString('HH:mm')
+            Assert-Equal ($t.TaskName -replace '-', ':') $next.ToString('HH:mm', [Globalization.CultureInfo]::InvariantCulture)
         }
     }
 
@@ -97,6 +97,35 @@ try {
         Assert-Equal 0 @(Get-TestTasks).Count
         Assert-Match '已過期' $r.Output
         Assert-Match '沒有要發的提醒' $r.Output
+    }
+
+    Test-Case 'empty, [] and null config are rejected' {
+        Clear-TestFolder
+        Assert-Equal 0 (Invoke-Install -Config $three).Code
+        foreach ($c in '', '[]', 'null') {
+            foreach ($dry in $false, $true) {
+                $p = New-Json 'blank.json' $c
+                $r = if ($dry) { Invoke-Install -Config $p -DryRun } else { Invoke-Install -Config $p }
+                Assert-Equal 1 $r.Code
+                Assert-Match '設定檔：' $r.Output
+                Assert-Match '沒有更動任何排程' $r.Output
+            }
+        }
+        Assert-Equal 3 @(Get-TestTasks).Count
+    }
+
+    Test-Case 'item ending today whose time has passed is expired' {
+        $nowDt = Get-Date
+        if ($nowDt.Hour -eq 0 -and $nowDt.Minute -eq 0) { return }
+        $inv = [Globalization.CultureInfo]::InvariantCulture
+        $past = $nowDt.AddMinutes(-1).ToString('HH:mm', $inv)
+        $today = $nowDt.ToString('yyyy-MM-dd', $inv)
+        $cfg = New-Json 'today.json' ('{"groups":[{"name":"g","items":[{"name":"late","every":"day","time":"' + $past + '","end":"' + $today + '"},{"name":"daily","every":"day","time":"' + $past + '"}]}]}')
+        $r = Invoke-Install -Config $cfg -DryRun
+        Assert-Equal 0 $r.Code
+        Assert-Match 'g late  已過期' $r.Output
+        $tomorrow = $nowDt.AddDays(1).ToString('yyyy-MM-dd', $inv)
+        Assert-Match "g daily .*下次：$tomorrow" $r.Output
     }
 
     Test-Case 'invalid json keeps existing tasks' {
@@ -156,6 +185,18 @@ try {
         Remove-Item -LiteralPath $abs -Force
     }
 
+    Test-Case 'failed snapshot write removes the tmp file' {
+        Clear-TestFolder
+        Assert-Equal 0 (Invoke-Install -Config $three).Code
+        $fs = [IO.File]::Open($snapFile, 'Open', 'ReadWrite', 'None')
+        try {
+            $r = Invoke-Install -Config $three
+        } finally { $fs.Dispose() }
+        Assert-Equal 1 $r.Code
+        Assert-Match '寫入快照失敗' $r.Output
+        Assert-True (-not (Test-Path -LiteralPath "$snapFile.tmp")) 'tmp snapshot left behind'
+    }
+
     Test-Case 'invalid json does not touch snapshot' {
         Clear-TestFolder
         Assert-Equal 0 (Invoke-Install -Config $three).Code
@@ -179,7 +220,7 @@ try {
     Test-Case 'task runs send.ps1' {
         Clear-TestFolder
         if (Test-Path -LiteralPath $logFile) { Remove-Item -LiteralPath $logFile -Force }
-        $hhmm = (Get-Date).AddMinutes(2).ToString('HH:mm')
+        $hhmm = (Get-Date).AddMinutes(2).ToString('HH:mm', [Globalization.CultureInfo]::InvariantCulture)
         $runJson = '{"groups":[{"name":"g","items":[{"name":"run item","every":"day","time":"' + $hhmm + '"}]}]}'
         $cfg = New-Json 'run.json' $runJson
         Assert-Equal 0 (Invoke-Install -Config $cfg).Code
