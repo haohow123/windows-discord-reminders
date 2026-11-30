@@ -37,8 +37,6 @@ export const WEEKDAYS: readonly Weekday[] = ["mon", "tue", "wed", "thu", "fri", 
 const WEEKDAY_NUMBER: Record<Weekday, number> = { sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6 }
 const ALLOWED_ITEM_FIELDS = ["name", "every", "interval", "time", "weekday", "day", "start", "end"]
 
-// ---------- 日期 ----------
-
 export interface CivilDate {
   year: number
   month: number
@@ -88,7 +86,6 @@ export function formatDate(n: number): string {
   return `${pad(year, 4)}-${pad(month)}-${pad(day)}`
 }
 
-/** 嚴格解析 yyyy-MM-dd，不存在的日期（例如 2026-02-30）回傳 null */
 export function parseDate(text: unknown): number | null {
   if (typeof text !== "string") return null
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text)
@@ -100,7 +97,6 @@ export function parseDate(text: unknown): number | null {
   return toDayNumber({ year, month, day })
 }
 
-/** 嚴格解析 yyyy-MM，回傳那個月 1 號的天數 */
 export function parseMonth(text: unknown): number | null {
   if (typeof text !== "string") return null
   const m = /^(\d{4})-(\d{2})$/.exec(text)
@@ -110,8 +106,6 @@ export function parseMonth(text: unknown): number | null {
   if (year < 1 || month < 1 || month > 12) return null
   return toDayNumber({ year, month, day: 1 })
 }
-
-// ---------- 驗證 ----------
 
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json }
 type JsonObject = { [key: string]: Json }
@@ -146,7 +140,6 @@ export function normalizeKeys(value: unknown): unknown {
   return out
 }
 
-/** 解析 json 文字。格式錯誤時回傳 errors，訊息跟 Read-ReminderConfig 一樣 */
 export function parseConfigText(text: string): { value: unknown; errors: string[] } {
   // PowerShell 把空檔案讀成 null
   if (text.trim() === "") return { value: null, errors: [] }
@@ -245,10 +238,6 @@ export function validateItem(item: JsonObject, prefix: string, errors: string[])
   }
 }
 
-/**
- * 檢查已經解析、而且欄位名稱轉成小寫（normalizeKeys）的設定。
- * 回傳錯誤訊息陣列，空陣列代表沒問題。
- */
 export function validateConfig(config: unknown): string[] {
   const errors: string[] = []
   if (!isObject(config)) {
@@ -335,9 +324,6 @@ export function validateConfig(config: unknown): string[] {
   return errors
 }
 
-// ---------- 到期判斷 ----------
-
-/** 這個提醒在 day 這天會不會發。item 必須是通過 validateConfig 的項目 */
 export function isDue(item: Omit<ReminderItem, "name" | "time">, day: number): boolean {
   const interval = isInteger(item.interval) ? item.interval : 1
 
@@ -384,7 +370,6 @@ export function isDue(item: Omit<ReminderItem, "name" | "time">, day: number): b
   return false
 }
 
-/** 從 from 這天（含）開始，最多往後找 3660 天，回傳前 count 個會發的日期 */
 export function nextDates(item: Omit<ReminderItem, "name" | "time">, from: number, count: number): number[] {
   const found: number[] = []
   for (let i = 0; i < 3660 && found.length < count; i++) {
@@ -394,9 +379,7 @@ export function nextDates(item: Omit<ReminderItem, "name" | "time">, from: numbe
 }
 
 export interface LocalNow {
-  /** 今天，從 1970-01-01 起算的天數 */
   day: number
-  /** 現在幾點，HH:mm */
   time: string
 }
 
@@ -407,7 +390,6 @@ export function localNow(date = new Date()): LocalNow {
   }
 }
 
-/** 提醒第一個可能發出的日期：時間還沒到就是今天，已經到或過了就從明天算 */
 export function startDay(item: Pick<ReminderItem, "time">, now: LocalNow): number {
   return item.time > now.time ? now.day : now.day + 1
 }
@@ -417,7 +399,6 @@ export interface DueReminder {
   name: string
 }
 
-/** 某天某個時間到期的提醒，照 json 裡群組和項目的順序 */
 export function dueReminders(config: ReminderConfig, day: number, time: string): DueReminder[] {
   const result: DueReminder[] = []
   for (const group of config.groups) {

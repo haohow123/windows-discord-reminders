@@ -4,7 +4,6 @@ import tailwindcss from "@tailwindcss/vite"
 import react from "@vitejs/plugin-react"
 import { defineConfig } from "vite"
 
-// GitHub Pages 的網址是 https://haohow123.github.io/windows-discord-reminders/
 export default defineConfig({
   base: "/windows-discord-reminders/",
   plugins: [react(), tailwindcss()],

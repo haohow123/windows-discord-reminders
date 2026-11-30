@@ -3,7 +3,6 @@ import { shortDate, type Batch } from "@/lib/model"
 import type { LocalNow } from "@/lib/reminders"
 import { Panel } from "./Panel"
 
-/** 接下來 7 天會發出的訊息，畫成一條時間軸；同一天同一時間的提醒合成一則 */
 export function UpcomingPanel({ batches, now }: { batches: Batch[]; now: LocalNow }) {
   return (
     <Panel title="接下來 7 天" icon={CalendarClock}>

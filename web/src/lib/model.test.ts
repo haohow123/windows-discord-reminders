@@ -19,7 +19,7 @@ import { formatDate, parseConfigText, parseDate, validateConfig, type ReminderCo
 
 const example = readFileSync(fileURLToPath(new URL("../../../reminders.example.json", import.meta.url)), "utf8")
 const at = (date: string, time: string) => ({ day: parseDate(date)!, time })
-const now = at("2026-12-01", "21:30") // 星期二
+const now = at("2026-12-01", "21:30")
 
 describe("匯出", () => {
   it("一律寫出 interval；間隔是 1、也沒有結束日時不寫 start", () => {

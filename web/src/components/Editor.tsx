@@ -37,12 +37,9 @@ interface Props {
   group: DraftGroup
   item: DraftItem
   now: LocalNow
-  /** 改了就直接寫回清單（跟 Discord 的設定頁一樣，沒有儲存按鈕） */
   onChange: (patch: Partial<DraftItem>) => void
   onDelete: () => void
-  /** 在下面加一份一樣週期的副本 */
   onDuplicate: () => void
-  /** 剛新增或複製出來時，選取名稱欄，直接打字就能取代 */
   focusName?: boolean
 }
 
@@ -69,7 +66,6 @@ function monthItems(now: LocalNow, current: string) {
   return items
 }
 
-/** 句子裡的一格：道具格的外框 */
 const slot = "slot h-10 font-display text-lg font-semibold text-foreground md:text-lg"
 const smallSlot = "slot h-9 px-2.5 text-sm font-medium text-foreground md:text-sm dark:bg-slot"
 
@@ -104,13 +100,12 @@ function SlotSelect({
 
 const companionText = (o: Occurrence) => o.companions.map((c) => `【${c.group}】${c.name}`).join("、")
 
-/** 清單裡展開的那一列：直接在原地修改 */
 export function ItemEditor({ id, draft, group, item, now, onChange, onDelete, onDuplicate, focusName }: Props) {
   const nameId = useId()
   const nameRef = useRef<HTMLInputElement>(null)
   useEffect(() => {
     if (focusName) nameRef.current?.select()
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [])
   const errorsId = useId()
   const [confirmDelete, setConfirmDelete] = useState(false)
 
@@ -121,7 +116,6 @@ export function ItemEditor({ id, draft, group, item, now, onChange, onDelete, on
 
   return (
     <section id={id} aria-label="編輯提醒" className="flex flex-col gap-4 rounded-lg border border-rim bg-ink/60 p-4">
-      {/* 名稱：Discord 上會看到的那一行 */}
       <div className="flex flex-col gap-1">
         <label htmlFor={nameId} className="text-sm text-text-dim">
           提醒名稱
@@ -146,7 +140,6 @@ export function ItemEditor({ id, draft, group, item, now, onChange, onDelete, on
         </div>
       </div>
 
-      {/* 一句填空：每 [N] [天/週/個月] 的 [星期／幾號] [HH:mm] */}
       <div className="flex flex-wrap items-center gap-x-2 gap-y-2.5 text-lg">
         <span>每</span>
         <Input
@@ -187,7 +180,6 @@ export function ItemEditor({ id, draft, group, item, now, onChange, onDelete, on
         <p className="-mt-2 text-sm text-text-dim">沒有 {item.day} 號的月份不會發。要每月月底提醒，請選「最後一天」。</p>
       ) : null}
 
-      {/* 開始、結束、核對 */}
       <div className="flex flex-col gap-2.5 text-sm">
         {usesStart(item) ? (
           <div className="flex flex-wrap items-center gap-2">
@@ -247,7 +239,6 @@ export function ItemEditor({ id, draft, group, item, now, onChange, onDelete, on
         </ul>
       ) : null}
 
-      {/* 接下來 3 次；「同一則訊息」只在跟上一次不同時寫出來 */}
       {!broken ? (
         <div className="border-t border-rim/60 pt-3 text-sm">
           {occurrences.length === 0 ? (
@@ -276,7 +267,6 @@ export function ItemEditor({ id, draft, group, item, now, onChange, onDelete, on
         </div>
       ) : null}
 
-      {/* 複製和刪除放在最下面，跟 Discord 的設定頁一樣 */}
       <div className="flex flex-wrap items-center gap-2 border-t border-rim/60 pt-3">
         <Button variant="outline" size="sm" onClick={onDuplicate}>
           <Copy data-icon="inline-start" />

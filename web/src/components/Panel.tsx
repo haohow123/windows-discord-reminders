@@ -9,7 +9,6 @@ interface PanelProps {
   children: ReactNode
 }
 
-/** bento 的一格：雙層邊框的任務視窗 */
 export function Panel({ title, icon: Icon, actions, className, children }: PanelProps) {
   const id = useId()
   return (

@@ -5,7 +5,6 @@ import { expect, test, type Page } from "@playwright/test"
 const examplePath = fileURLToPath(new URL("../../reminders.example.json", import.meta.url))
 
 test.beforeEach(async ({ page }) => {
-  // 固定在 2026-12-01（星期二）21:30，日期預覽才會每次都一樣
   await page.clock.setFixedTime(new Date("2026-12-01T21:30:00+08:00"))
   const errors: string[] = []
   page.on("pageerror", (e) => errors.push(e.message))
@@ -18,10 +17,8 @@ test.afterEach(async ({ page }) => {
   expect((page as Page & { errors: string[] }).errors, "頁面上不應該有 JS 錯誤").toEqual([])
 })
 
-/** 最上方的流程列：1 開始（匯入）→ 2 修改 → 3 下載並安裝 */
 const flow = (page: Page) => page.getByRole("region", { name: "使用步驟" })
 const list = (page: Page) => page.getByRole("region", { name: "提醒清單" })
-/** 清單裡的提醒（每一列） */
 const items = (page: Page) => list(page).locator("[data-item-id]")
 /** 展開中那一列的編輯區（另一列收起動畫還在播時，畫面上會短暫有兩個） */
 const editor = (page: Page) => page.locator("[data-item-id][data-open]").getByRole("region", { name: "編輯提醒" })
@@ -29,7 +26,6 @@ const upcoming = (page: Page) => page.getByRole("region", { name: "接下來 7 �
 /** 名稱以 name 開頭的那一列（只比對列上的名稱，不會比對到別列的「同一則訊息還會有」） */
 const row = (page: Page, name: string) =>
   items(page).filter({ has: page.locator("[data-row-name]", { hasText: new RegExp(`^${name}`) }) })
-/** 點那一列（名稱開頭是 name），在原地展開；展開中的再點一次就收起 */
 const open = (page: Page, name: RegExp) => list(page).getByRole("button", { name: new RegExp(`^${name.source}`) }).click()
 const downloadButton = (page: Page) => flow(page).getByRole("button", { name: "下載 reminders.json" })
 
@@ -42,7 +38,6 @@ test("預設清單：楓之谷的項目，接下來 7 天會合併同時間的�
 
   const first = upcoming(page).getByRole("listitem").first()
   await expect(first).toContainText("今天 12/01（二） 22:00")
-  // 明天週三 22:00：每日任務和四個週三的項目合成一則
   const wed = upcoming(page).getByRole("listitem").nth(1)
   await expect(wed).toContainText("明天 12/02（三） 22:00")
   await expect(wed.getByText(/^【楓之谷】/)).toHaveCount(5)
@@ -79,7 +74,6 @@ test("編輯：改成每 3 個月的最後一天，會出現開始月份，清�
   await expect(editor(page).getByRole("combobox", { name: "開始的月份" })).toContainText("2026 年 12 月")
   await expect(editor(page).getByText("開始算，之後每 3 個月一次")).toBeVisible()
 
-  // 改了就直接生效：清單和「下次」一起更新
   await expect(row(page, "每週 BOSS")).toContainText("每 3 個月的最後一天 22:00")
   const dates = editor(page).getByRole("listitem")
   await expect(dates.first()).toContainText("12/31（四） 22:00")
@@ -117,13 +111,11 @@ test("匯入 reminders.example.json：先確認，再取代清單", async ({ pag
   await expect(flow(page).getByText("已匯入 reminders.example.json。")).toBeVisible()
   await expect(flow(page)).toContainText("目前是匯入的 reminders.example.json")
 
-  // 匯入再下載，內容跟原檔一樣
   const downloadPromise = page.waitForEvent("download")
   await downloadButton(page).click()
   const exported = JSON.parse(readFileSync(await (await downloadPromise).path(), "utf8"))
   expect(exported).toEqual(JSON.parse(readFileSync(examplePath, "utf8")))
 
-  // 修改後，來源還是同一個檔案
   await open(page, /每日任務/)
   await editor(page).getByRole("textbox", { name: "提醒名稱" }).fill("每日任務（已改）")
   await expect(flow(page)).toContainText("目前是匯入的 reminders.example.json")
@@ -146,7 +138,6 @@ test("表單有錯時不能下載；修好就可以", async ({ page }) => {
   await name.fill("每週 BOSS")
   await expect(editor(page).getByRole("alert")).toContainText("同一個群組裡已經有這個名稱")
   await expect(downloadButton(page)).toBeDisabled()
-  // 兩個同名的提醒都要標出來
   await expect(flow(page)).toContainText("有 2 個提醒要修正")
   await name.fill("每日任務")
   await expect(downloadButton(page)).toBeEnabled()
@@ -215,13 +206,11 @@ test("一開始全部收起；點一列就在那一列底下展開、再點就�
   await expect(row(page, "終極怪物公園").getByRole("region", { name: "編輯提醒" })).toBeVisible()
   await expect(boss.getByRole("region", { name: "編輯提醒" })).toHaveCount(0)
 
-  // 改過東西也可以直接收起，改的內容已經生效
   await editor(page).getByLabel("時間").fill("21:00")
   await open(page, /終極怪物公園/)
   await expect(editor(page)).toHaveCount(0)
   await expect(row(page, "終極怪物公園")).toContainText("每週三 21:00")
 })
-
 
 test("不要的提醒直接刪掉，就不會寫進 reminders.json", async ({ page }) => {
   await open(page, /每週任務/)
@@ -235,13 +224,11 @@ test("不要的提醒直接刪掉，就不會寫進 reminders.json", async ({ pa
   expect(json.groups[0].items.map((i: { name: string }) => i.name)).not.toContain("每週任務")
 })
 
-
 test("複製：在原本那一列下面多一份同週期的提醒，直接打字改名", async ({ page }) => {
   await open(page, /每週 BOSS/)
   await editor(page).getByLabel("時間").fill("21:00")
   await editor(page).getByRole("button", { name: "複製" }).click()
 
-  // 副本在原本那一列正下方，展開中，名稱欄已選取
   const names = await items(page).locator("[data-row-name]").allTextContents()
   expect(names.map((n) => n.trim()).slice(1, 3)).toEqual(["每週 BOSS", "每週 BOSS（複本）"])
   await expect(row(page, "每週 BOSS（複本）")).toContainText("每週三 21:00")
@@ -251,7 +238,6 @@ test("複製：在原本那一列下面多一份同週期的提醒，直接打�
   await expect(name).toHaveValue("每週任務（另一個）")
   await expect(list(page)).toContainText("共 8 個提醒")
 
-  // 再複製原本那一項，名稱不會撞
   await open(page, /每週 BOSS/)
   await editor(page).getByRole("button", { name: "複製" }).click()
   await expect(row(page, "每週 BOSS（複本）")).toHaveCount(1)
@@ -318,14 +304,12 @@ test("展開和收起有高度動畫，收起後才移除", async ({ page }) => 
   expect(await clickAndPeek(false)).toContain("accordion-down")
   await expect(editor(page)).toBeVisible()
 
-  // 收起：動畫播的時候內容還在，播完才移除
   expect(await clickAndPeek(true)).toContain("accordion-up")
   await expect(list(page).locator("[data-slot=accordion-content]")).toHaveCount(0)
 })
 
 test("展開讓捲軸出現時，版面不會往左晃", async ({ page, isMobile }) => {
   test.skip(isMobile, "手機的捲軸不佔寬度")
-  // 視窗夠高，一開始沒有捲軸；展開之後頁面變長才出現
   await page.setViewportSize({ width: 1440, height: 1480 })
   const hasScrollbar = () => page.evaluate(() => document.documentElement.scrollHeight > innerHeight)
   expect(await hasScrollbar()).toBe(false)

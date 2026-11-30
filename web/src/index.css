@@ -6,10 +6,6 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/*
- * 遊戲感的配色：夜空墨藍底、金色強調（任務／寶物）、薄荷綠表示「會發出」。
- * 只有深色一套，所以 color-scheme 固定為 dark，讓原生的日期、時間輸入框也是深色。
- */
 :root {
   color-scheme: dark;
 
@@ -24,7 +20,6 @@
   --text: #eceefb;
   --text-dim: #a3a9d6;
   --danger: #ff8a98;
-  /* 實心按鈕（刪除）用的紅，白字對比 4.8:1 */
   --danger-solid: #dc2626;
 
   --background: var(--ink);
@@ -48,7 +43,6 @@
   --radius: 0.5rem;
 
   accent-color: var(--gold);
-  /* 先預留捲軸的位置：展開提醒讓頁面變長、捲軸出現時，版面才不會往左晃 */
   scrollbar-gutter: stable;
   scrollbar-color: var(--rim-bright) var(--ink);
 }
@@ -112,7 +106,6 @@
     background: color-mix(in oklab, var(--gold) 45%, transparent);
     color: var(--text);
   }
-  /* 原生的日期／時間選擇器圖示跟著金色 */
   input::-webkit-calendar-picker-indicator {
     filter: invert(78%) sepia(53%) saturate(600%) hue-rotate(350deg);
     cursor: pointer;
@@ -120,7 +113,6 @@
 }
 
 @layer components {
-  /* 面板：雙層邊框，上緣一道亮線，像遊戲裡的任務視窗 */
   .panel {
     background: var(--panel);
     border: 1px solid var(--rim);
@@ -131,7 +123,6 @@
       0 0 0 4px rgb(83 97 176 / 0.35);
   }
 
-  /* 道具格：句子裡的填空 */
   .slot {
     background: var(--slot);
     border: 1px solid var(--rim-bright);

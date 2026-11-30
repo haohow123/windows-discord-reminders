@@ -18,7 +18,6 @@ import {
   type ReminderItem,
 } from "./reminders"
 
-// 跟 PowerShell 測試共用的資料，放在 repo 根目錄
 const repoFile = (path: string) => readFileSync(fileURLToPath(new URL(`../../../${path}`, import.meta.url)), "utf8")
 
 const day = (text: string) => {
@@ -27,7 +26,6 @@ const day = (text: string) => {
   return n
 }
 
-/** 對應 unit-tests.ps1 的 Get-Errors：解析 json 文字再檢查 */
 const errorsOf = (json: string) => {
   const parsed = parseConfigText(json)
   return parsed.errors.length > 0 ? parsed.errors : validateConfig(parsed.value)

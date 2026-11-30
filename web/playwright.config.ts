@@ -2,7 +2,6 @@ import { defineConfig, devices } from "@playwright/test"
 
 const url = "http://localhost:4173/windows-discord-reminders/"
 
-// 用真的瀏覽器跑網頁上的操作。規則本身由 vitest（src/**/*.test.ts）測。
 export default defineConfig({
   testDir: "e2e",
   fullyParallel: true,

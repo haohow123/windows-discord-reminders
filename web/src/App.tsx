@@ -33,7 +33,6 @@ function uniqueName(base: string, taken: string[]): string {
 export function App() {
   const now = useNow()
   const [draft, setDraft] = useState<Draft>(() => loadDraft() ?? presetDraft(localNow()))
-  // 一開始全部收起，先看到整份清單
   const [selected, setSelected] = useState<Selection | null>(null)
 
   useEffect(() => saveDraft(draft), [draft])
@@ -59,7 +58,6 @@ export function App() {
     select({ groupId, itemId: created.id, focusName: true })
   }
 
-  // 複製：放在原本那一列正下方，名稱加上「（複本）」，其他設定都一樣
   const duplicateItem = (groupId: string, itemId: string) => {
     const g = draft.groups.find((x) => x.id === groupId)
     const source = g?.items.find((i) => i.id === itemId)
@@ -85,7 +83,6 @@ export function App() {
     const created = blankItem(now, { name: "新提醒" })
     const id = newId()
     updateGroups((gs) => [...gs, { id, name, items: [created] }])
-    // 新群組最需要的是名字：直接進入改名，提醒先收起
     select(null)
     setNewGroupId(id)
   }
@@ -134,7 +131,6 @@ export function App() {
           onRenameGroup={(id, name) => updateGroups((gs) => gs.map((g) => (g.id === id ? { ...g, name } : g)))}
           onDeleteGroup={(id) => updateGroups((gs) => gs.filter((g) => g.id !== id))}
         />
-        {/* 清單展開後會變長，預覽跟著捲動停在畫面上 */}
         <div className="lg:sticky lg:top-4">
           <UpcomingPanel batches={batches} now={now} />
         </div>

@@ -1,4 +1,3 @@
-// 網頁上編輯中的資料，以及它和 reminders.json 之間的轉換。
 import {
   dayOfWeek,
   dueReminders,
@@ -22,14 +21,11 @@ export interface DraftItem {
   id: string
   name: string
   every: Every
-  /** 輸入框裡的文字，匯出時才轉成整數 */
   interval: string
   time: string
   weekday: Weekday
   day: number | "last"
-  /** every 是 day 或 week 時用，yyyy-MM-dd */
   startDate: string
-  /** every 是 month 時用，yyyy-MM */
   startMonth: string
   hasEnd: boolean
   end: string
@@ -41,12 +37,10 @@ export interface DraftGroup {
   items: DraftItem[]
 }
 
-/** 目前清單從哪裡來，顯示在步驟 1 */
 export type DraftSource = { kind: "preset" } | { kind: "file"; name: string }
 
 export interface Draft {
   groups: DraftGroup[]
-  /** 舊版存下來的資料沒有這個欄位 */
   source?: DraftSource
 }
 
@@ -91,10 +85,6 @@ export function blankItem(now: LocalNow, overrides: Partial<DraftItem> = {}): Dr
   }
 }
 
-/**
- * 預設清單：楓之谷的重置時間草稿，是網路上查來的，可能跟遊戲內不同（步驟 1 有提醒）。
- * 來源和可信度見 docs/superpowers/specs/2026-11-30-reminders-notes.md 的「楓之谷的重置項目」。
- */
 export function presetDraft(now: LocalNow): Draft {
   const item = (o: Partial<DraftItem>) => blankItem(now, o)
   return {
@@ -117,12 +107,10 @@ export function presetDraft(now: LocalNow): Draft {
   }
 }
 
-/** 間隔大於 1 或有結束日時，才需要「從哪天開始算」 */
 export function usesStart(d: DraftItem): boolean {
   return Number(d.interval) > 1 || d.hasEnd
 }
 
-/** 轉成 reminders.json 裡的一筆。interval 一律寫出來，欄位順序固定 */
 export function toItem(d: DraftItem): ReminderItem {
   // 不是整數的輸入原樣寫出，讓 validateConfig 報出跟 install.ps1 一樣的錯誤
   const interval = /^\d+$/.test(d.interval) ? Number(d.interval) : d.interval
@@ -135,7 +123,6 @@ export function toItem(d: DraftItem): ReminderItem {
   return out as unknown as ReminderItem
 }
 
-/** 匯出：清單裡的提醒全部寫出；沒有提醒的群組不寫出 */
 export function toConfig(draft: Draft): ReminderConfig {
   return {
     groups: draft.groups
@@ -148,7 +135,6 @@ export function configToJson(config: ReminderConfig): string {
   return `${JSON.stringify(config, null, 2)}\n`
 }
 
-/** 匯入：config 必須已經通過 validateConfig（欄位名稱已轉小寫） */
 export function fromConfig(config: ReminderConfig, now: LocalNow, fileName = "reminders.json"): Draft {
   return {
     source: { kind: "file", name: fileName },
@@ -173,8 +159,6 @@ export function fromConfig(config: ReminderConfig, now: LocalNow, fileName = "re
   }
 }
 
-// ---------- 給畫面用的檢查 ----------
-
 export interface FieldErrors {
   name?: string
   interval?: string
@@ -183,7 +167,6 @@ export interface FieldErrors {
   end?: string
 }
 
-/** 單一提醒在表單上的錯誤，用白話說明怎麼改 */
 export function fieldErrors(d: DraftItem, siblings: DraftItem[]): FieldErrors {
   const e: FieldErrors = {}
   if (d.name.trim() === "") e.name = "名稱不能空白。"
@@ -210,7 +193,6 @@ export function fieldErrors(d: DraftItem, siblings: DraftItem[]): FieldErrors {
 
 export const hasErrors = (e: FieldErrors) => Object.keys(e).length > 0
 
-/** 匯出前的最後一道檢查，規則跟 install.ps1 相同 */
 export function exportErrors(draft: Draft): string[] {
   const errors = validateConfig(JSON.parse(configToJson(toConfig(draft))))
   for (const g of draft.groups) {
@@ -218,8 +200,6 @@ export function exportErrors(draft: Draft): string[] {
   }
   return errors
 }
-
-// ---------- 文字描述 ----------
 
 export function describeItem(d: DraftItem): string {
   const n = Number(d.interval) > 1 ? Number(d.interval) : 1
@@ -233,7 +213,6 @@ export function describeItem(d: DraftItem): string {
   return `${when} ${d.time}`
 }
 
-/** 12/02（三） */
 export function shortDate(day: number, now?: LocalNow): string {
   const { month, day: d } = fromDayNumber(day)
   const text = `${month}/${String(d).padStart(2, "0")}（${WEEKDAY_BY_NUMBER[dayOfWeek(day)]}）`
@@ -242,9 +221,6 @@ export function shortDate(day: number, now?: LocalNow): string {
   return text
 }
 
-// ---------- 預覽 ----------
-
-/** 能拿來預覽的提醒：表單沒有錯的 */
 export function previewConfig(draft: Draft): ReminderConfig {
   return {
     groups: draft.groups.map((g) => ({
@@ -256,11 +232,9 @@ export function previewConfig(draft: Draft): ReminderConfig {
 
 export interface Occurrence {
   day: number
-  /** 同一則訊息裡的其他提醒 */
   companions: DueReminder[]
 }
 
-/** 這個提醒接下來幾次會在哪天發，以及同一則訊息還有誰 */
 export function upcomingFor(d: DraftItem, groupName: string, draft: Draft, now: LocalNow, count = 5): Occurrence[] {
   const item = toItem(d)
   const config = previewConfig(draft)
@@ -276,7 +250,6 @@ export interface Batch {
   reminders: DueReminder[]
 }
 
-/** 接下來 days 天會發出的訊息，同一天同一時間合成一則；今天已經過了的時間不算 */
 export function upcomingBatches(draft: Draft, now: LocalNow, days = 7): Batch[] {
   const config = previewConfig(draft)
   const times = [...new Set(config.groups.flatMap((g) => g.items.map((i) => i.time)))].sort()
@@ -294,8 +267,6 @@ export function upcomingBatches(draft: Draft, now: LocalNow, days = 7): Batch[] 
 export function isItemDueOn(d: DraftItem, day: number): boolean {
   return isDue(toItem(d), day)
 }
-
-// ---------- 存在瀏覽器裡 ----------
 
 const STORAGE_KEY = "windows-discord-reminders:draft:v1"
 
@@ -325,6 +296,5 @@ export function saveDraft(draft: Draft): void {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(draft))
   } catch {
-    // 無痕模式或儲存空間被封鎖時就不存，網頁照常運作
   }
 }

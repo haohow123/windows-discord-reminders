@@ -58,7 +58,6 @@ function Step({ n, title, children }: { n: number; title: string; children: Reac
   )
 }
 
-/** 整個網站的流程：1 匯入或從預設開始 → 2 修改 → 3 下載並安裝 */
 export function FlowBar({ draft, onImport, onReset }: Props) {
   const fileRef = useRef<HTMLInputElement>(null)
   const [importErrors, setImportErrors] = useState<string[]>([])

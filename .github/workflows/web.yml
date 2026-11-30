@@ -1,4 +1,3 @@
-# 網頁（web/）：PR 時跑測試和 build；合併到 main 後部署到 GitHub Pages。
 name: Web
 
 on:

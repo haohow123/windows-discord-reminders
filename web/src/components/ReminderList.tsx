@@ -12,14 +12,12 @@ import { Panel } from "./Panel"
 export interface Selection {
   groupId: string
   itemId: string
-  /** 剛新增或複製：展開後選取名稱欄 */
   focusName?: boolean
 }
 
 interface Props {
   draft: Draft
   now: LocalNow
-  /** 展開編輯中的那一列；null 代表全部收起 */
   selected: Selection | null
   onSelect: (s: Selection | null) => void
   onChangeItem: (groupId: string, itemId: string, patch: Partial<DraftItem>) => void
@@ -29,14 +27,9 @@ interface Props {
   onAddGroup: () => void
   onRenameGroup: (groupId: string, name: string) => void
   onDeleteGroup: (groupId: string) => void
-  /** 剛新增的群組：一出現就進入改名 */
   newGroupId: string | null
 }
 
-/**
- * 群組名稱：旁邊一直顯示 ✎，手機上也看得到可以改（跟 beanfun-launcher 帳號分組改名一樣）。
- * Enter 或離開欄位就儲存，Esc 取消；用注音選字時按的 Enter 不算儲存。清空的話恢復原本的名稱。
- */
 function GroupName({ name, startEditing, onRename }: { name: string; startEditing: boolean; onRename: (name: string) => void }) {
   const [editing, setEditing] = useState(startEditing)
   const [text, setText] = useState(name)
@@ -116,7 +109,6 @@ function GroupName({ name, startEditing, onRename }: { name: string; startEditin
   )
 }
 
-/** 一列的名稱和時間說明 */
 function RowLabel({
   item,
   broken,
@@ -144,7 +136,6 @@ export function ReminderList(props: Props) {
   const total = draft.groups.reduce((n, g) => n + g.items.length, 0)
   const listRef = useRef<HTMLDivElement>(null)
 
-  // 展開另一列時，上面那列收起會讓畫面跳動；把展開的那列捲回畫面內
   useEffect(() => {
     if (!selected) return
     const row = listRef.current?.querySelector(`[data-item-id="${selected.itemId}"]`)
@@ -193,7 +184,6 @@ export function ReminderList(props: Props) {
                 這個群組還沒有提醒。按「新增提醒」加一個，或刪掉這個群組。
               </p>
             ) : (
-              // 點一列就展開或收起（Base UI 的 Accordion，收起時會等動畫播完才移除內容）
               <Accordion
                 className="gap-1"
                 value={selected?.groupId === group.id ? [selected.itemId] : []}
