@@ -14,98 +14,182 @@ function Read-ReminderConfig {
     }
 }
 
+function Test-ReminderItem {
+    param([Parameter(Mandatory)]$Item, [Parameter(Mandatory)][string]$Prefix, [Parameter(Mandatory)]$Errors)
+    $allowed = 'name', 'every', 'interval', 'time', 'weekday', 'day', 'start', 'end'
+    $weekdays = 'mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'
+    $inv = [Globalization.CultureInfo]::InvariantCulture
+    $none = [Globalization.DateTimeStyles]::None
+
+    $props = @($Item.PSObject.Properties.Name)
+    foreach ($p in $props) {
+        if ($allowed -notcontains $p) { $Errors.Add("${Prefix}：$p 不是允許的欄位") }
+    }
+
+    if ($props -notcontains 'name') {
+        $Errors.Add("${Prefix}：name 必填")
+    } elseif ($Item.name -isnot [string] -or [string]::IsNullOrWhiteSpace($Item.name)) {
+        $Errors.Add("${Prefix}：name 必須是非空字串")
+    } elseif ($Item.name -match '[\x00-\x1F]') {
+        $Errors.Add("${Prefix}：name 不可包含控制字元（換行、tab 等）")
+    }
+
+    $every = $null
+    if ($props -notcontains 'every') {
+        $Errors.Add("${Prefix}：every 必填")
+    } elseif ($Item.every -isnot [string] -or @('day', 'week', 'month') -cnotcontains $Item.every) {
+        $Errors.Add("${Prefix}：every 必須是 day、week 或 month")
+    } else {
+        $every = $Item.every
+    }
+
+    if ($props -notcontains 'time') {
+        $Errors.Add("${Prefix}：time 必填")
+    } elseif ($Item.time -isnot [string] -or $Item.time -cnotmatch '^([01]\d|2[0-3]):[0-5]\d\z') {
+        $Errors.Add("${Prefix}：time 格式必須是 HH:mm（24 小時制）")
+    }
+
+    if ($every -eq 'week') {
+        if ($props -notcontains 'weekday') {
+            $Errors.Add("${Prefix}：weekday 必填（every=week）")
+        } elseif ($Item.weekday -isnot [string] -or $weekdays -cnotcontains $Item.weekday) {
+            $Errors.Add("${Prefix}：weekday 必須是 mon tue wed thu fri sat sun 其中之一")
+        }
+    } elseif ($props -contains 'weekday' -and $every) {
+        $Errors.Add("${Prefix}：weekday 只能用在 every=week")
+    }
+
+    if ($every -eq 'month') {
+        if ($props -notcontains 'day') {
+            $Errors.Add("${Prefix}：day 必填（every=month）")
+        } else {
+            $d = $Item.day
+            $isInt = ($d -is [int] -or $d -is [long])
+            if (-not (($isInt -and $d -ge 1 -and $d -le 31) -or ($d -is [string] -and $d -ceq 'last'))) {
+                $Errors.Add("${Prefix}：day 必須是 1 到 31 的整數或 `"last`"")
+            }
+        }
+    } elseif ($props -contains 'day' -and $every) {
+        $Errors.Add("${Prefix}：day 只能用在 every=month")
+    }
+
+    $interval = 1
+    if ($props -contains 'interval') {
+        $v = $Item.interval
+        if (($v -is [int] -or $v -is [long]) -and $v -ge 1 -and $v -le 99) {
+            $interval = [int]$v
+        } else {
+            $Errors.Add("${Prefix}：interval 必須是 1 到 99 的整數")
+        }
+    }
+
+    $startDate = $null
+    if ($props -contains 'start') {
+        $fmt = if ($every -eq 'month') { 'yyyy-MM' } else { 'yyyy-MM-dd' }
+        $parsed = [datetime]::MinValue
+        if ($Item.start -is [string] -and [datetime]::TryParseExact($Item.start, $fmt, $inv, $none, [ref]$parsed)) {
+            $startDate = $parsed
+        } elseif ($every -eq 'month') {
+            $Errors.Add("${Prefix}：start 格式必須是 yyyy-MM（例如 2026-12）")
+        } else {
+            $Errors.Add("${Prefix}：start 格式必須是 yyyy-MM-dd，且是真正存在的日期")
+        }
+    } elseif ($interval -gt 1) {
+        $Errors.Add("${Prefix}：start 必填（interval 大於 1 時要指定從哪天開始算）")
+    }
+
+    if ($props -contains 'end') {
+        $parsed = [datetime]::MinValue
+        if ($Item.end -isnot [string] -or -not [datetime]::TryParseExact($Item.end, 'yyyy-MM-dd', $inv, $none, [ref]$parsed)) {
+            $Errors.Add("${Prefix}：end 格式必須是 yyyy-MM-dd，且是真正存在的日期")
+        } elseif ($null -ne $startDate -and $parsed -lt $startDate) {
+            $Errors.Add("${Prefix}：end 不可早於 start")
+        }
+    }
+}
+
 function Test-ReminderConfig {
     param([Parameter(Mandatory)]$Config)
     $errors = New-Object System.Collections.Generic.List[string]
 
-    if ($null -eq $Config -or $Config -isnot [psobject] -or -not ($Config.PSObject.Properties.Name -contains 'reminders')) {
-        $errors.Add('設定檔：缺少 reminders 陣列')
+    if ($null -eq $Config -or $Config -isnot [System.Management.Automation.PSCustomObject]) {
+        $errors.Add('設定檔：最上層必須是物件')
         return $errors.ToArray()
     }
-    $items = $Config.reminders
-    if ($null -eq $items) { $items = @() }
-    if ($items -isnot [array]) {
-        $errors.Add('設定檔：reminders 必須是陣列')
+    $top = @($Config.PSObject.Properties.Name)
+    if ($top -contains 'reminders') {
+        $errors.Add('設定檔：格式已改成 groups，請參考 reminders.example.json')
+        return $errors.ToArray()
+    }
+    if ($top -notcontains 'groups') {
+        $errors.Add('設定檔：缺少 groups 陣列')
+        return $errors.ToArray()
+    }
+    foreach ($p in $top) {
+        if ($p -ne 'groups') { $errors.Add("設定檔：$p 不是允許的欄位") }
+    }
+    $groups = $Config.groups
+    if ($groups -isnot [array]) {
+        $errors.Add('設定檔：groups 必須是陣列')
         return $errors.ToArray()
     }
 
-    $allowed = 'group', 'name', 'every', 'time', 'weekday', 'day'
-    $weekdays = 'mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'
-    $forbidden = '[\\/:*?"<>|]'
-    $seen = @{}
-
-    for ($i = 0; $i -lt $items.Count; $i++) {
+    $seenGroups = @{}
+    for ($i = 0; $i -lt $groups.Count; $i++) {
         $n = $i + 1
-        $item = $items[$i]
-        if ($null -eq $item -or $item -isnot [System.Management.Automation.PSCustomObject]) {
-            $errors.Add("第 $n 項：必須是物件")
+        $group = $groups[$i]
+        $gp = "第 $n 個群組"
+        if ($null -eq $group -or $group -isnot [System.Management.Automation.PSCustomObject]) {
+            $errors.Add("${gp}：必須是物件")
             continue
         }
-        $props = @($item.PSObject.Properties.Name)
-
+        $props = @($group.PSObject.Properties.Name)
         foreach ($p in $props) {
-            if ($allowed -notcontains $p) { $errors.Add("第 $n 項：$p 不是允許的欄位") }
+            if ('name', 'items' -notcontains $p) { $errors.Add("${gp}：$p 不是允許的欄位") }
         }
 
-        foreach ($f in 'group', 'name') {
-            if ($props -notcontains $f) {
-                $errors.Add("第 $n 項：$f 必填")
-            } elseif ($item.$f -isnot [string] -or [string]::IsNullOrWhiteSpace($item.$f)) {
-                $errors.Add("第 $n 項：$f 必須是非空字串")
-            } elseif ($item.$f -match $forbidden) {
-                $errors.Add("第 $n 項：$f 不可包含 \ / : * ? `" < > |")
-            } elseif ($item.$f -match '[\x00-\x1F]') {
-                $errors.Add("第 $n 項：$f 不可包含控制字元（換行、tab 等）")
-            } elseif ($item.$f.StartsWith('-')) {
-                $errors.Add("第 $n 項：$f 不可以 - 開頭")
-            }
-        }
-
-        $every = $null
-        if ($props -notcontains 'every') {
-            $errors.Add("第 $n 項：every 必填")
-        } elseif ($item.every -isnot [string] -or @('day', 'week', 'month') -cnotcontains $item.every) {
-            $errors.Add("第 $n 項：every 必須是 day、week 或 month")
+        $itemPrefix = $gp
+        if ($props -notcontains 'name') {
+            $errors.Add("${gp}：name 必填")
+        } elseif ($group.name -isnot [string] -or [string]::IsNullOrWhiteSpace($group.name)) {
+            $errors.Add("${gp}：name 必須是非空字串")
+        } elseif ($group.name -match '[\x00-\x1F]') {
+            $errors.Add("${gp}：name 不可包含控制字元（換行、tab 等）")
         } else {
-            $every = $item.every
-        }
-
-        if ($props -notcontains 'time') {
-            $errors.Add("第 $n 項：time 必填")
-        } elseif ($item.time -isnot [string] -or $item.time -cnotmatch '^([01]\d|2[0-3]):[0-5]\d\z') {
-            $errors.Add("第 $n 項：time 格式必須是 HH:mm（24 小時制）")
-        }
-
-        if ($every -eq 'week') {
-            if ($props -notcontains 'weekday') {
-                $errors.Add("第 $n 項：weekday 必填（every=week）")
-            } elseif ($item.weekday -isnot [string] -or $weekdays -cnotcontains $item.weekday) {
-                $errors.Add("第 $n 項：weekday 必須是 mon tue wed thu fri sat sun 其中之一")
-            }
-        } elseif ($props -contains 'weekday' -and $every) {
-            $errors.Add("第 $n 項：weekday 只能用在 every=week")
-        }
-
-        if ($every -eq 'month') {
-            if ($props -notcontains 'day') {
-                $errors.Add("第 $n 項：day 必填（every=month）")
+            $itemPrefix = $group.name
+            if ($seenGroups.ContainsKey($group.name)) {
+                $errors.Add("${gp}：name 與第 $($seenGroups[$group.name]) 個群組重複")
             } else {
-                $d = $item.day
-                $isInt = ($d -is [int] -or $d -is [long])
-                if (-not (($isInt -and $d -ge 1 -and $d -le 31) -or ($d -is [string] -and $d -ceq 'last'))) {
-                    $errors.Add("第 $n 項：day 必須是 1 到 31 的整數或 `"last`"")
+                $seenGroups[$group.name] = $n
+            }
+        }
+
+        if ($props -notcontains 'items') {
+            $errors.Add("${gp}：items 必填")
+            continue
+        }
+        $items = $group.items
+        if ($items -isnot [array]) {
+            $errors.Add("${gp}：items 必須是陣列")
+            continue
+        }
+
+        $seenItems = @{}
+        for ($j = 0; $j -lt $items.Count; $j++) {
+            $m = $j + 1
+            $item = $items[$j]
+            $ip = "$itemPrefix 第 $m 項"
+            if ($null -eq $item -or $item -isnot [System.Management.Automation.PSCustomObject]) {
+                $errors.Add("${ip}：必須是物件")
+                continue
+            }
+            Test-ReminderItem -Item $item -Prefix $ip -Errors $errors
+            if ($item.name -is [string] -and -not [string]::IsNullOrWhiteSpace($item.name)) {
+                if ($seenItems.ContainsKey($item.name)) {
+                    $errors.Add("${ip}：name 與第 $($seenItems[$item.name]) 項重複")
+                } else {
+                    $seenItems[$item.name] = $m
                 }
-            }
-        } elseif ($props -contains 'day' -and $every) {
-            $errors.Add("第 $n 項：day 只能用在 every=month")
-        }
-
-        if ($item.group -is [string] -and $item.name -is [string]) {
-            $key = $item.group + [char]0 + $item.name
-            if ($seen.ContainsKey($key)) {
-                $errors.Add("第 $n 項：group 加 name 與第 $($seen[$key]) 項重複")
-            } else {
-                $seen[$key] = $n
             }
         }
     }
@@ -142,18 +226,29 @@ function Get-ReminderTaskName {
 }
 
 function Format-ReminderSchedule {
-    param([Parameter(Mandatory)]$Reminder)
-    switch ($Reminder.every) {
-        'day' { return "每天 $($Reminder.time)" }
+    param([Parameter(Mandatory)]$Item)
+    $interval = 1
+    if ($Item.interval -is [int] -or $Item.interval -is [long]) { $interval = [int]$Item.interval }
+    $text = ''
+    switch ($Item.every) {
+        'day' {
+            $text = if ($interval -gt 1) { "每 $interval 天 $($Item.time)" } else { "每天 $($Item.time)" }
+        }
         'week' {
             $zh = @{ mon = '一'; tue = '二'; wed = '三'; thu = '四'; fri = '五'; sat = '六'; sun = '日' }
-            return "每週$($zh[$Reminder.weekday]) $($Reminder.time)"
+            $text = if ($interval -gt 1) { "每 $interval 週的週$($zh[$Item.weekday]) $($Item.time)" } else { "每週$($zh[$Item.weekday]) $($Item.time)" }
         }
         'month' {
-            if ($Reminder.day -eq 'last') { return "每月最後一天 $($Reminder.time)" }
-            return "每月 $($Reminder.day) 號 $($Reminder.time)"
+            $dayText = if ($Item.day -eq 'last') { '最後一天' } else { "$($Item.day) 號" }
+            $text = if ($interval -gt 1) { "每 $interval 個月的$dayText $($Item.time)" } else { "每月$(if ($Item.day -eq 'last') { '' } else { ' ' })$dayText $($Item.time)" }
         }
     }
+    $hasStart = [bool]$Item.start
+    $hasEnd = [bool]$Item.end
+    if ($hasStart -and $hasEnd) { $text += "（$($Item.start) ~ $($Item.end)）" }
+    elseif ($hasStart) { $text += "（$($Item.start) 起）" }
+    elseif ($hasEnd) { $text += "（~ $($Item.end)）" }
+    return $text
 }
 
 function New-ReminderTaskXml {

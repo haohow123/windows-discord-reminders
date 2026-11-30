@@ -13,8 +13,8 @@ function Get-Errors([string]$Json) {
     return @(Test-ReminderConfig (Read-ReminderConfig -Path $p))
 }
 
-function Item([string]$Extra) {
-    '{"group":"g","name":"n","every":"day","time":"22:00"' + $Extra + '}'
+function One([string]$ItemJson) {
+    '{"groups":[{"name":"g","items":[' + $ItemJson + ']}]}'
 }
 
 try {
@@ -22,74 +22,94 @@ try {
         $errs = @(Test-ReminderConfig (Read-ReminderConfig -Path (Join-Path $root 'reminders.example.json')))
         Assert-Equal 0 $errs.Count
     }
-    Test-Case 'empty list passes' {
-        Assert-Equal 0 (Get-Errors '{"reminders":[]}').Count
+    Test-Case 'old format gets migration hint' { Assert-Match '格式已改成 groups' (Get-Errors '{"reminders":[]}') }
+    Test-Case 'missing groups' { Assert-Match '設定檔：缺少 groups' (Get-Errors '{}') }
+    Test-Case 'empty groups and empty items pass' {
+        Assert-Equal 0 (Get-Errors '{"groups":[]}').Count
+        Assert-Equal 0 (Get-Errors '{"groups":[{"name":"g","items":[]}]}').Count
     }
-    Test-Case 'missing reminders key' {
-        Assert-Match '設定檔：' (Get-Errors '{}')
+    Test-Case 'group missing items' { Assert-Match '第 1 個群組：items' (Get-Errors '{"groups":[{"name":"g"}]}') }
+    Test-Case 'duplicate group name' {
+        Assert-Match '第 2 個群組：name' (Get-Errors '{"groups":[{"name":"g","items":[]},{"name":"g","items":[]}]}')
+    }
+    Test-Case 'duplicate item in group' {
+        $i = '{"name":"n","every":"day","time":"22:00"}'
+        Assert-Match 'g 第 2 項：name' (Get-Errors (One ($i + ',' + $i)))
+    }
+    Test-Case 'same item name in different groups passes' {
+        $i = '{"name":"n","every":"day","time":"22:00"}'
+        Assert-Equal 0 (Get-Errors ('{"groups":[{"name":"a","items":[' + $i + ']},{"name":"b","items":[' + $i + ']}]}')).Count
+    }
+    Test-Case 'item error prefix uses group name' {
+        Assert-Match '^g 第 1 項：time' (Get-Errors (One '{"name":"n","every":"day","time":"25:00"}'))
+    }
+    Test-Case 'names allow punctuation now' {
+        Assert-Equal 0 (Get-Errors (One '{"name":"-Happy: Day?","every":"day","time":"22:00"}')).Count
     }
     Test-Case 'missing name' {
-        Assert-Match '第 1 項：name' (Get-Errors '{"reminders":[{"group":"g","every":"day","time":"22:00"}]}')
+        Assert-Match 'g 第 1 項：name' (Get-Errors (One '{"every":"day","time":"22:00"}'))
     }
     Test-Case 'bad time' {
         foreach ($t in '25:00', '7:05', '07:5') {
-            Assert-Match '第 1 項：time' (Get-Errors ('{"reminders":[{"group":"g","name":"n","every":"day","time":"' + $t + '"}]}'))
+            Assert-Match 'g 第 1 項：time' (Get-Errors (One ('{"name":"n","every":"day","time":"' + $t + '"}')))
         }
     }
     Test-Case 'bad weekday' {
-        Assert-Match '第 1 項：weekday' (Get-Errors '{"reminders":[{"group":"g","name":"n","every":"week","time":"22:00","weekday":"wednesday"}]}')
+        Assert-Match 'g 第 1 項：weekday' (Get-Errors (One '{"name":"n","every":"week","time":"22:00","weekday":"wednesday"}'))
     }
     Test-Case 'bad day' {
         foreach ($d in '0', '32', '"first"') {
-            Assert-Match '第 1 項：day' (Get-Errors ('{"reminders":[{"group":"g","name":"n","every":"month","time":"12:00","day":' + $d + '}]}'))
+            Assert-Match 'g 第 1 項：day' (Get-Errors (One ('{"name":"n","every":"month","time":"12:00","day":' + $d + '}')))
         }
         foreach ($d in '"last"', '31') {
-            Assert-Equal 0 (Get-Errors ('{"reminders":[{"group":"g","name":"n","every":"month","time":"12:00","day":' + $d + '}]}')).Count
+            Assert-Equal 0 (Get-Errors (One ('{"name":"n","every":"month","time":"12:00","day":' + $d + '}'))).Count
         }
     }
     Test-Case 'unknown field' {
-        Assert-Match 'weekdays' (Get-Errors '{"reminders":[{"group":"g","name":"n","every":"week","time":"22:00","weekday":"wed","weekdays":"wed"}]}')
+        Assert-Match 'weekdays' (Get-Errors (One '{"name":"n","every":"week","time":"22:00","weekday":"wed","weekdays":"wed"}'))
     }
     Test-Case 'field not for this type' {
-        Assert-Match '第 1 項：weekday' (Get-Errors ('{"reminders":[' + (Item ',"weekday":"wed"') + ']}'))
+        Assert-Match 'g 第 1 項：weekday' (Get-Errors (One '{"name":"n","every":"day","time":"22:00","weekday":"wed"}'))
     }
-    Test-Case 'duplicate' {
-        Assert-Match '第 2 項：' (Get-Errors ('{"reminders":[' + (Item '') + ',' + (Item '') + ']}'))
-    }
-    Test-Case 'forbidden char' {
-        Assert-Match '第 1 項：name' (Get-Errors '{"reminders":[{"group":"g","name":"a/b","every":"day","time":"22:00"}]}')
-        Assert-Match '第 1 項：name' (Get-Errors '{"reminders":[{"group":"g","name":"a\"b","every":"day","time":"22:00"}]}')
-    }
-    Test-Case 'forbidden char each' {
-        foreach ($c in '\', '/', ':', '*', '?', '"', '<', '>', '|') {
-            foreach ($field in 'group', 'name') {
-                $o = [ordered]@{ group = 'g'; name = 'n'; every = 'day'; time = '22:00' }
-                $o[$field] = "a${c}b"
-                $json = (@{ reminders = @($o) } | ConvertTo-Json -Depth 5)
-                Assert-Match "第 1 項：$field" (Get-Errors $json)
-            }
-        }
-    }
-    Test-Case 'control chars in group and name rejected' {
+    Test-Case 'control chars' {
         foreach ($esc in '\n', '\t', '\r', '\u0001') {
-            foreach ($field in 'group', 'name') {
-                $o = @{ group = 'g'; name = 'n' }
-                $o[$field] = "a${esc}b"
-                $json = '{"reminders":[{"group":"' + $o.group + '","name":"' + $o.name + '","every":"day","time":"22:00"}]}'
-                Assert-Match "第 1 項：$field" (Get-Errors $json)
-            }
+            Assert-Match 'g 第 1 項：name' (Get-Errors (One ('{"name":"a' + $esc + 'b","every":"day","time":"22:00"}')))
+            Assert-Match '第 1 個群組：name' (Get-Errors ('{"groups":[{"name":"a' + $esc + 'b","items":[]}]}'))
         }
     }
     Test-Case 'time with trailing newline rejected' {
-        Assert-Match '第 1 項：time' (Get-Errors '{"reminders":[{"group":"g","name":"n","every":"day","time":"22:00\n"}]}')
+        Assert-Match 'g 第 1 項：time' (Get-Errors (One '{"name":"n","every":"day","time":"22:00\n"}'))
     }
-    Test-Case 'group and name cannot start with dash' {
-        foreach ($field in 'group', 'name') {
-            $o = [ordered]@{ group = 'g'; name = 'n'; every = 'day'; time = '22:00' }
-            $o[$field] = '-Test'
-            Assert-Match "第 1 項：$field" (Get-Errors (@{ reminders = @($o) } | ConvertTo-Json -Depth 5))
+    Test-Case 'interval must be 1..99 integer' {
+        foreach ($v in '0', '100', '1.5', '"2"') {
+            Assert-Match 'g 第 1 項：interval' (Get-Errors (One ('{"name":"n","every":"day","time":"22:00","interval":' + $v + ',"start":"2026-12-01"}')))
         }
-        Assert-Equal 0 (Get-Errors '{"reminders":[{"group":"g","name":"a-b","every":"day","time":"22:00"}]}').Count
+        foreach ($v in '1', '99') {
+            Assert-Equal 0 (Get-Errors (One ('{"name":"n","every":"day","time":"22:00","interval":' + $v + ',"start":"2026-12-01"}'))).Count
+        }
+    }
+    Test-Case 'interval >1 requires start' {
+        Assert-Match 'start' (Get-Errors (One '{"name":"n","every":"week","interval":2,"weekday":"wed","time":"22:00"}'))
+    }
+    Test-Case 'month start format' {
+        Assert-Equal 0 (Get-Errors (One '{"name":"n","every":"month","day":1,"time":"12:00","start":"2026-12"}')).Count
+        foreach ($v in '2026-12-01', '2026-13') {
+            Assert-Match 'yyyy-MM' (Get-Errors (One ('{"name":"n","every":"month","day":1,"time":"12:00","start":"' + $v + '"}')))
+        }
+    }
+    Test-Case 'day/week start format' {
+        Assert-Equal 0 (Get-Errors (One '{"name":"n","every":"day","time":"12:00","start":"2026-12-03"}')).Count
+        foreach ($v in '2026-12', '2026-02-30') {
+            Assert-Match 'g 第 1 項：start' (Get-Errors (One ('{"name":"n","every":"day","time":"12:00","start":"' + $v + '"}')))
+        }
+    }
+    Test-Case 'end before start rejected' {
+        Assert-Match 'end' (Get-Errors (One '{"name":"n","every":"day","time":"12:00","start":"2026-12-10","end":"2026-12-09"}'))
+        Assert-Equal 0 (Get-Errors (One '{"name":"n","every":"day","time":"12:00","start":"2026-12-10","end":"2026-12-10"}')).Count
+    }
+    Test-Case 'end with month start compares first day' {
+        Assert-Equal 0 (Get-Errors (One '{"name":"n","every":"month","day":1,"time":"12:00","start":"2026-12","end":"2026-12-01"}')).Count
+        Assert-Match 'end' (Get-Errors (One '{"name":"n","every":"month","day":1,"time":"12:00","start":"2026-12","end":"2026-11-30"}'))
     }
     Test-Case 'assert-equal is case sensitive' {
         $threw = $false
@@ -97,9 +117,9 @@ try {
         Assert-True $threw 'Assert-Equal accepted different case'
     }
     Test-Case 'error points to the right item' {
-        $errs = Get-Errors ('{"reminders":[' + (Item '') + ',{"group":"g","name":"m","every":"day","time":"22:00"},{"group":"g","name":"x","every":"day","time":"99:99"}]}')
+        $errs = Get-Errors (One '{"name":"a","every":"day","time":"22:00"},{"name":"m","every":"day","time":"22:00"},{"name":"x","every":"day","time":"99:99"}')
         Assert-True ($errs.Count -gt 0) 'expected errors'
-        foreach ($e in $errs) { Assert-Match '^第 3 項' $e }
+        foreach ($e in $errs) { Assert-Match '^g 第 3 項' $e }
     }
     Test-Case 'bad json throws' {
         $p = Join-Path $tmp 'bad.json'
@@ -115,9 +135,9 @@ try {
     }
     Test-Case 'utf8 without BOM' {
         $p = Join-Path $tmp 'utf8.json'
-        [IO.File]::WriteAllText($p, '{"reminders":[{"group":"楓之谷","name":"每日任務","every":"day","time":"22:00"}]}', $utf8NoBom)
+        [IO.File]::WriteAllText($p, '{"groups":[{"name":"楓之谷","items":[{"name":"每日任務","every":"day","time":"22:00"}]}]}', $utf8NoBom)
         $cfg = Read-ReminderConfig -Path $p
-        Assert-Equal '楓之谷' $cfg.reminders[0].group
+        Assert-Equal '楓之谷' $cfg.groups[0].name
     }
     Test-Case 'dotenv' {
         $p = Join-Path $tmp 'test.env'
@@ -138,10 +158,16 @@ try {
         Assert-Equal '002 楓之谷 每日任務' (Get-ReminderTaskName -Index 2 -Reminder (NewR '{"group":"楓之谷","name":"每日任務"}'))
     }
     Test-Case 'schedule text' {
-        Assert-Equal '每天 22:00' (Format-ReminderSchedule -Reminder (NewR '{"every":"day","time":"22:00"}'))
-        Assert-Equal '每週三 22:00' (Format-ReminderSchedule -Reminder (NewR '{"every":"week","time":"22:00","weekday":"wed"}'))
-        Assert-Equal '每月 1 號 12:00' (Format-ReminderSchedule -Reminder (NewR '{"every":"month","time":"12:00","day":1}'))
-        Assert-Equal '每月最後一天 12:00' (Format-ReminderSchedule -Reminder (NewR '{"every":"month","time":"12:00","day":"last"}'))
+        function Fmt([string]$j) { Format-ReminderSchedule -Item ($j | ConvertFrom-Json) }
+        Assert-Equal '每天 22:00' (Fmt '{"every":"day","time":"22:00"}')
+        Assert-Equal '每週三 22:00' (Fmt '{"every":"week","interval":1,"weekday":"wed","time":"22:00"}')
+        Assert-Equal '每月 1 號 12:00' (Fmt '{"every":"month","day":1,"time":"12:00"}')
+        Assert-Equal '每月最後一天 20:00' (Fmt '{"every":"month","day":"last","time":"20:00"}')
+        Assert-Equal '每 3 天 22:00（2026-12-01 起）' (Fmt '{"every":"day","interval":3,"start":"2026-12-01","time":"22:00"}')
+        Assert-Equal '每 2 週的週三 22:00（2026-12-03 起）' (Fmt '{"every":"week","interval":2,"weekday":"wed","start":"2026-12-03","time":"22:00"}')
+        Assert-Equal '每 3 個月的最後一天 20:00（2026-12 起）' (Fmt '{"every":"month","interval":3,"day":"last","start":"2026-12","time":"20:00"}')
+        Assert-Equal '每天 21:00（2026-12-10 ~ 2027-01-07）' (Fmt '{"every":"day","start":"2026-12-10","end":"2027-01-07","time":"21:00"}')
+        Assert-Equal '每天 21:00（~ 2027-01-07）' (Fmt '{"every":"day","end":"2027-01-07","time":"21:00"}')
     }
     Test-Case 'daily xml' {
         $x = Get-Xml (NewR '{"group":"g","name":"n","every":"day","time":"22:00"}')
