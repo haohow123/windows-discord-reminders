@@ -49,6 +49,7 @@ export function App() {
     )
 
   const select = setSelected
+  const [newGroupId, setNewGroupId] = useState<string | null>(null)
 
   const addItem = (groupId: string) => {
     const g = draft.groups.find((x) => x.id === groupId)
@@ -84,7 +85,9 @@ export function App() {
     const created = blankItem(now, { name: "新提醒" })
     const id = newId()
     updateGroups((gs) => [...gs, { id, name, items: [created] }])
-    select({ groupId: id, itemId: created.id, focusName: true })
+    // 新群組最需要的是名字：直接進入改名，提醒先收起
+    select(null)
+    setNewGroupId(id)
   }
 
   const replace = (d: Draft) => {
@@ -125,6 +128,7 @@ export function App() {
           onChangeItem={updateItem}
           onDeleteItem={deleteItem}
           onDuplicateItem={duplicateItem}
+          newGroupId={newGroupId}
           onAddItem={addItem}
           onAddGroup={addGroup}
           onRenameGroup={(id, name) => updateGroups((gs) => gs.map((g) => (g.id === id ? { ...g, name } : g)))}

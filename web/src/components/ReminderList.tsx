@@ -1,5 +1,5 @@
-import { useEffect, useRef } from "react"
-import { ChevronDown, ChevronRight, FolderPlus, Plus, ScrollText, Trash2 } from "lucide-react"
+import { useEffect, useRef, useState } from "react"
+import { ChevronDown, ChevronRight, FolderPlus, Pencil, Plus, ScrollText, Trash2 } from "lucide-react"
 import { cn } from "cn"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -28,6 +28,91 @@ interface Props {
   onAddGroup: () => void
   onRenameGroup: (groupId: string, name: string) => void
   onDeleteGroup: (groupId: string) => void
+  /** 剛新增的群組：一出現就進入改名 */
+  newGroupId: string | null
+}
+
+/**
+ * 群組名稱：旁邊一直顯示 ✎，手機上也看得到可以改（跟 beanfun-launcher 帳號分組改名一樣）。
+ * Enter 或離開欄位就儲存，Esc 取消；用注音選字時按的 Enter 不算儲存。清空的話恢復原本的名稱。
+ */
+function GroupName({ name, startEditing, onRename }: { name: string; startEditing: boolean; onRename: (name: string) => void }) {
+  const [editing, setEditing] = useState(startEditing)
+  const [text, setText] = useState(name)
+  const inputRef = useRef<HTMLInputElement>(null)
+  const skipBlur = useRef(false)
+
+  useEffect(() => {
+    if (editing) inputRef.current?.select()
+  }, [editing])
+
+  const commit = () => {
+    const trimmed = text.trim()
+    if (trimmed !== "" && trimmed !== name) onRename(trimmed)
+    setText(trimmed === "" ? name : trimmed)
+    setEditing(false)
+  }
+
+  if (editing) {
+    return (
+      <span className="flex min-w-0 items-center gap-1.5 font-bold">
+        <span className="text-gold" aria-hidden>
+          【
+        </span>
+        <Input
+          ref={inputRef}
+          aria-label="群組名稱"
+          name="group-name"
+          autoComplete="off"
+          spellCheck={false}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onBlur={() => {
+            if (skipBlur.current) skipBlur.current = false
+            else commit()
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault()
+              // 注音、倉頡選字時的 Enter 不算儲存（Safari 要靠 keyCode 229 判斷）
+              if (e.nativeEvent.isComposing || e.keyCode === 229) return
+              commit()
+            } else if (e.key === "Escape") {
+              e.preventDefault()
+              skipBlur.current = true
+              setText(name)
+              setEditing(false)
+            }
+          }}
+          className="h-8 w-auto min-w-24 max-w-64 px-1 text-base font-bold [field-sizing:content] md:text-base"
+        />
+        <span className="text-gold" aria-hidden>
+          】
+        </span>
+      </span>
+    )
+  }
+
+  return (
+    <span className="flex min-w-0 items-center gap-0.5">
+      <span className="truncate font-bold">
+        <span className="text-gold">【</span>
+        {name}
+        <span className="text-gold">】</span>
+      </span>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label={`修改群組名稱「${name}」`}
+        onClick={() => {
+          setText(name)
+          setEditing(true)
+        }}
+      >
+        <Pencil />
+      </Button>
+    </span>
+  )
 }
 
 /** 一列的名稱和時間說明 */
@@ -84,22 +169,11 @@ export function ReminderList(props: Props) {
         {draft.groups.map((group) => (
           <div key={group.id} className="flex flex-col gap-1.5">
             <div className="flex items-center">
-              <span className="text-gold" aria-hidden>
-                【
-              </span>
-              <Input
-                aria-label="群組名稱"
-                name="group-name"
-                autoComplete="off"
-                spellCheck={false}
-                value={group.name}
-                onChange={(e) => props.onRenameGroup(group.id, e.target.value)}
-                aria-invalid={group.name.trim() === "" || undefined}
-                className="h-8 w-auto max-w-56 border-transparent bg-transparent px-0.5 text-base font-bold [field-sizing:content] hover:border-rim md:text-base dark:bg-transparent"
+              <GroupName
+                name={group.name}
+                startEditing={group.id === props.newGroupId}
+                onRename={(name) => props.onRenameGroup(group.id, name)}
               />
-              <span className="text-gold" aria-hidden>
-                】
-              </span>
               <div className="ml-auto flex gap-1">
                 <Button variant="ghost" size="sm" onClick={() => props.onAddItem(group.id)}>
                   <Plus data-icon="inline-start" />

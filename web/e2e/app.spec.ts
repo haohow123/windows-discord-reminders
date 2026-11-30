@@ -168,13 +168,16 @@ test("重新整理後，修改還在", async ({ page }) => {
   await expect(row(page, "每日任務（已改）")).toBeVisible()
 })
 
-test("新增群組會選到新的提醒，名稱不會跟現有的撞", async ({ page }) => {
+test("新增群組：直接進入改名，名稱已選取", async ({ page }) => {
   await list(page).getByRole("button", { name: /新增群組/ }).click()
-  await expect(list(page).getByRole("textbox", { name: "群組名稱" }).last()).toHaveValue("新群組")
-  await expect(editor(page).getByRole("textbox", { name: "提醒名稱" })).toHaveValue("新提醒")
+  const input = list(page).getByRole("textbox", { name: "群組名稱" })
+  await expect(input).toHaveValue("新群組")
+  await expect(input).toBeFocused()
+  await page.keyboard.type("原神")
+  await page.keyboard.press("Enter")
+  await expect(list(page).getByRole("button", { name: "修改群組名稱「原神」" })).toBeVisible()
   await expect(downloadButton(page)).toBeEnabled()
 })
-
 test("刪除要先確認；取消就不刪", async ({ page }) => {
   await open(page, /黑魔法師/)
   await list(page).getByRole("button", { name: "刪除" }).click()
@@ -259,4 +262,40 @@ test("新增提醒：展開後名稱欄已選取，直接打字", async ({ page 
   await expect(editor(page).getByRole("textbox", { name: "提醒名稱" })).toBeFocused()
   await page.keyboard.type("洗澡")
   await expect(row(page, "洗澡")).toBeVisible()
+})
+
+test("群組改名：✎ 一直看得到；Enter 儲存、Esc 取消、清空會恢復原名", async ({ page }) => {
+  const pencil = list(page).getByRole("button", { name: "修改群組名稱「楓之谷」" })
+  await expect(pencil).toBeVisible()
+
+  await pencil.click()
+  const input = list(page).getByRole("textbox", { name: "群組名稱" })
+  await expect(input).toBeFocused()
+  await page.keyboard.type("新楓之谷")
+  await page.keyboard.press("Escape")
+  await expect(list(page).getByRole("button", { name: "修改群組名稱「楓之谷」" })).toBeVisible()
+
+  await list(page).getByRole("button", { name: "修改群組名稱「楓之谷」" }).click()
+  await input.fill("")
+  await page.keyboard.press("Enter")
+  await expect(list(page).getByRole("button", { name: "修改群組名稱「楓之谷」" })).toBeVisible()
+
+  await list(page).getByRole("button", { name: "修改群組名稱「楓之谷」" }).click()
+  await input.fill("新楓之谷")
+  await page.keyboard.press("Enter")
+  await expect(list(page).getByRole("button", { name: "修改群組名稱「新楓之谷」" })).toBeVisible()
+  await expect(upcoming(page)).toContainText("【新楓之谷】每日任務、每日 BOSS")
+})
+
+test("群組改名：用注音選字時按的 Enter 不會儲存", async ({ page }) => {
+  await list(page).getByRole("button", { name: "修改群組名稱「楓之谷」" }).click()
+  const input = list(page).getByRole("textbox", { name: "群組名稱" })
+  await input.fill("楓之")
+  // 模擬選字中的 Enter（isComposing），以及 Safari 的 keyCode 229
+  await input.dispatchEvent("keydown", { key: "Enter", isComposing: true })
+  await input.dispatchEvent("keydown", { key: "Enter", keyCode: 229 })
+  await expect(input).toBeVisible()
+  await expect(input).toHaveValue("楓之")
+  await page.keyboard.press("Enter")
+  await expect(list(page).getByRole("button", { name: "修改群組名稱「楓之」" })).toBeVisible()
 })
