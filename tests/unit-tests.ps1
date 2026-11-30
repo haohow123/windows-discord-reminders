@@ -146,9 +146,6 @@ try {
         Assert-Equal 'https://x' $e['DISCORD_WEBHOOK_URL']
         Assert-Equal 0 (Read-DotEnv -Path (Join-Path $tmp 'nope.env')).Count
     }
-    Test-Case 'message format' {
-        Assert-Equal '【楓之谷】每日任務' (Format-ReminderMessage -Group '楓之谷' -Name '每日任務')
-    }
     Test-Case 'due cases' {
         $cases = Get-Content -LiteralPath (Join-Path $here 'due-cases.json') -Raw -Encoding UTF8 | ConvertFrom-Json
         Assert-True (@($cases).Count -gt 0) 'no cases'
@@ -274,6 +271,44 @@ try {
         } finally { $fs.Dispose() }
         Assert-Equal 1 $code
         Assert-Match 'ERROR 未預期的錯誤' (Get-Content -LiteralPath $log -Raw -Encoding UTF8)
+    }
+    function Invoke-Send([string]$ConfigJson, [string[]]$SendArgs, [string]$Tag) {
+        $cfg = Join-Path $tmp "$Tag.json"
+        $envFile = Join-Path $tmp "$Tag.env"
+        $log = Join-Path $tmp "$Tag.log"
+        if ($null -ne $ConfigJson) { [IO.File]::WriteAllText($cfg, $ConfigJson, $utf8NoBom) }
+        [IO.File]::WriteAllText($envFile, 'DISCORD_WEBHOOK_URL=http://127.0.0.1:9/', $utf8NoBom)
+        & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'send.ps1') @SendArgs -ConfigPath $cfg -EnvPath $envFile -LogPath $log | Out-Null
+        return [pscustomobject]@{ Code = $LASTEXITCODE; Log = $log; Text = $(if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log -Raw -Encoding UTF8 } else { '' }) }
+    }
+    Test-Case 'send nothing due exits 0 silently' {
+        $r = Invoke-Send (One '{"name":"a","every":"month","day":1,"time":"20:00"}') @('-Date', '2026-12-02', '-Time', '20:00') 'nothing'
+        Assert-Equal 0 $r.Code
+        Assert-True (-not (Test-Path -LiteralPath $r.Log)) 'log should not exist'
+    }
+    Test-Case 'send due posts merged message' {
+        $json = '{"groups":[{"name":"g","items":[{"name":"a","every":"day","time":"20:00"},{"name":"b","every":"day","time":"20:00"}]}]}'
+        $r = Invoke-Send $json @('-Date', '2026-12-02', '-Time', '20:00') 'due'
+        Assert-Equal 1 $r.Code
+        $line = @($r.Text -split "`r?`n" | Where-Object { $_ -match 'ERROR 發送失敗（第 1 次）' })[0]
+        Assert-True ($line -and $line.Contains('【g】a') -and $line.Contains('【g】b')) "log: $($r.Text)"
+        Assert-True (-not $r.Text.Contains('127.0.0.1:9')) 'webhook leaked'
+    }
+    Test-Case 'send with broken config notifies' {
+        $r = Invoke-Send '{"groups":[{"name":"g"}]}' @('-Date', '2026-12-02', '-Time', '20:00') 'broken'
+        Assert-Equal 1 $r.Code
+        Assert-Match 'ERROR 設定檔有錯，20:00' $r.Text
+        Assert-Match 'ERROR 發送失敗（第 1 次）' $r.Text
+    }
+    Test-Case 'send requires time or test' {
+        $r = Invoke-Send '{"groups":[]}' @() 'notime'
+        Assert-Equal 1 $r.Code
+        Assert-Match '需要 -Time' $r.Text
+    }
+    Test-Case 'send rejects bad date' {
+        $r = Invoke-Send '{"groups":[]}' @('-Date', '2026-13-45', '-Time', '20:00') 'baddate'
+        Assert-Equal 1 $r.Code
+        Assert-Match 'ERROR' $r.Text
     }
     Test-Case 'ps1 with non-ascii has BOM' {
         foreach ($f in Get-ChildItem -Path $root -Recurse -Filter *.ps1) {

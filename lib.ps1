@@ -215,11 +215,6 @@ function Read-DotEnv {
     return $result
 }
 
-function Format-ReminderMessage {
-    param([Parameter(Mandatory)][string]$Group, [Parameter(Mandatory)][string]$Name)
-    return "【$Group】$Name"
-}
-
 function Test-ReminderDue {
     param([Parameter(Mandatory)]$Item, [Parameter(Mandatory)][datetime]$Date)
     $inv = [Globalization.CultureInfo]::InvariantCulture
