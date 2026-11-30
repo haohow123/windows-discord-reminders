@@ -43,30 +43,39 @@ function GroupName({
 }) {
   const [editing, setEditing] = useState(startEditing)
   const [text, setText] = useState(name)
-  const [duplicate, setDuplicate] = useState(false)
+  const [error, setError] = useState<string | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+  const pencilRef = useRef<HTMLButtonElement>(null)
+  const cancelled = useRef(false)
+  const returnFocus = useRef(false)
   const inputId = useId()
-  const skipBlur = useRef(false)
 
   useEffect(() => {
     if (editing) inputRef.current?.select()
+    else if (returnFocus.current) {
+      returnFocus.current = false
+      pencilRef.current?.focus()
+    }
   }, [editing])
 
-  const commit = (fromBlur: boolean) => {
-    const trimmed = text.trim()
-    if (trimmed !== name && takenNames.includes(trimmed)) {
-      if (!fromBlur) {
-        setDuplicate(true)
+  const problem = (value: string) => {
+    if (value !== name && takenNames.includes(value)) return `已經有叫「${value}」的群組，換一個名字。`
+    if (/[\x00-\x1F]/.test(value)) return "名稱不能有換行或 tab。"
+    return null
+  }
+
+  const finish = (save: boolean, focusPencil: boolean) => {
+    if (save && text !== name) {
+      const trimmed = text.trim()
+      const err = problem(trimmed)
+      if (err) {
+        setError(err)
         return
       }
-      setText(name)
-      setDuplicate(false)
-      setEditing(false)
-      return
+      if (trimmed !== "" && trimmed !== name) onRename(trimmed)
     }
-    if (trimmed !== "" && trimmed !== name) onRename(trimmed)
-    setText(trimmed === "" ? name : trimmed)
-    setDuplicate(false)
+    setError(null)
+    returnFocus.current = focusPencil
     setEditing(false)
   }
 
@@ -78,6 +87,7 @@ function GroupName({
         </span>
         <Input
           ref={inputRef}
+          id={inputId}
           aria-label="群組名稱"
           name="group-name"
           autoComplete="off"
@@ -85,27 +95,23 @@ function GroupName({
           value={text}
           onChange={(e) => {
             setText(e.target.value)
-            setDuplicate(false)
+            setError(null)
           }}
-          aria-invalid={duplicate || undefined}
-          aria-describedby={duplicate ? `${inputId}-error` : undefined}
-          id={inputId}
+          aria-invalid={error !== null || undefined}
+          aria-describedby={error ? `${inputId}-error` : undefined}
           onBlur={() => {
-            if (skipBlur.current) skipBlur.current = false
-            else commit(true)
+            if (!cancelled.current) finish(true, false)
           }}
           onKeyDown={(e) => {
             if (e.key === "Enter") {
               e.preventDefault()
               // 注音、倉頡選字時的 Enter 不算儲存（Safari 要靠 keyCode 229 判斷）
               if (e.nativeEvent.isComposing || e.keyCode === 229) return
-              commit(false)
+              finish(true, true)
             } else if (e.key === "Escape") {
               e.preventDefault()
-              skipBlur.current = true
-              setText(name)
-              setDuplicate(false)
-              setEditing(false)
+              cancelled.current = true
+              finish(false, true)
             }
           }}
           className="h-8 w-auto min-w-24 max-w-64 px-1 text-base font-bold [field-sizing:content] md:text-base"
@@ -113,9 +119,9 @@ function GroupName({
         <span className="text-gold" aria-hidden>
           】
         </span>
-        {duplicate ? (
+        {error ? (
           <span id={`${inputId}-error`} role="alert" className="text-xs font-normal text-destructive">
-            已經有叫「{text.trim()}」的群組，換一個名字。
+            {error}
           </span>
         ) : null}
       </span>
@@ -130,11 +136,14 @@ function GroupName({
         <span className="text-gold">】</span>
       </span>
       <Button
+        ref={pencilRef}
         variant="ghost"
         size="icon-sm"
         aria-label={`修改群組名稱「${name}」`}
         onClick={() => {
+          cancelled.current = false
           setText(name)
+          setError(null)
           setEditing(true)
         }}
       >
@@ -144,17 +153,9 @@ function GroupName({
   )
 }
 
-function RowLabel({
-  item,
-  broken,
-  className,
-}: {
-  item: DraftItem
-  broken: boolean
-  className?: string
-}) {
+function RowLabel({ item, broken }: { item: DraftItem; broken: boolean }) {
   return (
-    <div className={cn("flex min-w-0 flex-1 items-center gap-3 py-0.5", className)}>
+    <div className="flex min-w-0 flex-1 items-center gap-3 py-0.5">
       <span className="flex min-w-0 flex-1 flex-col items-start gap-0.5">
         <span data-row-name className="w-full truncate font-medium">
           {item.name || "（未命名）"}

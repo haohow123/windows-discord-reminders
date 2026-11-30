@@ -7,7 +7,7 @@ export function UpcomingPanel({ batches, now }: { batches: Batch[]; now: LocalNo
   return (
     <Panel title="接下來 7 天" icon={CalendarClock}>
       {batches.length === 0 ? (
-        <p className="text-sm text-text-dim">接下來 7 天沒有會發的提醒。在清單裡勾選項目，或新增一個。</p>
+        <p className="text-sm text-text-dim">接下來 7 天沒有會發的提醒。新增一個提醒，或檢查開始日和結束日。</p>
       ) : (
         <ol className="relative flex flex-col gap-4 border-l-2 border-mint/40 pl-4">
           {batches.map((b) => (

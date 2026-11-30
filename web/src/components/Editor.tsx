@@ -149,6 +149,7 @@ export function ItemEditor({ id, draft, group, item, now, onChange, onDelete, on
           value={item.interval}
           onChange={(e) => onChange({ interval: e.target.value.replace(/[^\d]/g, "") })}
           aria-invalid={Boolean(errors.interval) || undefined}
+                aria-describedby={errors.interval ? errorsId : undefined}
           className={cn(slot, "w-auto min-w-11 px-3 text-center [field-sizing:content] dark:bg-slot")}
         />
         <SlotSelect label="單位" value={item.every} items={EVERY_ITEMS} onChange={(v) => onChange({ every: v as Every })} />
@@ -172,6 +173,7 @@ export function ItemEditor({ id, draft, group, item, now, onChange, onDelete, on
           value={item.time}
           onChange={(e) => onChange({ time: e.target.value })}
           aria-invalid={Boolean(errors.time) || undefined}
+                aria-describedby={errors.time ? errorsId : undefined}
           className={cn(slot, "w-auto px-3 dark:bg-slot")}
         />
       </div>
@@ -200,6 +202,7 @@ export function ItemEditor({ id, draft, group, item, now, onChange, onDelete, on
                 value={item.startDate}
                 onChange={(e) => onChange({ startDate: e.target.value })}
                 aria-invalid={Boolean(errors.start) || undefined}
+                aria-describedby={errors.start ? errorsId : undefined}
                 className={cn(smallSlot, "w-auto")}
               />
             )}
@@ -209,7 +212,13 @@ export function ItemEditor({ id, draft, group, item, now, onChange, onDelete, on
 
         <div className="flex flex-wrap items-center gap-2">
           <label className="flex items-center gap-2">
-            <Checkbox checked={item.hasEnd} onCheckedChange={(checked) => onChange(checked ? { hasEnd: true, startSet: true } : { hasEnd: false })} />
+            <Checkbox checked={item.hasEnd} onCheckedChange={(checked) =>
+                onChange(
+                  checked
+                    ? { hasEnd: true, ...(item.startSet ? {} : { startSet: true, startFromEnd: true }) }
+                    : { hasEnd: false, ...(item.startFromEnd ? { startSet: false, startFromEnd: false } : {}) },
+                )
+              } />
             有結束日（限期活動）
           </label>
           {item.hasEnd ? (
@@ -222,6 +231,7 @@ export function ItemEditor({ id, draft, group, item, now, onChange, onDelete, on
                 value={item.end}
                 onChange={(e) => onChange({ end: e.target.value })}
                 aria-invalid={Boolean(errors.end) || undefined}
+                aria-describedby={errors.end ? errorsId : undefined}
                 className={cn(smallSlot, "w-auto")}
               />
               <span>為止（含這天）</span>

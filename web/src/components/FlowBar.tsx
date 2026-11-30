@@ -12,7 +12,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { configToJson, describeSource, exportErrors, fieldErrors, hasErrors, toConfig, type Draft } from "@/lib/model"
-import { parseConfigText, validateConfig, type ReminderConfig } from "@/lib/reminders"
+import { decodeConfigBytes, parseConfigText, validateConfig, type ReminderConfig } from "@/lib/reminders"
 
 const REPO = "https://github.com/haohow123/windows-discord-reminders"
 const INSTALL = "powershell -ExecutionPolicy Bypass -File install.ps1"
@@ -60,10 +60,19 @@ function Step({ n, title, children }: { n: number; title: string; children: Reac
 
 export function FlowBar({ draft, onImport, onReset }: Props) {
   const fileRef = useRef<HTMLInputElement>(null)
-  const [importErrors, setImportErrors] = useState<string[]>([])
+  const [importErrors, setImportErrors] = useState<{ title: string; errors: string[] } | null>(null)
   const [importStatus, setImportStatus] = useState("")
   const [exportStatus, setExportStatus] = useState("")
   const [pending, setPending] = useState<Pending>(null)
+  const [dialogOpen, setDialogOpen] = useState(false)
+  const openDialog = (p: NonNullable<Pending>) => {
+    setPending(p)
+    setDialogOpen(true)
+  }
+  const announce = (set: (s: string) => void, message: string) => {
+    set("")
+    requestAnimationFrame(() => set(message))
+  }
 
   const config = toConfig(draft)
   const json = configToJson(config)
@@ -73,26 +82,37 @@ export function FlowBar({ draft, onImport, onReset }: Props) {
 
   async function readFile(file: File) {
     setImportStatus("")
-    const parsed = parseConfigText(await file.text())
-    const errs = parsed.errors.length > 0 ? parsed.errors : validateConfig(parsed.value)
-    if (errs.length > 0) {
-      setImportErrors(errs)
+    let text: string
+    try {
+      text = decodeConfigBytes(new Uint8Array(await file.arrayBuffer()))
+    } catch (e) {
+      setImportErrors({ title: "讀不到這個檔案：", errors: [(e as Error).message] })
       return
     }
-    setImportErrors([])
-    setPending({ kind: "import", config: parsed.value as ReminderConfig, fileName: file.name })
+    const parsed = parseConfigText(text)
+    if (parsed.errors.length > 0) {
+      setImportErrors({ title: "這個檔案不是網頁看得懂的 JSON（請存成 UTF-8 的標準 JSON）：", errors: parsed.errors })
+      return
+    }
+    const errs = validateConfig(parsed.value)
+    if (errs.length > 0) {
+      setImportErrors({ title: "這個檔案沒有匯入，install.ps1 也會拒絕它：", errors: errs })
+      return
+    }
+    setImportErrors(null)
+    openDialog({ kind: "import", config: parsed.value as ReminderConfig, fileName: file.name })
   }
 
   function confirm() {
-    setImportErrors([])
+    setImportErrors(null)
     if (pending?.kind === "import") {
       onImport(pending.config, pending.fileName)
-      setImportStatus(`已匯入 ${pending.fileName}。`)
+      announce(setImportStatus, `已匯入 ${pending.fileName}。`)
     } else if (pending?.kind === "reset") {
       onReset()
-      setImportStatus("已改用楓之谷預設清單。")
+      announce(setImportStatus, "已改用楓之谷預設清單。")
     }
-    setPending(null)
+    setDialogOpen(false)
   }
 
   function download() {
@@ -102,15 +122,15 @@ export function FlowBar({ draft, onImport, onReset }: Props) {
     a.download = "reminders.json"
     a.click()
     setTimeout(() => URL.revokeObjectURL(url), 1000)
-    setExportStatus("已下載 reminders.json。")
+    announce(setExportStatus, "已下載 reminders.json。")
   }
 
   async function copy(text: string, done: string) {
     try {
       await navigator.clipboard.writeText(text)
-      setExportStatus(done)
+      announce(setExportStatus, done)
     } catch {
-      setExportStatus("瀏覽器不允許複製，請手動選取。")
+      announce(setExportStatus, "瀏覽器不允許複製，請手動選取。")
     }
   }
 
@@ -142,13 +162,13 @@ export function FlowBar({ draft, onImport, onReset }: Props) {
               <FileUp data-icon="inline-start" />
               匯入 reminders.json
             </Button>
-            <Button size="lg" variant="ghost" onClick={() => setPending({ kind: "reset" })}>
+            <Button size="lg" variant="ghost" onClick={() => openDialog({ kind: "reset" })}>
               <RotateCcw data-icon="inline-start" />
               改用楓之谷預設
             </Button>
           </div>
-          {importErrors.length > 0 ? <ErrorBox title="這個檔案沒有匯入，install.ps1 也會拒絕它：" errors={importErrors} /> : null}
-          <p aria-live="polite" className="mt-2 text-sm text-mint empty:hidden">
+          {importErrors ? <ErrorBox title={importErrors.title} errors={importErrors.errors} /> : null}
+          <p aria-live="polite" className="mt-2 text-sm text-mint">
             {importStatus}
           </p>
         </Step>
@@ -191,13 +211,13 @@ export function FlowBar({ draft, onImport, onReset }: Props) {
               <Copy />
             </Button>
           </div>
-          <p aria-live="polite" className="mt-2 text-sm text-mint empty:hidden">
+          <p aria-live="polite" className="mt-2 text-sm text-mint">
             {exportStatus}
           </p>
         </Step>
       </ol>
 
-      <AlertDialog open={pending !== null} onOpenChange={(open) => !open && setPending(null)}>
+      <AlertDialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{pending?.kind === "reset" ? "改用楓之谷預設清單？" : `匯入 ${pending?.kind === "import" ? pending.fileName : ""}？`}</AlertDialogTitle>

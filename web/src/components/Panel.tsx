@@ -1,18 +1,16 @@
 import { useId, type ComponentType, type ReactNode } from "react"
-import { cn } from "cn"
 
 interface PanelProps {
   title: string
   icon: ComponentType<{ className?: string; "aria-hidden"?: boolean }>
   actions?: ReactNode
-  className?: string
   children: ReactNode
 }
 
-export function Panel({ title, icon: Icon, actions, className, children }: PanelProps) {
+export function Panel({ title, icon: Icon, actions, children }: PanelProps) {
   const id = useId()
   return (
-    <section aria-labelledby={id} className={cn("panel flex h-full min-w-0 flex-col", className)}>
+    <section aria-labelledby={id} className="panel flex h-full min-w-0 flex-col">
       <header className="flex items-center gap-2 border-b border-rim/60 px-4 py-3">
         <Icon className="size-4 shrink-0 text-gold" aria-hidden />
         <h2 id={id} className="text-[0.95rem] font-bold tracking-wide">
