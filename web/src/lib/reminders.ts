@@ -122,7 +122,7 @@ const DOTNET_WHITESPACE = new Set([
 export const isBlank = (s: string) => [...s].every((ch) => DOTNET_WHITESPACE.has(ch.codePointAt(0) ?? 0))
 const CONTROL_CHARS = /[\x00-\x1F]/
 
-export class DuplicateKeyError extends Error {}
+class DuplicateKeyError extends Error {}
 
 /**
  * PowerShell 讀進來的 PSCustomObject，欄位名稱不分大小寫（"Name" 也算 name）。
@@ -147,14 +147,69 @@ export function normalizeKeys(value: unknown): unknown {
   return out
 }
 
-export function parseConfigText(text: string): { value: unknown; errors: string[] } {
+const DECIMAL_MARK = "__windows_discord_reminders_decimal__"
+
+const sourceTextSupported = (() => {
+  let supported = false
+  JSON.parse("1", (_key, value: unknown, context?: { source?: string }) => {
+    supported = context?.source === "1"
+    return value
+  })
+  return supported
+})()
+
+function markDecimals(text: string): string {
+  let out = ""
+  let i = 0
+  while (i < text.length) {
+    const ch = text[i]!
+    if (ch === "\"") {
+      let j = i + 1
+      while (j < text.length && text[j] !== "\"") j += text[j] === "\\" ? 2 : 1
+      out += text.slice(i, j + 1)
+      i = j + 1
+      continue
+    }
+    const number = ch === "-" || (ch >= "0" && ch <= "9") ? /^-?\d+(\.\d+)?([eE][+-]?\d+)?/.exec(text.slice(i)) : null
+    if (number) {
+      out += number[1] || number[2] ? `{"${DECIMAL_MARK}":${number[0]}}` : number[0]
+      i += number[0].length
+      continue
+    }
+    out += ch
+    i++
+  }
+  return out
+}
+
+function unmarkDecimals(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(unmarkDecimals)
+  if (!isObject(value)) return value
+  const keys = Object.keys(value)
+  if (keys.length === 1 && keys[0] === DECIMAL_MARK) return Object(value[DECIMAL_MARK])
+  const out: Record<string, unknown> = {}
+  for (const key of keys) Object.defineProperty(out, key, { value: unmarkDecimals(value[key]), enumerable: true, writable: true, configurable: true })
+  return out
+}
+
+export function decodeConfigBytes(bytes: Uint8Array): string {
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder("utf-16le").decode(bytes.subarray(2))
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder("utf-16be").decode(bytes.subarray(2))
+  return new TextDecoder("utf-8").decode(bytes)
+}
+
+export function parseConfigText(text: string, options: { sourceText?: boolean } = {}): { value: unknown; errors: string[] } {
   // PowerShell 把空檔案讀成 null
   if (text.trim() === "") return { value: null, errors: [] }
   try {
-    // PS 5.1 的 ConvertFrom-Json 把 2.0、1e1 讀成小數，-is [int] 不成立；包成 Number 物件讓整數檢查失敗
-    const raw: unknown = JSON.parse(text, (_key, value: unknown, context?: { source?: string }) =>
-      typeof value === "number" && /[.eE]/.test(context?.source ?? "") ? Object(value) : value,
-    )
+    // PS 5.1 的 ConvertFrom-Json 把 2.0、1e1 讀成小數，-is [int] 不成立；包成 Number 物件讓整數檢查失敗。
+    // 瀏覽器不支援讀數字原文（JSON.parse 的 context.source）時，改成先在文字裡標記小數。
+    const useSource = options.sourceText ?? sourceTextSupported
+    const raw: unknown = useSource
+      ? JSON.parse(text, (_key, value: unknown, context?: { source?: string }) =>
+          typeof value === "number" && /[.eE]/.test(context?.source ?? "") ? Object(value) : value,
+        )
+      : unmarkDecimals(JSON.parse(markDecimals(text)))
     // PowerShell 的 return 會把只有一個元素的陣列拆開
     const unwrapped = Array.isArray(raw) && raw.length === 1 ? raw[0] : raw
     return { value: normalizeKeys(unwrapped), errors: [] }

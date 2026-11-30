@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url"
 import { describe, expect, it } from "vitest"
 import {
   dayOfWeek,
+  decodeConfigBytes,
   dueReminders,
   formatBatch,
   formatDate,
@@ -227,5 +228,53 @@ describe("跟 PowerShell 5.1 的 ConvertFrom-Json 一致", () => {
     expect(errorsOf('[{"groups":[]}]')).toEqual([])
     expectMatch(/最上層必須是物件/, errorsOf("[]"))
     expectMatch(/最上層必須是物件/, errorsOf('[{"groups":[]},{"groups":[]}]'))
+  })
+})
+
+describe("瀏覽器不支援讀數字原文時的備用做法", () => {
+  const both = (json: string) => {
+    const withSource = parseConfigText(json, { sourceText: true })
+    const fallback = parseConfigText(json, { sourceText: false })
+    return { withSource: validateConfig(withSource.value), fallback: validateConfig(fallback.value) }
+  }
+  it("小數寫法的錯誤跟支援時一樣", () => {
+    const json = one('{"name":"a","every":"month","day":31.0,"interval":3.0,"start":"2026-12","time":"20:00"}')
+    const { withSource, fallback } = both(json)
+    expect(withSource).toHaveLength(2)
+    expect(fallback).toEqual(withSource)
+  })
+  it("字串裡的數字、跳脫的引號、負數和指數都不受影響", () => {
+    const quote = String.fromCharCode(92) + '"'
+    const json = `{"groups":[{"name":"g 2.0 ${quote}1e5${quote}","items":[{"name":"x","every":"day","time":"20:00","interval":1}]}],"extra":-1.5e3}`
+    const { withSource, fallback } = both(json)
+    expect(fallback).toEqual(withSource)
+    expect(fallback).toEqual(["設定檔：extra 不是允許的欄位"])
+    const parsed = parseConfigText(json, { sourceText: false }).value as { groups: { name: string }[] }
+    expect(parsed.groups[0]!.name).toBe('g 2.0 "1e5"')
+  })
+  it("reminders.example.json 用兩種做法結果一樣", () => {
+    const example = repoFile("reminders.example.json")
+    expect(parseConfigText(example, { sourceText: false }).value).toEqual(parseConfigText(example, { sourceText: true }).value)
+  })
+})
+
+describe("檔案編碼", () => {
+  const json = '{"groups":[{"name":"楓之谷","items":[]}]}'
+  const utf16 = (text: string, littleEndian: boolean) => {
+    const bytes = [littleEndian ? 0xff : 0xfe, littleEndian ? 0xfe : 0xff]
+    for (const ch of text) {
+      const code = ch.charCodeAt(0)
+      bytes.push(...(littleEndian ? [code & 0xff, code >> 8] : [code >> 8, code & 0xff]))
+    }
+    return new Uint8Array(bytes)
+  }
+  it("UTF-8（有沒有 BOM 都可以）", () => {
+    const utf8 = new TextEncoder().encode(json)
+    expect(decodeConfigBytes(utf8)).toBe(json)
+    expect(decodeConfigBytes(new Uint8Array([0xef, 0xbb, 0xbf, ...utf8]))).toBe(json)
+  })
+  it("記事本存的 Unicode（UTF-16 LE、BE，有 BOM）", () => {
+    expect(decodeConfigBytes(utf16(json, true))).toBe(json)
+    expect(decodeConfigBytes(utf16(json, false))).toBe(json)
   })
 })

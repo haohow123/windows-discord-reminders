@@ -195,7 +195,7 @@ describe("匯出前的檢查", () => {
     expect(fieldErrors(i, [i]).name).toBeDefined()
   })
   it("群組名稱是 U+FEFF 時 PowerShell 接受，網頁也接受", () => {
-    const draft: Draft = { groups: [{ id: "1", name: "﻿", items: [blankItem(now, { name: "x" })] }] }
+    const draft: Draft = { groups: [{ id: "1", name: "\uFEFF", items: [blankItem(now, { name: "x" })] }] }
     expect(exportErrors(draft)).toEqual([])
   })
 })

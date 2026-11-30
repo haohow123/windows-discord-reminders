@@ -3,8 +3,8 @@ import {
   dueReminders,
   formatDate,
   fromDayNumber,
+  WEEKDAYS,
   isBlank,
-  isDue,
   nextDates,
   parseDate,
   parseMonth,
@@ -29,6 +29,7 @@ export interface DraftItem {
   startDate: string
   startMonth: string
   startSet: boolean
+  startFromEnd?: boolean
   hasEnd: boolean
   end: string
 }
@@ -266,21 +267,36 @@ export function upcomingBatches(draft: Draft, now: LocalNow, days = 7): Batch[] 
   return batches
 }
 
-export function isItemDueOn(d: DraftItem, day: number): boolean {
-  return isDue(toItem(d), day)
-}
-
 const STORAGE_KEY = "windows-discord-reminders:draft:v1"
+
+const isString = (v: unknown): v is string => typeof v === "string"
+
+function looksLikeItem(i: unknown): i is DraftItem {
+  if (typeof i !== "object" || i === null) return false
+  const d = i as Record<string, unknown>
+  return (
+    isString(d.id) &&
+    isString(d.name) &&
+    (d.every === "day" || d.every === "week" || d.every === "month") &&
+    isString(d.interval) &&
+    isString(d.time) &&
+    (WEEKDAYS as readonly unknown[]).includes(d.weekday) &&
+    (d.day === "last" || (typeof d.day === "number" && Number.isInteger(d.day) && d.day >= 1 && d.day <= 31)) &&
+    isString(d.startDate) &&
+    isString(d.startMonth) &&
+    typeof d.hasEnd === "boolean" &&
+    isString(d.end) &&
+    (d.startSet === undefined || typeof d.startSet === "boolean")
+  )
+}
 
 function looksLikeDraft(v: unknown): v is Draft {
   if (typeof v !== "object" || v === null || !Array.isArray((v as Draft).groups)) return false
-  return (v as Draft).groups.every(
-    (g) =>
-      typeof g?.id === "string" &&
-      typeof g.name === "string" &&
-      Array.isArray(g.items) &&
-      g.items.every((i) => typeof i?.id === "string" && typeof i.name === "string" && typeof i.interval === "string"),
-  )
+  const groups = (v as Draft).groups
+  const ok = groups.every((g) => typeof g === "object" && g !== null && isString(g.id) && isString(g.name) && Array.isArray(g.items) && g.items.every(looksLikeItem))
+  if (!ok) return false
+  const ids = [...groups.map((g) => g.id), ...groups.flatMap((g) => g.items.map((i) => i.id))]
+  return new Set(ids).size === ids.length
 }
 
 export function loadDraft(): Draft | null {
@@ -288,15 +304,27 @@ export function loadDraft(): Draft | null {
     const raw = localStorage.getItem(STORAGE_KEY)
     if (!raw) return null
     const v: unknown = JSON.parse(raw)
-    return looksLikeDraft(v) ? v : null
+    return looksLikeDraft(v) ? { ...v, groups: v.groups.map((g) => ({ ...g, items: g.items.map((i) => ({ ...i, startSet: Boolean(i.startSet) })) })) } : null
   } catch {
     return null
   }
 }
 
-export function saveDraft(draft: Draft): void {
+export function saveDraft(draft: Draft): boolean {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(draft))
+    return true
   } catch {
+    return false
   }
+}
+
+export function watchDraft(onChange: (draft: Draft) => void): () => void {
+  const listener = (e: StorageEvent) => {
+    if (e.key !== STORAGE_KEY) return
+    const draft = loadDraft()
+    if (draft) onChange(draft)
+  }
+  window.addEventListener("storage", listener)
+  return () => window.removeEventListener("storage", listener)
 }
