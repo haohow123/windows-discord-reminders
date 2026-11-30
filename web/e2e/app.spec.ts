@@ -1,0 +1,144 @@
+import { readFileSync } from "node:fs"
+import { fileURLToPath } from "node:url"
+import { expect, test, type Page } from "@playwright/test"
+
+const examplePath = fileURLToPath(new URL("../../reminders.example.json", import.meta.url))
+
+test.beforeEach(async ({ page }) => {
+  // 固定在 2026-12-01（星期二）21:30，日期預覽才會每次都一樣
+  await page.clock.setFixedTime(new Date("2026-12-01T21:30:00+08:00"))
+  const errors: string[] = []
+  page.on("pageerror", (e) => errors.push(e.message))
+  page.on("console", (m) => m.type() === "error" && errors.push(m.text()))
+  ;(page as Page & { errors: string[] }).errors = errors
+  await page.goto("./")
+})
+
+test.afterEach(async ({ page }) => {
+  expect((page as Page & { errors: string[] }).errors, "頁面上不應該有 JS 錯誤").toEqual([])
+})
+
+const list = (page: Page) => page.getByRole("region", { name: "提醒清單" })
+const editor = (page: Page) => page.getByRole("region", { name: "編輯提醒" })
+const upcoming = (page: Page) => page.getByRole("region", { name: "接下來 7 天" })
+const io = (page: Page) => page.getByRole("region", { name: "匯入／匯出" })
+
+test("預設清單：楓之谷的項目都標成未核對，接下來 7 天會合併同時間的提醒", async ({ page }, info) => {
+  await expect(list(page).getByRole("listitem")).toHaveCount(7)
+  await expect(list(page).getByRole("listitem").getByText("未核對", { exact: true })).toHaveCount(7)
+  await expect(list(page).getByRole("checkbox", { checked: true })).toHaveCount(6)
+  await expect(page.getByText("已勾選 6 / 7")).toBeVisible()
+
+  const first = upcoming(page).getByRole("listitem").first()
+  await expect(first).toContainText("今天 12/01（二） 22:00")
+  // 明天週三 22:00：每日任務和四個週三的項目合成一則
+  const wed = upcoming(page).getByRole("listitem").nth(1)
+  await expect(wed).toContainText("明天 12/02（三） 22:00")
+  await expect(wed.getByText(/^【楓之谷】/)).toHaveCount(5)
+
+  await page.screenshot({ path: info.outputPath("home.png"), fullPage: true })
+})
+
+test("編輯：改成每 3 個月的最後一天，會出現開始月份，清單和預覽跟著更新", async ({ page }, info) => {
+  await list(page).getByRole("button", { name: /每週 BOSS/ }).click()
+  await expect(editor(page).getByRole("textbox", { name: "提醒名稱" })).toHaveValue("每週 BOSS")
+
+  await editor(page).getByRole("combobox", { name: "單位" }).click()
+  await page.getByRole("option", { name: "個月" }).click()
+  await editor(page).getByRole("combobox", { name: "幾號" }).click()
+  await page.getByRole("option", { name: "最後一天" }).click()
+  await expect(editor(page).getByRole("combobox", { name: "開始的月份" })).toHaveCount(0)
+
+  const interval = editor(page).getByRole("textbox", { name: "間隔" })
+  await interval.fill("3")
+  await expect(editor(page).getByRole("combobox", { name: "開始的月份" })).toContainText("2026 年 12 月")
+  await expect(editor(page).getByText("開始算，之後每 3 個月一次")).toBeVisible()
+  await expect(list(page).getByRole("button", { name: /每週 BOSS/ })).toContainText("每 3 個月的最後一天 22:00")
+
+  const dates = editor(page).getByRole("listitem")
+  await expect(dates.first()).toContainText("12/31（四） 22:00")
+  await expect(dates.nth(1)).toContainText("3/31（三） 22:00")
+  await expect(dates.first()).toContainText("同一則訊息還會有：【楓之谷】每日任務、每日 BOSS")
+
+  await editor(page).scrollIntoViewIfNeeded()
+  await page.screenshot({ path: info.outputPath("editor.png"), fullPage: true })
+})
+
+test("下載的 reminders.json：只有勾選的項目、一律寫 interval", async ({ page }) => {
+  const downloadPromise = page.waitForEvent("download")
+  await io(page).getByRole("button", { name: "下載 reminders.json" }).click()
+  const download = await downloadPromise
+  expect(download.suggestedFilename()).toBe("reminders.json")
+  const json = JSON.parse(readFileSync(await download.path(), "utf8"))
+
+  expect(json.groups).toHaveLength(1)
+  const names = json.groups[0].items.map((i: { name: string }) => i.name)
+  expect(names).not.toContain("每週任務")
+  expect(names).toHaveLength(6)
+  for (const item of json.groups[0].items) expect(item.interval).toBe(1)
+  expect(json.groups[0].items.at(-1)).toEqual({ name: "黑魔法師", every: "month", interval: 1, day: "last", time: "20:00" })
+})
+
+test("匯入 reminders.example.json：先確認，再取代清單", async ({ page }) => {
+  await io(page).locator('input[type="file"]').setInputFiles(examplePath)
+  const dialog = page.getByRole("alertdialog")
+  await expect(dialog).toContainText("匯入 reminders.example.json？")
+  await dialog.getByRole("button", { name: "匯入" }).click()
+
+  await expect(list(page).getByRole("listitem")).toHaveCount(5)
+  await expect(list(page).getByRole("listitem").getByText("未核對", { exact: true })).toHaveCount(0)
+  await expect(io(page).getByText("已匯入 reminders.example.json。")).toBeVisible()
+
+  // 匯入再下載，內容跟原檔一樣
+  const downloadPromise = page.waitForEvent("download")
+  await io(page).getByRole("button", { name: "下載 reminders.json" }).click()
+  const exported = JSON.parse(readFileSync(await (await downloadPromise).path(), "utf8"))
+  expect(exported).toEqual(JSON.parse(readFileSync(examplePath, "utf8")))
+})
+
+test("匯入有錯的檔案：不取代清單，列出跟 install.ps1 一樣的錯誤", async ({ page }) => {
+  await io(page).locator('input[type="file"]').setInputFiles({
+    name: "old.json",
+    mimeType: "application/json",
+    buffer: Buffer.from('{"reminders":[]}'),
+  })
+  await expect(io(page).getByRole("alert")).toContainText("設定檔：格式已改成 groups，請參考 reminders.example.json")
+  await expect(page.getByRole("alertdialog")).toHaveCount(0)
+  await expect(list(page).getByRole("listitem")).toHaveCount(7)
+})
+
+test("表單有錯時不能下載；修好就可以", async ({ page }) => {
+  const name = editor(page).getByRole("textbox", { name: "提醒名稱" })
+  await name.fill("每週 BOSS")
+  await expect(editor(page).getByRole("alert")).toContainText("同一個群組裡已經有這個名稱")
+  await expect(io(page).getByRole("button", { name: "下載 reminders.json" })).toBeDisabled()
+  await name.fill("每日任務")
+  await expect(io(page).getByRole("button", { name: "下載 reminders.json" })).toBeEnabled()
+})
+
+test("重新整理後，修改還在", async ({ page }) => {
+  await editor(page).getByRole("textbox", { name: "提醒名稱" }).fill("每日任務（已改）")
+  await page.reload()
+  await expect(list(page).getByRole("button", { name: /每日任務（已改）/ })).toBeVisible()
+})
+
+test("新增群組會選到新的提醒，名稱不會跟現有的撞", async ({ page }) => {
+  await list(page).getByRole("button", { name: /新增群組/ }).click()
+  await expect(list(page).getByRole("textbox", { name: "群組名稱" }).last()).toHaveValue("新群組")
+  await expect(editor(page).getByRole("textbox", { name: "提醒名稱" })).toHaveValue("新提醒")
+  await expect(io(page).getByRole("button", { name: "下載 reminders.json" })).toBeEnabled()
+})
+
+test("刪除要先確認；取消就不刪", async ({ page }) => {
+  await list(page).getByRole("button", { name: /黑魔法師/ }).click()
+  await editor(page).getByRole("button", { name: "刪除" }).click()
+  const dialog = page.getByRole("alertdialog")
+  await expect(dialog).toContainText("刪除「黑魔法師」？")
+  await dialog.getByRole("button", { name: "取消" }).click()
+  await expect(list(page).getByRole("listitem")).toHaveCount(7)
+
+  await editor(page).getByRole("button", { name: "刪除" }).click()
+  await page.getByRole("alertdialog").getByRole("button", { name: "刪除" }).click()
+  await expect(list(page).getByRole("listitem")).toHaveCount(6)
+  await expect(list(page).getByRole("button", { name: /黑魔法師/ })).toHaveCount(0)
+})
