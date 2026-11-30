@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Editor } from "@/components/Editor"
-import { HowToPanel } from "@/components/HowToPanel"
-import { ExportPanel } from "@/components/ExportPanel"
+import { FlowBar } from "@/components/FlowBar"
 import { ReminderList, type Selection } from "@/components/ReminderList"
 import { UpcomingPanel } from "@/components/UpcomingPanel"
 import {
@@ -53,7 +52,7 @@ export function App() {
   const batches = useMemo(() => upcomingBatches(draft, now), [draft, now])
   const next = batches[0]
 
-  const updateGroups = (fn: (groups: Draft["groups"]) => Draft["groups"]) => setDraft((d) => ({ groups: fn(d.groups) }))
+  const updateGroups = (fn: (groups: Draft["groups"]) => Draft["groups"]) => setDraft((d) => ({ ...d, groups: fn(d.groups) }))
 
   const updateItem = (groupId: string, itemId: string, patch: Partial<DraftItem>) =>
     updateGroups((gs) =>
@@ -105,7 +104,7 @@ export function App() {
         <div className="max-w-2xl">
           <h1 className="font-display text-3xl font-bold tracking-tight text-balance sm:text-4xl">遊戲重置提醒產生器</h1>
           <p className="mt-2 text-text-dim">
-            挑好要提醒的重置時間，下載 reminders.json，放進 windows-discord-reminders 資料夾安裝。時間到了，電腦會自動發訊息到你的 Discord 頻道。
+            匯入你的 reminders.json，或從楓之谷的預設項目開始，改好後下載回去安裝。時間到了，電腦會自動發訊息到你的 Discord 頻道。
           </p>
         </div>
         <div className="panel px-4 py-3" aria-live="polite">
@@ -121,14 +120,16 @@ export function App() {
         </div>
       </header>
 
+      <FlowBar draft={draft} onImport={(c, fileName) => replace(fromConfig(c, now, fileName))} onReset={() => replace(presetDraft(now))} />
+
       <main
         className={[
           "grid grid-cols-1 gap-6",
-          "lg:grid-cols-2 lg:[grid-template-areas:'list_editor''upcoming_io''upcoming_howto']",
-          "xl:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)_minmax(0,0.85fr)] xl:[grid-template-areas:'list_editor_editor''list_upcoming_io''list_upcoming_howto']",
+          "lg:grid-cols-2 lg:[grid-template-areas:'list_editor''list_upcoming']",
+          "xl:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_minmax(0,0.9fr)] xl:[grid-template-areas:'list_editor_upcoming']",
         ].join(" ")}
       >
-        <div className="lg:[grid-area:list] lg:row-span-1 xl:row-span-3">
+        <div className="lg:[grid-area:list]">
           <ReminderList
             draft={draft}
             selected={selected}
@@ -138,8 +139,6 @@ export function App() {
             onAddGroup={addGroup}
             onRenameGroup={(id, name) => updateGroups((gs) => gs.map((g) => (g.id === id ? { ...g, name } : g)))}
             onDeleteGroup={(id) => updateGroups((gs) => gs.filter((g) => g.id !== id))}
-            onImport={(c) => replace(fromConfig(c, now))}
-            onReset={() => replace(presetDraft(now))}
           />
         </div>
         <div ref={editorRef} className="scroll-mt-4 lg:[grid-area:editor]">
@@ -153,8 +152,6 @@ export function App() {
           />
         </div>
         <UpcomingPanel batches={batches} now={now} />
-        <ExportPanel draft={draft} />
-        <HowToPanel />
       </main>
     </div>
   )

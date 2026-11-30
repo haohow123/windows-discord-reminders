@@ -45,8 +45,18 @@ export interface DraftGroup {
   items: DraftItem[]
 }
 
+/** 目前清單從哪裡來，顯示在步驟 1 */
+export type DraftSource = { kind: "preset" } | { kind: "file"; name: string }
+
 export interface Draft {
   groups: DraftGroup[]
+  /** 舊版存下來的資料沒有這個欄位 */
+  source?: DraftSource
+}
+
+export function describeSource(source: DraftSource | undefined): string {
+  if (!source) return "上次在這個瀏覽器編輯的清單"
+  return source.kind === "preset" ? "楓之谷預設清單" : `匯入的 ${source.name}`
 }
 
 export const newId = () => Math.random().toString(36).slice(2, 10)
@@ -94,6 +104,7 @@ export function blankItem(now: LocalNow, overrides: Partial<DraftItem> = {}): Dr
 export function presetDraft(now: LocalNow): Draft {
   const item = (o: Partial<DraftItem>) => blankItem(now, { unverified: true, ...o })
   return {
+    source: { kind: "preset" },
     groups: [
       {
         id: newId(),
@@ -145,8 +156,9 @@ export function configToJson(config: ReminderConfig): string {
 }
 
 /** 匯入：config 必須已經通過 validateConfig（欄位名稱已轉小寫） */
-export function fromConfig(config: ReminderConfig, now: LocalNow): Draft {
+export function fromConfig(config: ReminderConfig, now: LocalNow, fileName = "reminders.json"): Draft {
   return {
+    source: { kind: "file", name: fileName },
     groups: config.groups.map((g) => ({
       id: newId(),
       name: g.name,
