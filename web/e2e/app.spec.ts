@@ -78,20 +78,16 @@ test("編輯：改成每 3 個月的最後一天，會出現開始月份，清�
   await expect(editor(page).getByRole("combobox", { name: "開始的月份" })).toContainText("2026 年 12 月")
   await expect(editor(page).getByText("開始算，之後每 3 個月一次")).toBeVisible()
 
-  // 「下次」照暫存的內容即時更新；清單要按了儲存才變
+  // 改了就直接生效：清單和「下次」一起更新
+  await expect(row(page, "每週 BOSS")).toContainText("每 3 個月的最後一天 22:00")
   const dates = editor(page).getByRole("listitem")
   await expect(dates.first()).toContainText("12/31（四） 22:00")
   await expect(dates.nth(1)).toContainText("3/31（三） 22:00")
   await expect(dates.first()).toContainText("同一則訊息還會有：【楓之谷】每日任務、每日 BOSS")
-  await expect(row(page, "每週 BOSS")).toContainText("每週三 22:00")
-  await expect(list(page).getByText("還沒儲存")).toBeVisible()
 
   await editor(page).scrollIntoViewIfNeeded()
   await page.screenshot({ path: info.outputPath("editor.png"), fullPage: true })
 
-  await list(page).getByRole("button", { name: "儲存" }).click()
-  await expect(editor(page)).toHaveCount(0)
-  await expect(row(page, "每週 BOSS")).toContainText("每 3 個月的最後一天 22:00")
 })
 
 test("下載的 reminders.json：清單裡的提醒全部寫出、一律寫 interval", async ({ page }) => {
@@ -143,61 +139,31 @@ test("匯入有錯的檔案：不取代清單，列出跟 install.ps1 一樣的�
   await expect(items(page)).toHaveCount(7)
 })
 
-test("表單有錯時不能儲存；修好就可以", async ({ page }) => {
+test("表單有錯時不能下載；修好就可以", async ({ page }) => {
   await open(page, /每日任務、每日 BOSS/)
   const name = editor(page).getByRole("textbox", { name: "提醒名稱" })
-  const save = list(page).getByRole("button", { name: "儲存" })
   await name.fill("每週 BOSS")
   await expect(editor(page).getByRole("alert")).toContainText("同一個群組裡已經有這個名稱")
-  await expect(save).toBeDisabled()
-  // 還沒儲存，清單本身沒有錯，照樣可以下載
-  await expect(downloadButton(page)).toBeEnabled()
+  await expect(downloadButton(page)).toBeDisabled()
+  // 兩個同名的提醒都要標出來
+  await expect(flow(page)).toContainText("有 2 個提醒要修正")
   await name.fill("每日任務")
-  await expect(save).toBeEnabled()
+  await expect(downloadButton(page)).toBeEnabled()
 })
-
-test("取消會丟掉這次的修改", async ({ page }) => {
-  await open(page, /每週 BOSS/)
-  await editor(page).getByRole("textbox", { name: "提醒名稱" }).fill("不要的名字")
-  await editor(page).getByLabel("時間").fill("08:00")
-  await list(page).getByRole("button", { name: "取消" }).click()
-  await expect(editor(page)).toHaveCount(0)
-  await expect(row(page, "每週 BOSS")).toContainText("每週三 22:00")
-  await expect(row(page, "不要的名字")).toHaveCount(0)
-})
-
-test("有還沒儲存的修改時，其他列的「編輯」不能按", async ({ page }) => {
-  await open(page, /每週 BOSS/)
-  // 儲存、取消、刪除在那一列的右上角
-  await expect(row(page, "每週 BOSS").getByRole("button", { name: "儲存" })).toBeVisible()
-  const other = list(page).getByRole("button", { name: /^黑魔法師/ })
-  await expect(other).toBeEnabled()
-  await editor(page).getByLabel("時間").fill("21:00")
-  await expect(other).toBeDisabled()
-  await list(page).getByRole("button", { name: "儲存" }).click()
-  await expect(other).toBeEnabled()
-})
-
-test("剛新增的提醒按「取消」就移除", async ({ page }) => {
-  await list(page).getByRole("button", { name: "新增提醒" }).click()
-  await expect(items(page)).toHaveCount(8)
-  await list(page).getByRole("button", { name: "取消" }).click()
-  await expect(items(page)).toHaveCount(7)
-  await expect(row(page, "新提醒")).toHaveCount(0)
-})
-
-test("刪除是實心的紅色按鈕", async ({ page }) => {
+test("刪除在展開區最下面，是實心的紅色按鈕", async ({ page }) => {
   await open(page, /黑魔法師/)
   const color = await list(page)
     .getByRole("button", { name: "刪除" })
     .evaluate((el) => getComputedStyle(el).backgroundColor)
   expect(color).toBe("rgb(220, 38, 38)")
+  const deleteBox = await list(page).getByRole("button", { name: "刪除" }).boundingBox()
+  const nextBox = await editor(page).getByRole("heading", { name: "下次" }).boundingBox()
+  expect(deleteBox!.y).toBeGreaterThan(nextBox!.y)
 })
 
-test("重新整理後，儲存過的修改還在", async ({ page }) => {
+test("重新整理後，修改還在", async ({ page }) => {
   await open(page, /每日任務、每日 BOSS/)
   await editor(page).getByRole("textbox", { name: "提醒名稱" }).fill("每日任務（已改）")
-  await list(page).getByRole("button", { name: "儲存" }).click()
   await page.reload()
   await expect(row(page, "每日任務（已改）")).toBeVisible()
 })
@@ -232,22 +198,24 @@ test("改用楓之谷預設：先確認，再換回預設項目", async ({ page 
   await expect(flow(page).getByText("已改用楓之谷預設清單。")).toBeVisible()
 })
 
-test("一開始全部收起；按「編輯」就在那一列底下展開，同時只展開一列", async ({ page }) => {
+test("一開始全部收起；點一列就在那一列底下展開、再點就收起，同時只展開一列", async ({ page }) => {
   await expect(editor(page)).toHaveCount(0)
 
   await open(page, /每週 BOSS/)
   const boss = row(page, "每週 BOSS")
   await expect(boss.getByRole("region", { name: "編輯提醒" })).toBeVisible()
-  await expect(boss.getByRole("button", { name: "儲存" })).toBeVisible()
+  await expect(list(page).getByRole("button", { name: /^每週 BOSS/ })).toHaveAttribute("aria-expanded", "true")
 
-  // 沒有改任何東西時，可以直接換編輯另一列
   await open(page, /終極怪物公園/)
   await expect(editor(page)).toHaveCount(1)
   await expect(row(page, "終極怪物公園").getByRole("region", { name: "編輯提醒" })).toBeVisible()
   await expect(boss.getByRole("region", { name: "編輯提醒" })).toHaveCount(0)
 
-  await list(page).getByRole("button", { name: "取消" }).click()
+  // 改過東西也可以直接收起，改的內容已經生效
+  await editor(page).getByLabel("時間").fill("21:00")
+  await open(page, /終極怪物公園/)
   await expect(editor(page)).toHaveCount(0)
+  await expect(row(page, "終極怪物公園")).toContainText("每週三 21:00")
 })
 
 
@@ -263,16 +231,3 @@ test("不要的提醒直接刪掉，就不會寫進 reminders.json", async ({ pa
   expect(json.groups[0].items.map((i: { name: string }) => i.name)).not.toContain("每週任務")
 })
 
-test("點展開中那一列的名稱就收起；有還沒儲存的修改時不會收起", async ({ page }) => {
-  await open(page, /每週 BOSS/)
-  const header = list(page).getByRole("button", { name: /^每週 BOSS/ })
-  await expect(header).toHaveAttribute("aria-expanded", "true")
-  await header.click()
-  await expect(editor(page)).toHaveCount(0)
-
-  await open(page, /每週 BOSS/)
-  await editor(page).getByLabel("時間").fill("21:00")
-  await expect(header).toBeDisabled()
-  await list(page).getByRole("button", { name: "取消" }).click()
-  await expect(editor(page)).toHaveCount(0)
-})

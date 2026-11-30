@@ -1,5 +1,5 @@
-import { useEffect, useId, useState, type ReactNode } from "react"
-import { Check, Trash2 } from "lucide-react"
+import { useId, useState } from "react"
+import { Trash2 } from "lucide-react"
 import { cn } from "cn"
 import {
   AlertDialog,
@@ -37,14 +37,9 @@ interface Props {
   group: DraftGroup
   item: DraftItem
   now: LocalNow
-  /** 儲存：寫回清單。勾選狀態由清單那一列管，不在這裡 */
-  onSave: (fields: Omit<DraftItem, "id">) => void
-  onCancel: () => void
+  /** 改了就直接寫回清單（跟 Discord 的設定頁一樣，沒有儲存按鈕） */
+  onChange: (patch: Partial<DraftItem>) => void
   onDelete: () => void
-  /** 有沒有還沒儲存的修改，讓清單暫停其他列的「編輯」 */
-  onDirtyChange: (dirty: boolean) => void
-  /** 畫出那一列（勾選框、名稱）；actions 是要放在右上角的按鈕 */
-  renderRow: (actions: ReactNode, dirty: boolean) => ReactNode
 }
 
 const EVERY_ITEMS = (Object.keys(EVERY_LABEL) as Every[]).map((value) => ({ value, label: EVERY_LABEL[value] }))
@@ -106,74 +101,17 @@ function SlotSelect({
 const companionText = (o: Occurrence) => o.companions.map((c) => `【${c.group}】${c.name}`).join("、")
 
 /** 清單裡展開的那一列：直接在原地修改 */
-export function ItemEditor({ id, draft, group, item: saved, now, onSave, onCancel, onDelete, onDirtyChange, renderRow }: Props) {
-  // 編輯的是暫存副本，按「儲存」才寫回清單
-  const [staged, setStaged] = useState(saved)
-  const item = staged
-  const onChange = (patch: Partial<DraftItem>) =>
-    setStaged((prev) => ({ ...prev, ...patch }))
-  const dirty = (Object.keys(staged) as (keyof DraftItem)[]).some((k) => staged[k] !== saved[k])
-
-  useEffect(() => onDirtyChange(dirty), [dirty]) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => () => onDirtyChange(false), []) // eslint-disable-line react-hooks/exhaustive-deps
-
-  function save() {
-    const { id: _id, ...fields } = staged
-    onSave(fields)
-  }
+export function ItemEditor({ id, draft, group, item, now, onChange, onDelete }: Props) {
   const nameId = useId()
   const errorsId = useId()
   const [confirmDelete, setConfirmDelete] = useState(false)
 
-  // 預覽用暫存的內容，讓「下次」和「同一則訊息」邊改邊更新
-  const siblings = group.items.map((i) => (i.id === item.id ? item : i))
-  const previewDraft: Draft = { ...draft, groups: draft.groups.map((g) => (g.id === group.id ? { ...g, items: siblings } : g)) }
-  const errors = fieldErrors(item, siblings)
+  const errors = fieldErrors(item, group.items)
   const broken = hasErrors(errors)
-  const occurrences = broken ? [] : upcomingFor(item, group.name, previewDraft, now, 3)
+  const occurrences = broken ? [] : upcomingFor(item, group.name, draft, now, 3)
   const errorList = Object.values(errors)
 
-  // 刪除、取消、儲存放在那一列的右上角（原本「編輯」按鈕的位置）
-  const actions = (
-    <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-1.5">
-      <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
-        <AlertDialogTrigger render={<Button size="sm" className="bg-danger-solid text-white hover:bg-danger-solid/85" />}>
-          <Trash2 data-icon="inline-start" />
-          刪除
-        </AlertDialogTrigger>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>刪除「{item.name || "未命名"}」？</AlertDialogTitle>
-            <AlertDialogDescription>刪除後沒辦法復原。只是暫時不想提醒的話，取消勾選就好。</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>取消</AlertDialogCancel>
-            <AlertDialogAction
-              className="bg-danger-solid text-white hover:bg-danger-solid/85"
-              onClick={() => {
-                setConfirmDelete(false)
-                onDelete()
-              }}
-            >
-              刪除
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-      <span className="w-1" aria-hidden />
-      <Button variant="outline" size="sm" onClick={onCancel}>
-        取消
-      </Button>
-      <Button size="sm" onClick={save} disabled={broken}>
-        <Check data-icon="inline-start" />
-        儲存
-      </Button>
-    </div>
-  )
-
   return (
-    <>
-      {renderRow(actions, dirty)}
     <section id={id} aria-label="編輯提醒" className="mt-2 flex flex-col gap-4 rounded-lg border border-rim bg-ink/60 p-4">
       {/* 名稱：Discord 上會看到的那一行 */}
       <div className="flex flex-col gap-1">
@@ -329,7 +267,33 @@ export function ItemEditor({ id, draft, group, item: saved, now, onSave, onCance
         </div>
       ) : null}
 
+      {/* 刪除放在最下面，跟 Discord 的設定頁一樣 */}
+      <div className="border-t border-rim/60 pt-3">
+        <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
+          <AlertDialogTrigger render={<Button size="sm" className="bg-danger-solid text-white hover:bg-danger-solid/85" />}>
+            <Trash2 data-icon="inline-start" />
+            刪除
+          </AlertDialogTrigger>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>刪除「{item.name || "未命名"}」？</AlertDialogTitle>
+              <AlertDialogDescription>刪除後沒辦法復原，也不會再寫進 reminders.json。</AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>取消</AlertDialogCancel>
+              <AlertDialogAction
+                className="bg-danger-solid text-white hover:bg-danger-solid/85"
+                onClick={() => {
+                  setConfirmDelete(false)
+                  onDelete()
+                }}
+              >
+                刪除
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      </div>
     </section>
-    </>
   )
 }
