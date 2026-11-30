@@ -3,3 +3,7 @@ reminders.json
 reminders.log
 reminders.installed.json
 reminders.installed.json.tmp
+
+# superpowers design docs, plans and execution workspaces stay local
+docs/superpowers/
+.superpowers/
