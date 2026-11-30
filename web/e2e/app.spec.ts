@@ -33,9 +33,8 @@ const open = (page: Page, name: RegExp) =>
   list(page).getByRole("button", { name: new RegExp(`^(編輯|收起)「${name.source}`) }).click()
 const downloadButton = (page: Page) => flow(page).getByRole("button", { name: "下載 reminders.json" })
 
-test("預設清單：楓之谷的項目都標成未核對，接下來 7 天會合併同時間的提醒", async ({ page }, info) => {
+test("預設清單：楓之谷的項目，接下來 7 天會合併同時間的提醒", async ({ page }, info) => {
   await expect(items(page)).toHaveCount(7)
-  await expect(items(page).getByText("未核對", { exact: true })).toHaveCount(7)
   await expect(list(page).getByRole("checkbox", { checked: true })).toHaveCount(6)
   await expect(list(page)).toContainText("已勾選 6 / 7")
   await expect(flow(page)).toContainText("目前是楓之谷預設清單")
@@ -119,7 +118,6 @@ test("匯入 reminders.example.json：先確認，再取代清單", async ({ pag
   await dialog.getByRole("button", { name: "匯入" }).click()
 
   await expect(items(page)).toHaveCount(5)
-  await expect(items(page).getByText("未核對", { exact: true })).toHaveCount(0)
   await expect(flow(page).getByText("已匯入 reminders.example.json。")).toBeVisible()
   await expect(flow(page)).toContainText("目前是匯入的 reminders.example.json")
 
@@ -251,19 +249,6 @@ test("一開始全部收起；按「編輯」就在那一列底下展開，同�
 
   await list(page).getByRole("button", { name: "取消" }).click()
   await expect(editor(page)).toHaveCount(0)
-})
-
-test("儲存時改了時間就拿掉「未核對」；只改名稱不會", async ({ page }) => {
-  await open(page, /每週 BOSS/)
-  await editor(page).getByRole("textbox", { name: "提醒名稱" }).fill("每週 BOSS（改名）")
-  await list(page).getByRole("button", { name: "儲存" }).click()
-  await expect(row(page, "每週 BOSS（改名）")).toContainText("未核對")
-
-  await open(page, /每週 BOSS（改名）/)
-  await editor(page).getByLabel("時間").fill("21:00")
-  await list(page).getByRole("button", { name: "儲存" }).click()
-  await expect(row(page, "每週 BOSS（改名）")).toContainText("每週三 21:00")
-  await expect(row(page, "每週 BOSS（改名）")).not.toContainText("未核對")
 })
 
 test("編輯中勾選或取消那一列，儲存後不會被蓋掉", async ({ page }) => {

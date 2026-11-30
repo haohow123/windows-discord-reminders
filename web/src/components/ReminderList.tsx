@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react"
-import { CircleHelp, FolderPlus, Pencil, Plus, ScrollText, Trash2 } from "lucide-react"
+import { FolderPlus, Pencil, Plus, ScrollText, Trash2 } from "lucide-react"
 import { cn } from "cn"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -54,14 +54,7 @@ function RowLabel({
         <span className={cn("w-full truncate font-medium", !item.enabled && "text-text-dim")}>{item.name || "（未命名）"}</span>
         <span className="font-display text-sm text-text-dim tabular-nums">{describeItem(item)}</span>
       </span>
-      {broken ? (
-        <span className="shrink-0 text-xs font-medium text-destructive">要修正</span>
-      ) : item.unverified ? (
-        <span className="unverified inline-flex shrink-0 items-center gap-0.5 rounded px-1 text-xs">
-          <CircleHelp className="size-3" aria-hidden />
-          未核對
-        </span>
-      ) : null}
+      {broken ? <span className="shrink-0 text-xs font-medium text-destructive">要修正</span> : null}
     </label>
   )
 }
@@ -93,12 +86,7 @@ export function ReminderList(props: Props) {
       }
     >
       <p className="mb-4 text-sm text-text-dim">
-        點一列就能勾選或取消，勾選的提醒才會寫進 reminders.json。要改時間，按右邊的「編輯」。標著
-        <span className="unverified mx-1 inline-flex items-center gap-0.5 rounded px-1 text-xs">
-          <CircleHelp className="size-3" aria-hidden />
-          未核對
-        </span>
-        的是預設項目，重置時間還沒對照遊戲內確認過；改過時間後標記就會拿掉。
+        點一列就能勾選或取消，勾選的提醒才會寫進 reminders.json。要改時間，按右邊的「編輯」。
       </p>
 
       <div ref={listRef} className="flex flex-col gap-5">

@@ -103,9 +103,6 @@ function SlotSelect({
   )
 }
 
-/** 改了這些欄位，就表示使用者已經照自己的情況設好時間，「未核對」標記自動拿掉 */
-const TIMING_FIELDS: (keyof DraftItem)[] = ["every", "interval", "weekday", "day", "time", "startDate", "startMonth"]
-
 const companionText = (o: Occurrence) => o.companions.map((c) => `【${c.group}】${c.name}`).join("、")
 
 /** 清單裡展開的那一列：直接在原地修改 */
@@ -114,7 +111,7 @@ export function ItemEditor({ id, draft, group, item: saved, now, onSave, onCance
   const [staged, setStaged] = useState(saved)
   const item: DraftItem = { ...staged, enabled: saved.enabled }
   const onChange = (patch: Partial<DraftItem>) =>
-    setStaged((prev) => ({ ...prev, ...patch, ...(TIMING_FIELDS.some((k) => k in patch) ? { unverified: false } : {}) }))
+    setStaged((prev) => ({ ...prev, ...patch }))
   const dirty = (Object.keys(staged) as (keyof DraftItem)[]).some((k) => k !== "enabled" && staged[k] !== saved[k])
 
   useEffect(() => onDirtyChange(dirty), [dirty]) // eslint-disable-line react-hooks/exhaustive-deps

@@ -61,20 +61,19 @@ describe("匯入", () => {
     const draft = fromConfig(parsed.value as ReminderConfig, now)
     expect(JSON.parse(configToJson(toConfig(draft)))).toEqual(JSON.parse(example))
   })
-  it("匯入的提醒都是已勾選、已核對", () => {
+  it("匯入的提醒都是已勾選", () => {
     const draft = fromConfig(parseConfigText(example).value as ReminderConfig, now)
-    expect(draft.groups[0]!.items.every((i) => i.enabled && !i.unverified)).toBe(true)
+    expect(draft.groups[0]!.items.every((i) => i.enabled)).toBe(true)
   })
 })
 
 describe("預設清單", () => {
-  it("可以直接匯出，而且都標成未核對", () => {
+  it("可以直接匯出", () => {
     const draft = presetDraft(now)
     expect(exportErrors(draft)).toEqual([])
     for (const g of draft.groups) {
       for (const i of g.items) {
         expect(fieldErrors(i, g.items)).toEqual({})
-        expect(i.unverified).toBe(true)
       }
     }
   })

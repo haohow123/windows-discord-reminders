@@ -150,12 +150,6 @@
   .slot[data-invalid="true"] {
     border-color: var(--danger);
   }
-
-  /* 「未核對」：金色虛線框，像還沒接的任務 */
-  .unverified {
-    border: 1px dashed var(--gold);
-    color: var(--gold);
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {

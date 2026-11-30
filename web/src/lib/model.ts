@@ -22,8 +22,6 @@ export interface DraftItem {
   id: string
   /** 有勾選才會匯出 */
   enabled: boolean
-  /** 預設項目的重置時間還沒對照遊戲內確認 */
-  unverified: boolean
   name: string
   every: Every
   /** 輸入框裡的文字，匯出時才轉成整數 */
@@ -82,7 +80,6 @@ export function blankItem(now: LocalNow, overrides: Partial<DraftItem> = {}): Dr
   return {
     id: newId(),
     enabled: true,
-    unverified: false,
     name: "",
     every: "day",
     interval: "1",
@@ -98,11 +95,11 @@ export function blankItem(now: LocalNow, overrides: Partial<DraftItem> = {}): Dr
 }
 
 /**
- * 預設清單：楓之谷的重置時間草稿。都標成「未核對」，
+ * 預設清單：楓之谷的重置時間草稿，是網路上查來的，可能跟遊戲內不同（步驟 1 有提醒）。
  * 來源和可信度見 docs/superpowers/specs/2026-11-30-reminders-notes.md 的「楓之谷的重置項目」。
  */
 export function presetDraft(now: LocalNow): Draft {
-  const item = (o: Partial<DraftItem>) => blankItem(now, { unverified: true, ...o })
+  const item = (o: Partial<DraftItem>) => blankItem(now, o)
   return {
     source: { kind: "preset" },
     groups: [
