@@ -232,10 +232,10 @@ describe("跟 PowerShell 5.1 的 ConvertFrom-Json 一致", () => {
   it("__proto__ 也算不允許的欄位", () => {
     expect(errorsOf('{"groups":[],"__proto__":1}')).toEqual(["設定檔：__proto__ 不是允許的欄位"])
   })
-  it("只有一個元素的陣列會被拆開；空陣列和多個元素的陣列仍然是錯的", () => {
+  it("只有一個元素的陣列會被拆開；空陣列仍然是錯的，多個物件的陣列提示要包一層 groups", () => {
     expect(errorsOf('[{"groups":[]}]')).toEqual([])
     expectMatch(/最上層必須是物件/, errorsOf("[]"))
-    expectMatch(/最上層必須是物件/, errorsOf('[{"groups":[]},{"groups":[]}]'))
+    expectMatch(/最外層要寫成/, errorsOf('[{"groups":[]},{"groups":[]}]'))
   })
 })
 

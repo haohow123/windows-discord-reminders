@@ -35,6 +35,60 @@
   ]
  },
  {
+  "label": "groups array without wrapper, one group (user paste 2026-12-01)",
+  "json": "[{\"name\":\"楓之谷\",\"items\":[{\"name\":\"每日任務\",\"every\":\"day\",\"interval\":1,\"time\":\"22:00\"},{\"name\":\"每週 BOSS\",\"every\":\"week\",\"interval\":1,\"weekday\":\"wed\",\"time\":\"22:00\"},{\"name\":\"終極怪物公園\",\"every\":\"week\",\"interval\":1,\"weekday\":\"wed\",\"time\":\"22:00\",\"start\":\"2026-12-01\",\"end\":\"2026-12-02\"},{\"name\":\"史詩副本 bonus 獎勵\",\"every\":\"week\",\"interval\":1,\"weekday\":\"wed\",\"time\":\"22:00\"},{\"name\":\"公會內容（ 水道 、 旗幟 、 公會任務 ）\",\"every\":\"week\",\"interval\":1,\"weekday\":\"wed\",\"time\":\"22:00\"},{\"name\":\"黑魔法師\",\"every\":\"month\",\"interval\":1,\"day\":\"last\",\"time\":\"00:00\"},{\"name\":\"賣結晶石\",\"every\":\"week\",\"interval\":1,\"weekday\":\"wed\",\"time\":\"22:00\"},{\"name\":\"紅月\",\"every\":\"week\",\"interval\":1,\"weekday\":\"wed\",\"time\":\"22:00\"},{\"name\":\"師徒商店\",\"every\":\"week\",\"interval\":1,\"weekday\":\"wed\",\"time\":\"22:00\"},{\"name\":\"每周 3000 隻\",\"every\":\"week\",\"interval\":1,\"weekday\":\"wed\",\"time\":\"22:00\"},{\"name\":\"用完氣息\",\"every\":\"week\",\"interval\":1,\"weekday\":\"wed\",\"time\":\"22:00\"},{\"name\":\"GamaPlay 簽到幣花完\",\"every\":\"month\",\"interval\":1,\"day\":\"last\",\"time\":\"12:00\"},{\"name\":\"里程花完\",\"every\":\"month\",\"interval\":1,\"day\":\"last\",\"time\":\"00:00\"}]}]",
+  "errors": [
+   "設定檔：最外層要寫成 {\"groups\": [...]}，把群組放進 groups 陣列裡（參考 reminders.example.json）"
+  ]
+ },
+ {
+  "label": "groups array without wrapper, two groups",
+  "json": "[{\"name\":\"A\",\"items\":[]},{\"name\":\"B\",\"items\":[]}]",
+  "errors": [
+   "設定檔：最外層要寫成 {\"groups\": [...]}，把群組放進 groups 陣列裡（參考 reminders.example.json）"
+  ]
+ },
+ {
+  "label": "groups array without wrapper, keys in other case",
+  "json": "[{\"Name\":\"A\",\"Items\":[]},{\"name\":\"B\",\"ITEMS\":[]}]",
+  "errors": [
+   "設定檔：最外層要寫成 {\"groups\": [...]}，把群組放進 groups 陣列裡（參考 reminders.example.json）"
+  ]
+ },
+ {
+  "label": "single group object without wrapper",
+  "json": "{\"name\":\"楓之谷\",\"items\":[]}",
+  "errors": [
+   "設定檔：最外層要寫成 {\"groups\": [...]}，把群組放進 groups 陣列裡（參考 reminders.example.json）"
+  ]
+ },
+ {
+  "label": "top-level array of two configs",
+  "json": "[{\"groups\":[]},{\"groups\":[]}]",
+  "errors": [
+   "設定檔：最外層要寫成 {\"groups\": [...]}，把群組放進 groups 陣列裡（參考 reminders.example.json）"
+  ]
+ },
+ {
+  "label": "top-level array with one config is unwrapped",
+  "json": "[{\"groups\":[]}]",
+  "errors": []
+ },
+ {
+  "label": "top-level array that is not groups",
+  "json": "[1,2]",
+  "errors": [
+   "設定檔：最上層必須是物件"
+  ]
+ },
+ {
+  "label": "groups array without wrapper, one group missing items",
+  "json": "[{\"name\":\"A\",\"items\":[]},{\"name\":\"B\"}]",
+  "errors": [
+   "設定檔：最外層要寫成 {\"groups\": [...]}，把群組放進 groups 陣列裡（參考 reminders.example.json）"
+  ]
+ },
+ {
   "label": "unknown top-level field keeps its spelling",
   "json": "{\"groups\":[],\"Extra\":1}",
   "errors": [

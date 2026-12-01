@@ -111,7 +111,13 @@ function Test-ReminderItem {
 function Test-ReminderConfig {
     param([Parameter(Mandatory)][AllowNull()][AllowEmptyString()]$Config)
     $errors = New-Object System.Collections.Generic.List[string]
+    $wrapperHint = '設定檔：最外層要寫成 {"groups": [...]}，把群組放進 groups 陣列裡（參考 reminders.example.json）'
 
+    if ($Config -is [array] -and $Config.Count -gt 0 -and
+        @($Config | Where-Object { $_ -isnot [System.Management.Automation.PSCustomObject] }).Count -eq 0) {
+        $errors.Add($wrapperHint)
+        return $errors.ToArray()
+    }
     if ($null -eq $Config -or $Config -isnot [System.Management.Automation.PSCustomObject]) {
         $errors.Add('設定檔：最上層必須是物件')
         return $errors.ToArray()
@@ -122,7 +128,7 @@ function Test-ReminderConfig {
         return $errors.ToArray()
     }
     if ($top -notcontains 'groups') {
-        $errors.Add('設定檔：缺少 groups 陣列')
+        if ($top -contains 'items') { $errors.Add($wrapperHint) } else { $errors.Add('設定檔：缺少 groups 陣列') }
         return $errors.ToArray()
     }
     foreach ($p in $top) {

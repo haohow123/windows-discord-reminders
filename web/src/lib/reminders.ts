@@ -308,6 +308,11 @@ export function validateItem(item: JsonObject, prefix: string, errors: string[])
 
 export function validateConfig(config: unknown): string[] {
   const errors: string[] = []
+  const wrapperHint = '設定檔：最外層要寫成 {"groups": [...]}，把群組放進 groups 陣列裡（參考 reminders.example.json）'
+  if (Array.isArray(config) && config.length > 0 && config.every(isObject)) {
+    errors.push(wrapperHint)
+    return errors
+  }
   if (!isObject(config)) {
     errors.push("設定檔：最上層必須是物件")
     return errors
@@ -318,7 +323,7 @@ export function validateConfig(config: unknown): string[] {
     return errors
   }
   if (!top.includes("groups")) {
-    errors.push("設定檔：缺少 groups 陣列")
+    errors.push(top.includes("items") ? wrapperHint : "設定檔：缺少 groups 陣列")
     return errors
   }
   for (const p of top) {
