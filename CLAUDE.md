@@ -34,3 +34,5 @@ main 有分支保護，所有修改都透過 PR。
 - 整合測試：`powershell -NoProfile -ExecutionPolicy Bypass -File tests\integration-tests.ps1`。會在工作排程器建立再刪除 `\windows-discord-reminders-test\`；跑完要確認這個資料夾已經不在了。
 - 測試只能用假的 webhook（`http://127.0.0.1:9/`）和暫存的 `.env`、log、快照路徑，不能讀本機的 `.env`。
 - `send.ps1 -Test` 和 `send.ps1 -Time … -Date …` 會真的發訊息到使用者的頻道。執行前要先問使用者。
+- 網頁（`web/`）：`npm run typecheck`、`npm test`（vitest）、`npm run test:e2e`（Playwright，用自己下載的 Chromium，不要用使用者正在用的瀏覽器）。
+- `web/src/lib/reminders.ts` 是 `lib.ps1` 規則的 TypeScript 版，錯誤訊息一字不差。改其中一邊的規則時，兩邊要一起改，並在 `tests/due-cases.json` 加案例。

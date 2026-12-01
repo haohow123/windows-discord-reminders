@@ -1,0 +1,328 @@
+[
+ {
+  "label": "empty file",
+  "json": "",
+  "errors": [
+   "設定檔：最上層必須是物件"
+  ]
+ },
+ {
+  "label": "top-level null",
+  "json": "null",
+  "errors": [
+   "設定檔：最上層必須是物件"
+  ]
+ },
+ {
+  "label": "top-level empty array",
+  "json": "[]",
+  "errors": [
+   "設定檔：最上層必須是物件"
+  ]
+ },
+ {
+  "label": "old reminders format",
+  "json": "{\"reminders\":[]}",
+  "errors": [
+   "設定檔：格式已改成 groups，請參考 reminders.example.json"
+  ]
+ },
+ {
+  "label": "missing groups",
+  "json": "{}",
+  "errors": [
+   "設定檔：缺少 groups 陣列"
+  ]
+ },
+ {
+  "label": "unknown top-level field keeps its spelling",
+  "json": "{\"groups\":[],\"Extra\":1}",
+  "errors": [
+   "設定檔：Extra 不是允許的欄位"
+  ]
+ },
+ {
+  "label": "groups not an array",
+  "json": "{\"groups\":{}}",
+  "errors": [
+   "設定檔：groups 必須是陣列"
+  ]
+ },
+ {
+  "label": "group not an object",
+  "json": "{\"groups\":[1]}",
+  "errors": [
+   "第 1 個群組：必須是物件"
+  ]
+ },
+ {
+  "label": "group missing name",
+  "json": "{\"groups\":[{\"items\":[]}]}",
+  "errors": [
+   "第 1 個群組：name 必填"
+  ]
+ },
+ {
+  "label": "group name blank",
+  "json": "{\"groups\":[{\"name\":\" \",\"items\":[]}]}",
+  "errors": [
+   "第 1 個群組：name 必須是非空字串"
+  ]
+ },
+ {
+  "label": "group name with tab",
+  "json": "{\"groups\":[{\"name\":\"a\\tb\",\"items\":[]}]}",
+  "errors": [
+   "第 1 個群組：name 不可包含控制字元（換行、tab 等）"
+  ]
+ },
+ {
+  "label": "duplicate group name",
+  "json": "{\"groups\":[{\"name\":\"g\",\"items\":[]},{\"name\":\"g\",\"items\":[]}]}",
+  "errors": [
+   "第 2 個群組：name 與第 1 個群組重複"
+  ]
+ },
+ {
+  "label": "group names differ in case",
+  "json": "{\"groups\":[{\"name\":\"g\",\"items\":[]},{\"name\":\"G\",\"items\":[]}]}",
+  "errors": []
+ },
+ {
+  "label": "group missing items",
+  "json": "{\"groups\":[{\"name\":\"g\"}]}",
+  "errors": [
+   "第 1 個群組：items 必填"
+  ]
+ },
+ {
+  "label": "group items not an array",
+  "json": "{\"groups\":[{\"name\":\"g\",\"items\":{}}]}",
+  "errors": [
+   "第 1 個群組：items 必須是陣列"
+  ]
+ },
+ {
+  "label": "unknown group field",
+  "json": "{\"groups\":[{\"name\":\"g\",\"items\":[],\"foo\":1}]}",
+  "errors": [
+   "第 1 個群組：foo 不是允許的欄位"
+  ]
+ },
+ {
+  "label": "item not an object",
+  "json": "{\"groups\":[{\"name\":\"g\",\"items\":[1]}]}",
+  "errors": [
+   "g 第 1 項：必須是物件"
+  ]
+ },
+ {
+  "label": "item missing name",
+  "json": "{\"groups\":[{\"name\":\"g\",\"items\":[{\"every\":\"day\",\"time\":\"22:00\"}]}]}",
+  "errors": [
+   "g 第 1 項：name 必填"
+  ]
+ },
+ {
+  "label": "item name not a string",
+  "json": "{\"groups\":[{\"name\":\"g\",\"items\":[{\"name\":1,\"every\":\"day\",\"time\":\"22:00\"}]}]}",
+  "errors": [
+   "g 第 1 項：name 必須是非空字串"
+  ]
+ },
+ {
+  "label": "item name with newline",
+  "json": "{\"groups\":[{\"name\":\"g\",\"items\":[{\"name\":\"a\\nb\",\"every\":\"day\",\"time\":\"22:00\"}]}]}",
+  "errors": [
+   "g 第 1 項：name 不可包含控制字元（換行、tab 等）"
+  ]
+ },
+ {
+  "label": "item missing every",
+  "json": "{\"groups\":[{\"name\":\"g\",\"items\":[{\"name\":\"n\",\"time\":\"22:00\"}]}]}",
+  "errors": [
+   "g 第 1 項：every 必填"
+  ]
+ },
+ {
+  "label": "every is case sensitive",
+  "json": "{\"groups\":[{\"name\":\"g\",\"items\":[{\"name\":\"n\",\"every\":\"Day\",\"time\":\"22:00\"}]}]}",
+  "errors": [
+   "g 第 1 項：every 必須是 day、week 或 month"
+  ]
+ },
+ {
+  "label": "item missing time",
+  "json": "{\"groups\":[{\"name\":\"g\",\"items\":[{\"name\":\"n\",\"every\":\"day\"}]}]}",
+  "errors": [
+   "g 第 1 項：time 必填"
+  ]
+ },
+ {
+  "label": "time out of range",
+  "json": "{\"groups\":[{\"name\":\"g\",\"items\":[{\"name\":\"n\",\"every\":\"day\",\"time\":\"25:00\"}]}]}",
+  "errors": [
+   "g 第 1 項：time 格式必須是 HH:mm（24 小時制）"
+  ]
+ },
+ {
+  "label": "time without leading zero",
+  "json": "{\"groups\":[{\"name\":\"g\",\"items\":[{\"name\":\"n\",\"every\":\"day\",\"time\":\"7:05\"}]}]}",
+  "errors": [
+   "g 第 1 項：time 格式必須是 HH:mm（24 小時制）"
+  ]
+ },
+ {
+  "label": "week missing weekday",
+  "json": "{\"groups\":[{\"name\":\"g\",\"items\":[{\"name\":\"n\",\"every\":\"week\",\"time\":\"22:00\"}]}]}",
+  "errors": [
+   "g 第 1 項：weekday 必填（every=week）"
+  ]
+ },
+ {
+  "label": "bad weekday",
+  "json": "{\"groups\":[{\"name\":\"g\",\"items\":[{\"name\":\"n\",\"every\":\"week\",\"time\":\"22:00\",\"weekday\":\"wednesday\"}]}]}",
+  "errors": [
+   "g 第 1 項：weekday 必須是 mon tue wed thu fri sat sun 其中之一"
+  ]
+ },
+ {
+  "label": "weekday on a daily item",
+  "json": "{\"groups\":[{\"name\":\"g\",\"items\":[{\"name\":\"n\",\"every\":\"day\",\"time\":\"22:00\",\"weekday\":\"wed\"}]}]}",
+  "errors": [
+   "g 第 1 項：weekday 只能用在 every=week"
+  ]
+ },
+ {
+  "label": "month missing day",
+  "json": "{\"groups\":[{\"name\":\"g\",\"items\":[{\"name\":\"n\",\"every\":\"month\",\"time\":\"12:00\"}]}]}",
+  "errors": [
+   "g 第 1 項：day 必填（every=month）"
+  ]
+ },
+ {
+  "label": "day zero",
+  "json": "{\"groups\":[{\"name\":\"g\",\"items\":[{\"name\":\"n\",\"every\":\"month\",\"time\":\"12:00\",\"day\":0}]}]}",
+  "errors": [
+   "g 第 1 項：day 必須是 1 到 31 的整數或 \"last\""
+  ]
+ },
+ {
+  "label": "day as unknown word",
+  "json": "{\"groups\":[{\"name\":\"g\",\"items\":[{\"name\":\"n\",\"every\":\"month\",\"time\":\"12:00\",\"day\":\"first\"}]}]}",
+  "errors": [
+   "g 第 1 項：day 必須是 1 到 31 的整數或 \"last\""
+  ]
+ },
+ {
+  "label": "day on a weekly item",
+  "json": "{\"groups\":[{\"name\":\"g\",\"items\":[{\"name\":\"n\",\"every\":\"week\",\"weekday\":\"wed\",\"time\":\"12:00\",\"day\":1}]}]}",
+  "errors": [
+   "g 第 1 項：day 只能用在 every=month"
+  ]
+ },
+ {
+  "label": "interval zero",
+  "json": "{\"groups\":[{\"name\":\"g\",\"items\":[{\"name\":\"n\",\"every\":\"day\",\"time\":\"22:00\",\"interval\":0,\"start\":\"2026-12-01\"}]}]}",
+  "errors": [
+   "g 第 1 項：interval 必須是 1 到 99 的整數"
+  ]
+ },
+ {
+  "label": "interval as string",
+  "json": "{\"groups\":[{\"name\":\"g\",\"items\":[{\"name\":\"n\",\"every\":\"day\",\"time\":\"22:00\",\"interval\":\"2\",\"start\":\"2026-12-01\"}]}]}",
+  "errors": [
+   "g 第 1 項：interval 必須是 1 到 99 的整數"
+  ]
+ },
+ {
+  "label": "interval written as 2.0",
+  "json": "{\"groups\":[{\"name\":\"g\",\"items\":[{\"name\":\"n\",\"every\":\"day\",\"time\":\"22:00\",\"interval\":2.0,\"start\":\"2026-12-01\"}]}]}",
+  "errors": [
+   "g 第 1 項：interval 必須是 1 到 99 的整數"
+  ]
+ },
+ {
+  "label": "day written as 15.0",
+  "json": "{\"groups\":[{\"name\":\"g\",\"items\":[{\"name\":\"n\",\"every\":\"month\",\"time\":\"22:00\",\"day\":15.0}]}]}",
+  "errors": [
+   "g 第 1 項：day 必須是 1 到 31 的整數或 \"last\""
+  ]
+ },
+ {
+  "label": "interval above 1 without start",
+  "json": "{\"groups\":[{\"name\":\"g\",\"items\":[{\"name\":\"n\",\"every\":\"week\",\"interval\":2,\"weekday\":\"wed\",\"time\":\"22:00\"}]}]}",
+  "errors": [
+   "g 第 1 項：start 必填（interval 大於 1 時要指定從哪天開始算）"
+  ]
+ },
+ {
+  "label": "month start with a day",
+  "json": "{\"groups\":[{\"name\":\"g\",\"items\":[{\"name\":\"n\",\"every\":\"month\",\"day\":1,\"time\":\"12:00\",\"start\":\"2026-12-01\"}]}]}",
+  "errors": [
+   "g 第 1 項：start 格式必須是 yyyy-MM（例如 2026-12）"
+  ]
+ },
+ {
+  "label": "start that does not exist",
+  "json": "{\"groups\":[{\"name\":\"g\",\"items\":[{\"name\":\"n\",\"every\":\"day\",\"time\":\"12:00\",\"start\":\"2026-02-30\"}]}]}",
+  "errors": [
+   "g 第 1 項：start 格式必須是 yyyy-MM-dd，且是真正存在的日期"
+  ]
+ },
+ {
+  "label": "end not a date",
+  "json": "{\"groups\":[{\"name\":\"g\",\"items\":[{\"name\":\"n\",\"every\":\"day\",\"time\":\"12:00\",\"end\":\"soon\"}]}]}",
+  "errors": [
+   "g 第 1 項：end 格式必須是 yyyy-MM-dd，且是真正存在的日期"
+  ]
+ },
+ {
+  "label": "end before start",
+  "json": "{\"groups\":[{\"name\":\"g\",\"items\":[{\"name\":\"n\",\"every\":\"day\",\"time\":\"12:00\",\"start\":\"2026-12-10\",\"end\":\"2026-12-09\"}]}]}",
+  "errors": [
+   "g 第 1 項：end 不可早於 start"
+  ]
+ },
+ {
+  "label": "end before month start",
+  "json": "{\"groups\":[{\"name\":\"g\",\"items\":[{\"name\":\"n\",\"every\":\"month\",\"day\":1,\"time\":\"12:00\",\"start\":\"2026-12\",\"end\":\"2026-11-30\"}]}]}",
+  "errors": [
+   "g 第 1 項：end 不可早於 start"
+  ]
+ },
+ {
+  "label": "duplicate item name",
+  "json": "{\"groups\":[{\"name\":\"g\",\"items\":[{\"name\":\"n\",\"every\":\"day\",\"time\":\"22:00\"},{\"name\":\"n\",\"every\":\"day\",\"time\":\"22:00\"}]}]}",
+  "errors": [
+   "g 第 2 項：name 與第 1 項重複"
+  ]
+ },
+ {
+  "label": "unknown item field keeps its spelling",
+  "json": "{\"groups\":[{\"name\":\"g\",\"items\":[{\"Name\":\"n\",\"every\":\"week\",\"time\":\"22:00\",\"weekday\":\"wed\",\"Weekdays\":\"wed\"}]}]}",
+  "errors": [
+   "g 第 1 項：Weekdays 不是允許的欄位"
+  ]
+ },
+ {
+  "label": "several errors in one item",
+  "json": "{\"groups\":[{\"name\":\"g\",\"items\":[{\"name\":\"\",\"every\":\"Day\",\"time\":\"99:99\",\"interval\":100}]}]}",
+  "errors": [
+   "g 第 1 項：name 必須是非空字串",
+   "g 第 1 項：every 必須是 day、week 或 month",
+   "g 第 1 項：time 格式必須是 HH:mm（24 小時制）",
+   "g 第 1 項：interval 必須是 1 到 99 的整數"
+  ]
+ },
+ {
+  "label": "one-element top-level array",
+  "json": "[{\"groups\":[]}]",
+  "errors": []
+ },
+ {
+  "label": "valid example",
+  "json": "{\r\n  \"groups\": [\r\n    {\r\n      \"name\": \"楓之谷\",\r\n      \"items\": [\r\n        { \"name\": \"每日任務\", \"every\": \"day\", \"interval\": 1, \"time\": \"22:00\" },\r\n        { \"name\": \"每週 Boss\", \"every\": \"week\", \"interval\": 1, \"weekday\": \"wed\", \"time\": \"22:00\" },\r\n        { \"name\": \"Happy Day 最後一天\", \"every\": \"month\", \"interval\": 1, \"day\": \"last\", \"time\": \"20:00\" },\r\n        { \"name\": \"Happy Day硬幣要用光\", \"every\": \"month\", \"interval\": 3, \"day\": \"last\", \"time\": \"20:00\", \"start\": \"2026-12\" },\r\n        { \"name\": \"冬季活動每日\", \"every\": \"day\", \"interval\": 1, \"time\": \"21:00\", \"start\": \"2026-12-10\", \"end\": \"2027-01-07\" }\r\n      ]\r\n    }\r\n  ]\r\n}\r\n",
+  "errors": []
+ }
+]

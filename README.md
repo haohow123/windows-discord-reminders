@@ -24,7 +24,9 @@ Windows 10/11。不用裝任何東西，只用內建的 Windows PowerShell，不
 
 ### 提醒清單：`reminders.json`
 
-複製 `reminders.example.json` 成 `reminders.json` 再修改。最上層是 `groups` 陣列，每個群組有 `name`（訊息開頭 `【】` 內的文字）和 `items`（提醒陣列）。同一個群組裡的提醒 `name` 不能重複。每筆提醒的欄位如下：
+**不想手寫 json**：用網頁 <https://haohow123.github.io/windows-discord-reminders/> 新增、修改提醒，下載 `reminders.json` 放進這個資料夾。網頁預先放了新楓之谷的重置項目，也可以匯入現有的 `reminders.json` 修改。資料只存在你的瀏覽器裡，不會上傳。網頁的檢查規則跟 `install.ps1` 相同（網頁只接受標準 JSON）。
+
+手寫的話，複製 `reminders.example.json` 成 `reminders.json` 再修改。最上層是 `groups` 陣列，每個群組有 `name`（訊息開頭 `【】` 內的文字）和 `items`（提醒陣列）。同一個群組裡的提醒 `name` 不能重複。每筆提醒的欄位如下：
 
 | 欄位 | 必填 | 說明 |
 |---|---|---|
@@ -109,6 +111,20 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests\integration-tests.ps1
 ```
 
 整合測試會在工作排程器建立再刪除 `\windows-discord-reminders-test\`，webhook 用的是假的網址，不會發到 Discord。
+
+網頁在 `web/`（React + Vite，需要 Node.js 22.12 以上）。到期日的判斷和 json 檢查是 `lib.ps1` 的 TypeScript 版，跟 PowerShell 版共用 `tests/due-cases.json`：
+
+```
+cd web
+npm ci
+npm run dev                         # 本機開發
+npm run typecheck                   # 型別檢查
+npm test                            # 規則測試（vitest）
+npx playwright install chromium     # 第一次跑瀏覽器測試前，下載測試用的 Chromium
+npm run test:e2e                    # 瀏覽器測試（Playwright）
+```
+
+PR 和推到 `main` 時，GitHub Actions 都會跑型別檢查、測試和 build；推到 `main` 後再部署到 GitHub Pages。
 
 ## 授權
 
