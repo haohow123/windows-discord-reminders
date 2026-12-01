@@ -233,6 +233,7 @@ export function FlowBar({ draft, onImport, onReset }: Props) {
               <Copy />
             </Button>
           </div>
+          <p className="mt-1 text-sm text-text-dim">沒有重跑的話，電腦上的排程還是照舊的設定發提醒。</p>
           <p aria-live="polite" className="mt-2 text-sm [overflow-wrap:anywhere] text-mint">
             {exportStatus}
           </p>
