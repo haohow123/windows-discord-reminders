@@ -534,6 +534,86 @@ test("記事本存成 Unicode（UTF-16）的檔案也能匯入", async ({ page }
   await expect(items(page)).toHaveCount(5)
 })
 
+const pasteDialog = (page: Page) => page.getByRole("dialog", { name: "貼上 JSON" })
+const pasteBox = (page: Page) => pasteDialog(page).getByRole("textbox", { name: "reminders.json 的內容" })
+
+test("貼上 JSON：用剪貼簿貼上 reminders.example.json，取代清單，重新整理後還在", async ({ page, context }) => {
+  const example = readFileSync(examplePath, "utf8")
+  await context.grantPermissions(["clipboard-read", "clipboard-write"])
+  await page.evaluate((text) => navigator.clipboard.writeText(text), example)
+
+  const button = flow(page).getByRole("button", { name: "貼上 JSON" })
+  await button.click()
+  await expect(pasteDialog(page)).toContainText("目前的清單會換成貼上的內容")
+  await expect(pasteBox(page)).toBeFocused()
+  await page.keyboard.press("ControlOrMeta+V")
+  await expect(pasteBox(page)).toHaveValue(example.split(String.fromCharCode(13)).join(""))
+  await pasteDialog(page).getByRole("button", { name: "匯入" }).click()
+
+  await expect(pasteDialog(page)).toHaveCount(0)
+  await expect(button).toBeFocused()
+  await expect(items(page)).toHaveCount(5)
+  await expect(flow(page).getByText("已匯入貼上的 JSON。")).toBeVisible()
+  await expect(flow(page)).toContainText("目前是貼上的 JSON。")
+
+  await page.reload()
+  await expect(items(page)).toHaveCount(5)
+  await expect(flow(page)).toContainText("目前是貼上的 JSON。")
+  const downloadPromise = page.waitForEvent("download")
+  await downloadButton(page).click()
+  expect(JSON.parse(readFileSync(await (await downloadPromise).path(), "utf8"))).toEqual(JSON.parse(example))
+})
+
+test("貼上看不懂的 JSON：留在對話框說明原因，清單不變；改內容後錯誤消失", async ({ page }) => {
+  await flow(page).getByRole("button", { name: "貼上 JSON" }).click()
+  await pasteBox(page).fill('{"groups": [')
+  await pasteDialog(page).getByRole("button", { name: "匯入" }).click()
+
+  await expect(pasteDialog(page).getByRole("alert")).toContainText("讀不懂貼上的內容")
+  await expect(pasteDialog(page).getByRole("alert")).not.toContainText("install.ps1")
+  await expect(pasteBox(page)).toBeFocused()
+  await expect(pasteBox(page)).toHaveAttribute("aria-invalid", "true")
+  await pasteBox(page).press("End")
+  await pasteBox(page).pressSequentially("]}")
+  await expect(pasteDialog(page).getByRole("alert")).toHaveCount(0)
+  await expect(pasteBox(page)).not.toHaveAttribute("aria-invalid")
+
+  await pasteDialog(page).getByRole("button", { name: "取消" }).click()
+  await expect(pasteDialog(page)).toHaveCount(0)
+  await expect(flow(page).getByRole("button", { name: "貼上 JSON" })).toBeFocused()
+  await expect(items(page)).toHaveCount(7)
+  await expect(flow(page)).toContainText("目前是楓之谷預設清單")
+})
+
+test("貼上 install.ps1 會拒絕的設定：列出一樣的錯誤，不匯入", async ({ page }) => {
+  await flow(page).getByRole("button", { name: "貼上 JSON" }).click()
+  await pasteBox(page).fill('{"reminders":[]}')
+  await pasteDialog(page).getByRole("button", { name: "匯入" }).click()
+  const alert = pasteDialog(page).getByRole("alert")
+  await expect(alert).toContainText("install.ps1 也會拒絕它")
+  await expect(alert).toContainText("設定檔：格式已改成 groups，請參考 reminders.example.json")
+  await page.keyboard.press("Escape")
+  await expect(pasteDialog(page)).toHaveCount(0)
+  await expect(items(page)).toHaveCount(7)
+})
+
+test("貼上 JSON：沒貼東西就按匯入會提示；點對話框外面不會關掉，重開時是空的", async ({ page }) => {
+  await flow(page).getByRole("button", { name: "貼上 JSON" }).click()
+  await pasteDialog(page).getByRole("button", { name: "匯入" }).click()
+  await expect(pasteDialog(page).getByRole("alert")).toContainText("還沒有貼上內容")
+
+  await pasteBox(page).fill("{")
+  await page.mouse.click(5, 5)
+  await expect(pasteDialog(page)).toBeVisible()
+  await expect(pasteBox(page)).toHaveValue("{")
+
+  await pasteDialog(page).getByRole("button", { name: "取消" }).click()
+  await expect(pasteDialog(page)).toHaveCount(0)
+  await flow(page).getByRole("button", { name: "貼上 JSON" }).click()
+  await expect(pasteBox(page)).toHaveValue("")
+  await expect(pasteDialog(page).getByRole("alert")).toHaveCount(0)
+})
+
 test("讀不懂的檔案不會說 install.ps1 也會拒絕", async ({ page }) => {
   await flow(page).locator('input[type="file"]').setInputFiles({ name: "bad.json", mimeType: "application/json", buffer: Buffer.from("{groups:[]}") })
   await expect(flow(page).getByRole("alert")).toContainText("讀不懂這個檔案")

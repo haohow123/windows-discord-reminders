@@ -3,8 +3,10 @@ import { fileURLToPath } from "node:url"
 import { describe, expect, it } from "vitest"
 import {
   blankItem,
+  checkConfigText,
   configToJson,
   describeItem,
+  describeSource,
   exportErrors,
   fieldErrors,
   fromConfig,
@@ -63,8 +65,23 @@ describe("匯入", () => {
     expect(JSON.parse(configToJson(toConfig(draft)))).toEqual(JSON.parse(example))
   })
   it("匯入後記下來源檔名", () => {
-    const draft = fromConfig(parseConfigText(example).value as ReminderConfig, now, "my.json")
+    const draft = fromConfig(parseConfigText(example).value as ReminderConfig, now, { kind: "file", name: "my.json" })
     expect(draft.source).toEqual({ kind: "file", name: "my.json" })
+  })
+  it("checkConfigText 分開回報看不懂的 JSON 和 install.ps1 會拒絕的設定", () => {
+    expect(checkConfigText(example)).toMatchObject({ ok: true })
+    expect(checkConfigText(String.fromCharCode(0xfeff) + example)).toMatchObject({ ok: true })
+    expect(checkConfigText('{"groups": [}')).toMatchObject({ ok: false, problem: "unreadable" })
+    const bad = '{"groups": [{"name": "A", "items": [{"name": "x", "every": "day", "interval": 1, "time": "25:00"}]}]}'
+    const invalid = checkConfigText(bad)
+    expect(invalid).toMatchObject({ ok: false, problem: "invalid" })
+    expect(invalid.ok ? [] : invalid.errors).toEqual(validateConfig(JSON.parse(bad)))
+    expect(invalid.ok ? [] : invalid.errors).not.toEqual([])
+  })
+  it("貼上的 JSON 記成「貼上的 JSON」", () => {
+    const draft = fromConfig(parseConfigText(example).value as ReminderConfig, now, { kind: "paste" })
+    expect(describeSource(draft.source)).toBe("貼上的 JSON")
+    expect(describeSource({ kind: "paste", edited: true })).toBe("貼上的 JSON（已修改）")
   })
 })
 
