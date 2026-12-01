@@ -477,19 +477,43 @@ test("群組名稱有 tab 或跟別的群組重複，點別處也會留在原地
   await expect(list(page).getByRole("alert")).toContainText("名稱不能有換行或 tab")
 })
 
-test("點進群組名稱又離開、沒有修改，名稱前後的空白不會被刪掉", async ({ page }) => {
+test("匯入的群組和提醒名稱前後有空白：畫面上照原樣，下載的 reminders.json 才去掉，中間的空格保留", async ({ page }) => {
   await flow(page).locator('input[type="file"]').setInputFiles({
     name: "spaced.json",
     mimeType: "application/json",
-    buffer: Buffer.from('{"groups":[{"name":" 楓之谷 ","items":[{"name":"x","every":"day","time":"20:00"}]}]}'),
+    // 2026-12-01 使用者的 reminders.json 裡的名稱
+    buffer: Buffer.from('{"groups":[{"name":" 楓之谷 ","items":[{"name":" 水道 、 旗幟 、 公會任務 ","every":"week","interval":1,"weekday":"wed","time":"00:00"}]}]}'),
   })
   await page.getByRole("alertdialog").getByRole("button", { name: "匯入" }).click()
   await list(page).getByRole("button", { name: "修改群組名稱「 楓之谷 」" }).click()
   await page.getByRole("heading", { level: 1 }).click()
+  await expect(list(page).getByRole("button", { name: "修改群組名稱「 楓之谷 」" })).toBeVisible()
+  await open(page, /水道/)
+  await expect(editor(page).getByRole("textbox", { name: "提醒名稱" })).toHaveValue(" 水道 、 旗幟 、 公會任務 ")
+  await expect(flow(page)).toContainText("目前是匯入的 spaced.json。")
+
   const downloadPromise = page.waitForEvent("download")
   await downloadButton(page).click()
   const json = JSON.parse(readFileSync(await (await downloadPromise).path(), "utf8"))
-  expect(json.groups[0].name).toBe(" 楓之谷 ")
+  expect(json.groups[0].name).toBe("楓之谷")
+  expect(json.groups[0].items[0].name).toBe("水道 、 旗幟 、 公會任務")
+})
+
+test("提醒名稱前後打了空白：欄位裡照原樣，下載的 reminders.json 才去掉", async ({ page }) => {
+  await list(page).getByRole("button", { name: "新增提醒" }).click()
+  const name = editor(page).getByRole("textbox", { name: "提醒名稱" })
+  const fullWidthSpace = String.fromCharCode(0x3000)
+  await page.keyboard.type(fullWidthSpace + "世界 ")
+  await expect(name).toHaveValue(fullWidthSpace + "世界 ")
+  await page.keyboard.type("BOSS ")
+  await expect(name).toHaveValue(fullWidthSpace + "世界 BOSS ")
+  await page.getByRole("heading", { level: 1 }).click()
+  await expect(name).toHaveValue(fullWidthSpace + "世界 BOSS ")
+
+  const downloadPromise = page.waitForEvent("download")
+  await downloadButton(page).click()
+  const json = JSON.parse(readFileSync(await (await downloadPromise).path(), "utf8"))
+  expect(json.groups[0].items.at(-1).name).toBe("世界 BOSS")
 })
 
 test("對話框關閉的動畫期間，標題不會變成別的對話框", async ({ page }) => {

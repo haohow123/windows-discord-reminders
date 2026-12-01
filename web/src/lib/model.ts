@@ -10,11 +10,13 @@ import {
   parseDate,
   parseMonth,
   startDay,
+  trimName,
   validateConfig,
   type DueReminder,
   type Every,
   type LocalNow,
   type ReminderConfig,
+  type ReminderGroup,
   type ReminderItem,
   type Weekday,
 } from "./reminders"
@@ -119,7 +121,7 @@ export function usesStart(d: DraftItem): boolean {
 export function toItem(d: DraftItem): ReminderItem {
   // 不是整數的輸入原樣寫出，讓 validateConfig 報出跟 install.ps1 一樣的錯誤
   const interval = /^\d+$/.test(d.interval) ? Number(d.interval) : d.interval
-  const out: Record<string, unknown> = { name: d.name, every: d.every, interval }
+  const out: Record<string, unknown> = { name: trimName(d.name), every: d.every, interval }
   if (d.every === "week") out.weekday = d.weekday
   if (d.every === "month") out.day = d.day
   out.time = d.time
@@ -128,10 +130,14 @@ export function toItem(d: DraftItem): ReminderItem {
   return out as unknown as ReminderItem
 }
 
+function toGroup(g: DraftGroup, items = g.items): ReminderGroup {
+  return { name: trimName(g.name), items: items.map(toItem) }
+}
+
 export function toConfig(draft: Draft): ReminderConfig {
   return {
     groups: draft.groups
-      .map((g) => ({ name: g.name, items: g.items.map(toItem) }))
+      .map((g) => toGroup(g))
       .filter((g) => g.items.length > 0),
   }
 }
@@ -177,7 +183,7 @@ export function fieldErrors(d: DraftItem, siblings: DraftItem[]): FieldErrors {
   const e: FieldErrors = {}
   if (isBlank(d.name)) e.name = "名稱不能空白。"
   else if (/[\x00-\x1F]/.test(d.name)) e.name = "名稱不能有換行或 tab。"
-  else if (siblings.some((s) => s.id !== d.id && s.name === d.name)) e.name = "同一個群組裡已經有這個名稱，換一個。"
+  else if (siblings.some((s) => s.id !== d.id && trimName(s.name) === trimName(d.name))) e.name = "同一個群組裡已經有這個名稱，換一個。"
 
   const n = Number(d.interval)
   if (!/^\d+$/.test(d.interval) || n < 1 || n > 99) e.interval = "間隔要是 1 到 99 的整數。"
@@ -200,7 +206,7 @@ export function fieldErrors(d: DraftItem, siblings: DraftItem[]): FieldErrors {
 export const hasErrors = (e: FieldErrors) => Object.keys(e).length > 0
 
 export function exportErrors(draft: Draft): string[] {
-  const all = { groups: draft.groups.map((g) => ({ name: g.name, items: g.items.map(toItem) })) }
+  const all = { groups: draft.groups.map((g) => toGroup(g)) }
   return validateConfig(all)
 }
 
@@ -236,10 +242,7 @@ export function shortDate(day: number, now?: LocalNow): string {
 
 export function previewConfig(draft: Draft): ReminderConfig {
   return {
-    groups: draft.groups.map((g) => ({
-      name: g.name,
-      items: g.items.filter((i) => !hasErrors(fieldErrors(i, g.items))).map(toItem),
-    })),
+    groups: draft.groups.map((g) => toGroup(g, g.items.filter((i) => !hasErrors(fieldErrors(i, g.items))))),
   }
 }
 

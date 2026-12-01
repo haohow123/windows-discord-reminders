@@ -17,7 +17,7 @@ import {
   upcomingFor,
   type Draft,
 } from "./model"
-import { formatDate, parseConfigText, parseDate, validateConfig, type ReminderConfig } from "./reminders"
+import { formatDate, parseConfigText, parseDate, trimName, validateConfig, type ReminderConfig } from "./reminders"
 
 const example = readFileSync(fileURLToPath(new URL("../../../reminders.example.json", import.meta.url)), "utf8")
 const at = (date: string, time: string) => ({ day: parseDate(date)!, time })
@@ -226,5 +226,35 @@ describe("開始日的錯誤訊息", () => {
     const day = blankItem(now, { name: "d", every: "day", interval: "3", startDate: "" })
     expect(fieldErrors(month, [month]).start).toBe("請選開始的月份。")
     expect(fieldErrors(day, [day]).start).toBe("請選開始的日期。")
+  })
+})
+
+describe("名稱前後的空白", () => {
+  const sp = (code: number) => String.fromCharCode(code)
+  it("trimName 只去掉頭尾、跟 install.ps1 認定的空白一樣，中間的空格保留", () => {
+    expect(trimName(" 水道 、 旗幟 、 公會任務 ")).toBe("水道 、 旗幟 、 公會任務")
+    expect(trimName(sp(0x3000) + "週王" + sp(0x85) + sp(9))).toBe("週王")
+    expect(trimName(sp(0x3000) + sp(0x85))).toBe("")
+  })
+
+  it("匯入時名稱原樣保留，匯出時才去掉前後的空白", () => {
+    const config = { groups: [{ name: " 楓之谷 ", items: [{ name: " 水道 、 旗幟 、 公會任務 ", every: "day" as const, interval: 1, time: "00:00" }] }] }
+    const draft = fromConfig(config, now)
+    expect(draft.groups[0]!.name).toBe(" 楓之谷 ")
+    expect(draft.groups[0]!.items[0]!.name).toBe(" 水道 、 旗幟 、 公會任務 ")
+    expect(toConfig(draft)).toEqual({ groups: [{ name: "楓之谷", items: [{ name: "水道 、 旗幟 、 公會任務", every: "day", interval: 1, time: "00:00" }] }] })
+    expect(exportErrors(draft)).toEqual([])
+  })
+
+  it("匯出和預覽都用去掉空白的名稱", () => {
+    const draft: Draft = { source: { kind: "preset" }, groups: [{ id: "g", name: "楓之谷 ", items: [blankItem(now, { name: "每日任務 ", time: "22:00" })] }] }
+    expect(toConfig(draft).groups[0]).toMatchObject({ name: "楓之谷", items: [{ name: "每日任務" }] })
+    expect(upcomingBatches(draft, now)[0]!.reminders[0]).toMatchObject({ group: "楓之谷", name: "每日任務" })
+  })
+
+  it("只差在前後空白的兩個名稱算重複", () => {
+    const a = blankItem(now, { name: "週王" })
+    const b = blankItem(now, { name: "週王 " })
+    expect(fieldErrors(b, [a, b]).name).toBe("同一個群組裡已經有這個名稱，換一個。")
   })
 })
