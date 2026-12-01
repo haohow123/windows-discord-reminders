@@ -11,7 +11,7 @@
           "time": "00:00"
         },
         {
-          "name": " 水道 、 旗幟 、 公會任務 ",
+          "name": "水道 、 旗幟 、 公會任務",
           "every": "week",
           "interval": 1,
           "weekday": "wed",
