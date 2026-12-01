@@ -501,17 +501,17 @@ test("提醒名稱打到一半的空格不會被吃掉，離開欄位時才去�
   await list(page).getByRole("button", { name: "新增提醒" }).click()
   const name = editor(page).getByRole("textbox", { name: "提醒名稱" })
   const fullWidthSpace = String.fromCharCode(0x3000)
-  await page.keyboard.type(fullWidthSpace + "每周 ")
-  await expect(name).toHaveValue(fullWidthSpace + "每周 ")
-  await page.keyboard.type("3000 隻 ")
-  await expect(name).toHaveValue(fullWidthSpace + "每周 3000 隻 ")
+  await page.keyboard.type(fullWidthSpace + "世界 ")
+  await expect(name).toHaveValue(fullWidthSpace + "世界 ")
+  await page.keyboard.type("BOSS ")
+  await expect(name).toHaveValue(fullWidthSpace + "世界 BOSS ")
   await page.getByRole("heading", { level: 1 }).click()
-  await expect(name).toHaveValue("每周 3000 隻")
+  await expect(name).toHaveValue("世界 BOSS")
 
   const downloadPromise = page.waitForEvent("download")
   await downloadButton(page).click()
   const json = JSON.parse(readFileSync(await (await downloadPromise).path(), "utf8"))
-  expect(json.groups[0].items.at(-1).name).toBe("每周 3000 隻")
+  expect(json.groups[0].items.at(-1).name).toBe("世界 BOSS")
 })
 
 test("對話框關閉的動畫期間，標題不會變成別的對話框", async ({ page }) => {
