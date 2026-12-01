@@ -16,6 +16,7 @@ import {
   type Every,
   type LocalNow,
   type ReminderConfig,
+  type ReminderGroup,
   type ReminderItem,
   type Weekday,
 } from "./reminders"
@@ -129,10 +130,14 @@ export function toItem(d: DraftItem): ReminderItem {
   return out as unknown as ReminderItem
 }
 
+function toGroup(g: DraftGroup, items = g.items): ReminderGroup {
+  return { name: trimName(g.name), items: items.map(toItem) }
+}
+
 export function toConfig(draft: Draft): ReminderConfig {
   return {
     groups: draft.groups
-      .map((g) => ({ name: trimName(g.name), items: g.items.map(toItem) }))
+      .map((g) => toGroup(g))
       .filter((g) => g.items.length > 0),
   }
 }
@@ -146,10 +151,10 @@ export function fromConfig(config: ReminderConfig, now: LocalNow, source: DraftS
     source,
     groups: config.groups.map((g) => ({
       id: newId(),
-      name: trimName(g.name),
+      name: g.name,
       items: g.items.map((i) =>
         blankItem(now, {
-          name: trimName(i.name),
+          name: i.name,
           every: i.every,
           interval: String(i.interval ?? 1),
           time: i.time,
@@ -201,7 +206,7 @@ export function fieldErrors(d: DraftItem, siblings: DraftItem[]): FieldErrors {
 export const hasErrors = (e: FieldErrors) => Object.keys(e).length > 0
 
 export function exportErrors(draft: Draft): string[] {
-  const all = { groups: draft.groups.map((g) => ({ name: trimName(g.name), items: g.items.map(toItem) })) }
+  const all = { groups: draft.groups.map((g) => toGroup(g)) }
   return validateConfig(all)
 }
 
@@ -237,10 +242,7 @@ export function shortDate(day: number, now?: LocalNow): string {
 
 export function previewConfig(draft: Draft): ReminderConfig {
   return {
-    groups: draft.groups.map((g) => ({
-      name: trimName(g.name),
-      items: g.items.filter((i) => !hasErrors(fieldErrors(i, g.items))).map(toItem),
-    })),
+    groups: draft.groups.map((g) => toGroup(g, g.items.filter((i) => !hasErrors(fieldErrors(i, g.items))))),
   }
 }
 
@@ -319,8 +321,7 @@ export function loadDraft(): Draft | null {
     const raw = localStorage.getItem(STORAGE_KEY)
     if (!raw) return null
     const v: unknown = JSON.parse(raw)
-    if (!looksLikeDraft(v)) return null
-    return { ...v, groups: v.groups.map((g) => ({ ...g, name: trimName(g.name), items: g.items.map((i) => ({ ...i, name: trimName(i.name) })) })) }
+    return looksLikeDraft(v) ? v : null
   } catch {
     return null
   }

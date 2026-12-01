@@ -237,12 +237,13 @@ describe("名稱前後的空白", () => {
     expect(trimName(sp(0x3000) + sp(0x85))).toBe("")
   })
 
-  it("匯入時去掉群組和提醒名稱前後的空白，不算修改", () => {
-    const config = { groups: [{ name: " 楓之谷 ", items: [{ name: " 水道 、 旗幟 、 公會任務 ", every: "day" as const, time: "00:00" }] }] }
+  it("匯入時名稱原樣保留，匯出時才去掉前後的空白", () => {
+    const config = { groups: [{ name: " 楓之谷 ", items: [{ name: " 水道 、 旗幟 、 公會任務 ", every: "day" as const, interval: 1, time: "00:00" }] }] }
     const draft = fromConfig(config, now)
-    expect(draft.groups[0]!.name).toBe("楓之谷")
-    expect(draft.groups[0]!.items[0]!.name).toBe("水道 、 旗幟 、 公會任務")
-    expect(draft.source.edited).toBeUndefined()
+    expect(draft.groups[0]!.name).toBe(" 楓之谷 ")
+    expect(draft.groups[0]!.items[0]!.name).toBe(" 水道 、 旗幟 、 公會任務 ")
+    expect(toConfig(draft)).toEqual({ groups: [{ name: "楓之谷", items: [{ name: "水道 、 旗幟 、 公會任務", every: "day", interval: 1, time: "00:00" }] }] })
+    expect(exportErrors(draft)).toEqual([])
   })
 
   it("匯出和預覽都用去掉空白的名稱", () => {
