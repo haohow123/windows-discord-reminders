@@ -597,6 +597,18 @@ test("貼上 install.ps1 會拒絕的設定：列出一樣的錯誤，不匯入"
   await expect(items(page)).toHaveCount(7)
 })
 
+test("貼上少了最外層 groups 的 JSON：說明要包成 {\"groups\": [...]}", async ({ page }) => {
+  const cases = JSON.parse(readFileSync(fileURLToPath(new URL("../../tests/validate-cases.json", import.meta.url)), "utf8")) as { label: string; json: string }[]
+  const userPaste = cases.find((c) => c.label.startsWith("groups array without wrapper, one group"))!
+  await flow(page).getByRole("button", { name: "貼上 JSON" }).click()
+  await pasteBox(page).fill(JSON.stringify(JSON.parse(userPaste.json), null, 2))
+  await pasteDialog(page).getByRole("button", { name: "匯入" }).click()
+  await expect(pasteDialog(page).getByRole("alert")).toContainText('最外層要寫成 {"groups": [...]}')
+  await page.keyboard.press("Escape")
+  await expect(pasteDialog(page)).toHaveCount(0)
+  await expect(items(page)).toHaveCount(7)
+})
+
 test("貼上 JSON：沒貼東西就按匯入會提示；點對話框外面不會關掉，重開時是空的", async ({ page }) => {
   await flow(page).getByRole("button", { name: "貼上 JSON" }).click()
   await pasteDialog(page).getByRole("button", { name: "匯入" }).click()
