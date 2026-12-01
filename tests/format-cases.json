@@ -1,0 +1,47 @@
+[
+  {
+    "label": "no role keeps the message as before",
+    "reminders": [
+      { "group": "楓之谷", "name": "A" },
+      { "group": "楓之谷", "name": "B" }
+    ],
+    "roles": [],
+    "message": "【楓之谷】A\n【楓之谷】B"
+  },
+  {
+    "label": "one role is tagged on the first line",
+    "reminders": [
+      { "group": "楓之谷", "name": "A", "role": "111111111111111111" },
+      { "group": "楓之谷", "name": "B", "role": "111111111111111111" }
+    ],
+    "roles": ["111111111111111111"],
+    "message": "<@&111111111111111111>\n【楓之谷】A\n【楓之谷】B"
+  },
+  {
+    "label": "two groups with different roles tag both in first-seen order",
+    "reminders": [
+      { "group": "楓之谷", "name": "A", "role": "111111111111111111" },
+      { "group": "原神", "name": "B", "role": "123456789012345678" }
+    ],
+    "roles": ["111111111111111111", "123456789012345678"],
+    "message": "<@&111111111111111111> <@&123456789012345678>\n【楓之谷】A\n【原神】B"
+  },
+  {
+    "label": "two groups with the same role tag it once",
+    "reminders": [
+      { "group": "楓之谷", "name": "A", "role": "111111111111111111" },
+      { "group": "原神", "name": "B", "role": "111111111111111111" }
+    ],
+    "roles": ["111111111111111111"],
+    "message": "<@&111111111111111111>\n【楓之谷】A\n【原神】B"
+  },
+  {
+    "label": "only the second group has a role and the tag line is still first",
+    "reminders": [
+      { "group": "楓之谷", "name": "A" },
+      { "group": "原神", "name": "B", "role": "123456789012345678" }
+    ],
+    "roles": ["123456789012345678"],
+    "message": "<@&123456789012345678>\n【楓之谷】A\n【原神】B"
+  }
+]

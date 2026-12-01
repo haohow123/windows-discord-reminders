@@ -164,6 +164,84 @@
   ]
  },
  {
+  "label": "role string ok",
+  "json": "{\"groups\":[{\"name\":\"g\",\"role\":\"111111111111111111\",\"items\":[{\"name\":\"a\",\"every\":\"day\",\"time\":\"20:00\"}]}]}",
+  "errors": []
+ },
+ {
+  "label": "role 17 digits ok",
+  "json": "{\"groups\":[{\"name\":\"g\",\"role\":\"12345678901234567\",\"items\":[{\"name\":\"a\",\"every\":\"day\",\"time\":\"20:00\"}]}]}",
+  "errors": []
+ },
+ {
+  "label": "role as number",
+  "json": "{\"groups\":[{\"name\":\"g\",\"role\":111111111111111111,\"items\":[{\"name\":\"a\",\"every\":\"day\",\"time\":\"20:00\"}]}]}",
+  "errors": [
+   "第 1 個群組：role 要加引號寫成字串，例如 \"111111111111111111\"（數字太大，不加引號會讀錯）"
+  ]
+ },
+ {
+  "label": "role as decimal",
+  "json": "{\"groups\":[{\"name\":\"g\",\"role\":1.5,\"items\":[{\"name\":\"a\",\"every\":\"day\",\"time\":\"20:00\"}]}]}",
+  "errors": [
+   "第 1 個群組：role 要加引號寫成字串，例如 \"111111111111111111\"（數字太大，不加引號會讀錯）"
+  ]
+ },
+ {
+  "label": "role as exponent",
+  "json": "{\"groups\":[{\"name\":\"g\",\"role\":9.78e17,\"items\":[{\"name\":\"a\",\"every\":\"day\",\"time\":\"20:00\"}]}]}",
+  "errors": [
+   "第 1 個群組：role 要加引號寫成字串，例如 \"111111111111111111\"（數字太大，不加引號會讀錯）"
+  ]
+ },
+ {
+  "label": "role empty string",
+  "json": "{\"groups\":[{\"name\":\"g\",\"role\":\"\",\"items\":[{\"name\":\"a\",\"every\":\"day\",\"time\":\"20:00\"}]}]}",
+  "errors": [
+   "第 1 個群組：role 必須是 Discord 身分組 ID（17 到 20 位數字）"
+  ]
+ },
+ {
+  "label": "role 16 digits",
+  "json": "{\"groups\":[{\"name\":\"g\",\"role\":\"1234567890123456\",\"items\":[{\"name\":\"a\",\"every\":\"day\",\"time\":\"20:00\"}]}]}",
+  "errors": [
+   "第 1 個群組：role 必須是 Discord 身分組 ID（17 到 20 位數字）"
+  ]
+ },
+ {
+  "label": "role 21 digits",
+  "json": "{\"groups\":[{\"name\":\"g\",\"role\":\"123456789012345678901\",\"items\":[{\"name\":\"a\",\"every\":\"day\",\"time\":\"20:00\"}]}]}",
+  "errors": [
+   "第 1 個群組：role 必須是 Discord 身分組 ID（17 到 20 位數字）"
+  ]
+ },
+ {
+  "label": "role fullwidth digits",
+  "json": "{\"groups\":[{\"name\":\"g\",\"role\":\"０１２３４５６７８９０１２３４５６７\",\"items\":[{\"name\":\"a\",\"every\":\"day\",\"time\":\"20:00\"}]}]}",
+  "errors": [
+   "第 1 個群組：role 必須是 Discord 身分組 ID（17 到 20 位數字）"
+  ]
+ },
+ {
+  "label": "role with spaces",
+  "json": "{\"groups\":[{\"name\":\"g\",\"role\":\" 111111111111111111\",\"items\":[{\"name\":\"a\",\"every\":\"day\",\"time\":\"20:00\"}]}]}",
+  "errors": [
+   "第 1 個群組：role 必須是 Discord 身分組 ID（17 到 20 位數字）"
+  ]
+ },
+ {
+  "label": "role true",
+  "json": "{\"groups\":[{\"name\":\"g\",\"role\":true,\"items\":[{\"name\":\"a\",\"every\":\"day\",\"time\":\"20:00\"}]}]}",
+  "errors": [
+   "第 1 個群組：role 必須是 Discord 身分組 ID（17 到 20 位數字）"
+  ]
+ },
+ {
+  "label": "role key other case",
+  "json": "{\"groups\":[{\"name\":\"g\",\"Role\":\"111111111111111111\",\"items\":[{\"name\":\"a\",\"every\":\"day\",\"time\":\"20:00\"}]}]}",
+  "errors": []
+ },
+ {
   "label": "item not an object",
   "json": "{\"groups\":[{\"name\":\"g\",\"items\":[1]}]}",
   "errors": [

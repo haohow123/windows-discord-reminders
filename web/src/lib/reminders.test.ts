@@ -12,9 +12,11 @@ import {
   nextDates,
   parseConfigText,
   parseDate,
+  reminderRoles,
   startDay,
   toDayNumber,
   validateConfig,
+  type DueReminder,
   type ReminderConfig,
   type ReminderItem,
 } from "./reminders"
@@ -216,6 +218,32 @@ describe("同一則訊息", () => {
     const batch = dueReminders(config, day("2026-12-31"), "20:00")
     expect(formatBatch(batch)).toBe("【楓之谷】Happy Day 最後一天\n【楓之谷】Happy Day硬幣要用光")
     expect(dueReminders(config, day("2026-12-31"), "21:00").map((r) => r.name)).toEqual(["冬季活動每日"])
+  })
+})
+
+describe("format-cases.json（跟 PowerShell 共用）", () => {
+  const cases = JSON.parse(repoFile("tests/format-cases.json")) as {
+    label: string
+    reminders: DueReminder[]
+    roles: string[]
+    message: string
+  }[]
+  it("有資料", () => expect(cases.length).toBeGreaterThanOrEqual(5))
+  it.each(cases.map((c) => [c.label, c] as const))("%s", (_, c) => {
+    expect(reminderRoles(c.reminders)).toEqual(c.roles)
+    expect(formatBatch(c.reminders)).toBe(c.message)
+  })
+  it("dueReminders 帶群組的 role，沒設就沒有這個欄位", () => {
+    const config: ReminderConfig = {
+      groups: [
+        { name: "A", role: "111111111111111111", items: [{ name: "a1", every: "day", time: "20:00" }] },
+        { name: "B", items: [{ name: "b1", every: "day", time: "20:00" }] },
+      ],
+    }
+    expect(dueReminders(config, day("2026-12-30"), "20:00")).toEqual([
+      { group: "A", name: "a1", role: "111111111111111111" },
+      { group: "B", name: "b1" },
+    ])
   })
 })
 

@@ -221,6 +221,52 @@ try {
         $r = @([pscustomobject]@{Group='楓之谷';Name='A'}, [pscustomobject]@{Group='楓之谷';Name='B'})
         Assert-Equal "【楓之谷】A`n【楓之谷】B" (Format-ReminderBatch -Reminders $r)
     }
+    Test-Case 'format cases' {
+        $cases = Get-Content -LiteralPath (Join-Path $here 'format-cases.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+        Assert-True (@($cases).Count -ge 5) 'no cases'
+        foreach ($c in $cases) {
+            $r = @($c.reminders | ForEach-Object {
+                [pscustomobject]@{ Group = $_.group; Name = $_.name; Role = $(if ($_.PSObject.Properties.Name -contains 'role') { $_.role } else { $null }) }
+            })
+            $roles = (@(Get-ReminderRoles -Reminders $r) -join ',')
+            if ($roles -cne (@($c.roles) -join ',')) { throw "$($c.label): roles expected [$(@($c.roles) -join ',')] but got [$roles]" }
+            $msg = Format-ReminderBatch -Reminders $r
+            if ($msg -cne $c.message) { throw "$($c.label): message expected [$($c.message)] but got [$msg]" }
+        }
+    }
+    Test-Case 'due reminders carry role' {
+        $cfg = '{"groups":[{"name":"A","role":"111111111111111111","items":[{"name":"a1","every":"day","time":"20:00"}]},{"name":"B","items":[{"name":"b1","every":"day","time":"20:00"}]}]}' | ConvertFrom-Json
+        $r = @(Get-DueReminders -Config $cfg -Date ([datetime]'2026-12-30') -Time '20:00')
+        Assert-Equal '111111111111111111' $r[0].Role
+        Assert-True ($null -eq $r[1].Role) 'expected null Role'
+    }
+    Test-Case 'payload allowed mentions' {
+        function Get-PayloadJson([string]$Content, [string[]]$Roles) {
+            [Text.Encoding]::UTF8.GetString((New-DiscordPayload -Content $Content -Roles $Roles))
+        }
+        $none = Get-PayloadJson 'x' @()
+        Assert-True ($none.Contains('"parse":[]')) "parse: $none"
+        Assert-True ($none.Contains('"roles":[]')) "roles: $none"
+        $one = Get-PayloadJson 'x' @('1')
+        Assert-True ($one.Contains('"parse":[]')) "parse: $one"
+        Assert-True ($one.Contains('"roles":["1"]')) "roles: $one"
+        $two = Get-PayloadJson 'x' @('1', '2')
+        Assert-True ($two.Contains('"roles":["1","2"]')) "roles: $two"
+        $every = Get-PayloadJson '@everyone' @()
+        Assert-True ($every.Contains('"parse":[]')) "parse: $every"
+        $bare = [Text.Encoding]::UTF8.GetString((New-DiscordPayload -Content 'x'))
+        Assert-True ($bare.Contains('"roles":[]')) "roles: $bare"
+        $nullRoles = [Text.Encoding]::UTF8.GetString((New-DiscordPayload -Content 'x' -Roles $null))
+        Assert-True ($nullRoles.Contains('"roles":[]')) "null roles: $nullRoles"
+    }
+    Test-Case 'test message' {
+        Assert-Equal '【測試】reminders 連線正常' (Format-TestMessage -Roles @())
+        Assert-Equal "<@&A> <@&B>`n【測試】reminders 連線正常" (Format-TestMessage -Roles @('A', 'B'))
+        $cfg = '{"groups":[{"name":"A","role":"111111111111111111","items":[]},{"name":"B","role":"111111111111111111","items":[]},{"name":"C","items":[]}]}' | ConvertFrom-Json
+        $roles = @(Get-ConfigRoles -Config $cfg)
+        Assert-Equal 1 $roles.Count
+        Assert-Equal '111111111111111111' $roles[0]
+    }
     function Get-XmlNs($x) {
         $ns = New-Object Xml.XmlNamespaceManager $x.NameTable
         $ns.AddNamespace('t', $x.DocumentElement.NamespaceURI)
@@ -284,7 +330,7 @@ try {
     }
     Test-Case 'send without webhook' {
         $log = Join-Path $tmp 'send.log'
-        & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'send.ps1') -Test -EnvPath (Join-Path $tmp 'no.env') -LogPath $log | Out-Null
+        & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'send.ps1') -Test -ConfigPath (Join-Path $tmp 'missing.json') -EnvPath (Join-Path $tmp 'no.env') -LogPath $log | Out-Null
         Assert-Equal 1 $LASTEXITCODE
         Assert-Match 'ERROR 找不到 DISCORD_WEBHOOK_URL' (Get-Content -LiteralPath $log -Raw -Encoding UTF8)
     }
@@ -294,7 +340,7 @@ try {
         $log = Join-Path $tmp 'unexpected.log'
         $fs = [IO.File]::Open($envFile, 'Open', 'ReadWrite', 'None')
         try {
-            & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'send.ps1') -Test -EnvPath $envFile -LogPath $log | Out-Null
+            & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'send.ps1') -Test -ConfigPath (Join-Path $tmp 'missing.json') -EnvPath $envFile -LogPath $log | Out-Null
             $code = $LASTEXITCODE
         } finally { $fs.Dispose() }
         Assert-Equal 1 $code
@@ -327,6 +373,19 @@ try {
         Assert-Equal 1 $r.Code
         Assert-Match 'ERROR 設定檔有錯，20:00' $r.Text
         Assert-Match 'ERROR 發送失敗（第 1 次）' $r.Text
+    }
+    Test-Case 'send -Test tags every configured role once' {
+        $json = '{"groups":[{"name":"A","role":"123456789012345678","items":[]},{"name":"B","role":"123456789012345678","items":[]},{"name":"C","items":[]}]}'
+        $r = Invoke-Send $json @('-Test') 'testrole'
+        Assert-Equal 1 $r.Code
+        Assert-True ($r.Text.Contains('<@&123456789012345678> | 【測試】reminders 連線正常')) "log: $($r.Text)"
+    }
+    Test-Case 'send -Test without roles has no tag line' {
+        $r = Invoke-Send '{"groups":[{"name":"A","items":[]}]}' @('-Test') 'testnorole'
+        Assert-Equal 1 $r.Code
+        $line = @($r.Text -split "`r?`n" | Where-Object { $_ -match 'ERROR' })[0]
+        Assert-Match 'ERROR 發送失敗（第 1 次）：【測試】reminders 連線正常：' $line
+        Assert-True (-not $line.Contains('<@&')) "log: $($r.Text)"
     }
     Test-Case 'send requires time or test' {
         $r = Invoke-Send '{"groups":[]}' @() 'notime'

@@ -1,6 +1,6 @@
 import { CalendarClock } from "lucide-react"
 import { shortDate, type Batch } from "@/lib/model"
-import type { LocalNow } from "@/lib/reminders"
+import { reminderRoles, type LocalNow } from "@/lib/reminders"
 import { Panel } from "./Panel"
 
 export function UpcomingPanel({ batches, now }: { batches: Batch[]; now: LocalNow }) {
@@ -17,6 +17,9 @@ export function UpcomingPanel({ batches, now }: { batches: Batch[]; now: LocalNo
                 {shortDate(b.day, now)} {b.time}
               </p>
               <div className="mt-1 rounded-lg bg-ink/70 px-3 py-2 text-sm leading-relaxed">
+                {reminderRoles(b.reminders).length > 0 ? (
+                  <p className="break-words text-text-dim">@身分組 {reminderRoles(b.reminders).join(" ")}</p>
+                ) : null}
                 {b.reminders.map((r, i) => (
                   <p key={`${i}-${r.group}-${r.name}`} className="break-words">
                     <span className="text-gold">【{r.group}】</span>

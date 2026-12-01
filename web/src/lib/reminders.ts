@@ -5,6 +5,7 @@
 //   startDay        ↔ Get-ReminderStartDay
 //   dueReminders    ↔ Get-DueReminders
 //   formatBatch     ↔ Format-ReminderBatch
+//   reminderRoles   ↔ Get-ReminderRoles
 // 錯誤訊息的文字和 PowerShell 版一字不差，改其中一邊時兩邊要一起改。
 //
 // 日期一律用「從 1970-01-01 算起的天數」這個整數表示，不經過 Date，
@@ -26,6 +27,7 @@ export interface ReminderItem {
 
 export interface ReminderGroup {
   name: string
+  role?: string
   items: ReminderItem[]
 }
 
@@ -354,7 +356,7 @@ export function validateConfig(config: unknown): string[] {
     }
     const props = Object.keys(group)
     for (const p of props) {
-      if (p !== "name" && p !== "items") errors.push(`${gp}：${shownKey(group, p)} 不是允許的欄位`)
+      if (p !== "name" && p !== "items" && p !== "role") errors.push(`${gp}：${shownKey(group, p)} 不是允許的欄位`)
     }
 
     let itemPrefix = gp
@@ -371,6 +373,15 @@ export function validateConfig(config: unknown): string[] {
         errors.push(`${gp}：name 與第 ${seen} 個群組重複`)
       } else {
         seenGroups.set(group.name, n)
+      }
+    }
+
+    if (props.includes("role")) {
+      const role: unknown = group.role
+      if (typeof role === "number" || role instanceof Number) {
+        errors.push(`${gp}：role 要加引號寫成字串，例如 "111111111111111111"（數字太大，不加引號會讀錯）`)
+      } else if (typeof role !== "string" || !/^[0-9]{17,20}$/.test(role)) {
+        errors.push(`${gp}：role 必須是 Discord 身分組 ID（17 到 20 位數字）`)
       }
     }
 
@@ -479,18 +490,28 @@ export function startDay(item: Pick<ReminderItem, "time">, now: LocalNow): numbe
 export interface DueReminder {
   group: string
   name: string
+  role?: string
 }
 
 export function dueReminders(config: ReminderConfig, day: number, time: string): DueReminder[] {
   const result: DueReminder[] = []
   for (const group of config.groups) {
     for (const item of group.items) {
-      if (item.time === time && isDue(item, day)) result.push({ group: group.name, name: item.name })
+      if (item.time === time && isDue(item, day)) {
+        result.push(group.role === undefined ? { group: group.name, name: item.name } : { group: group.name, name: item.name, role: group.role })
+      }
     }
   }
   return result
 }
 
+export function reminderRoles(reminders: DueReminder[]): string[] {
+  return [...new Set(reminders.flatMap((r) => (r.role ? [r.role] : [])))]
+}
+
 export function formatBatch(reminders: DueReminder[]): string {
-  return reminders.map((r) => `【${r.group}】${r.name}`).join("\n")
+  const lines = reminders.map((r) => `【${r.group}】${r.name}`)
+  const roles = reminderRoles(reminders)
+  if (roles.length > 0) lines.unshift(roles.map((id) => `<@&${id}>`).join(" "))
+  return lines.join("\n")
 }

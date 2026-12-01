@@ -17,9 +17,9 @@ function Write-SafeLog([string]$Message) {
 }
 
 # 發送一則訊息（最多 3 次，間隔 10 秒）。失敗原因寫 log 時會遮掉網址。成功回傳 $true。
-function Send-ReminderMessage([string]$Url, [string]$Message) {
+function Send-ReminderMessage([string]$Url, [string]$Message, [string[]]$Roles = @()) {
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-    $body = New-DiscordPayload -Content $Message
+    $body = New-DiscordPayload -Content $Message -Roles $Roles
     $maxAttempts = 3
     $sent = $false
     for ($attempt = 1; $attempt -le $maxAttempts -and -not $sent; $attempt++) {
@@ -39,8 +39,13 @@ function Send-ReminderMessage([string]$Url, [string]$Message) {
 $url = $null
 try {
     $okLabel = ''
+    $roles = @()
     if ($Test) {
-        $message = '【測試】reminders 連線正常'
+        try {
+            $testConfig = Read-ReminderConfig -Path $ConfigPath
+            if (@(Test-ReminderConfig -Config $testConfig).Count -eq 0) { $roles = @(Get-ConfigRoles -Config $testConfig) }
+        } catch { }
+        $message = Format-TestMessage -Roles $roles
     } elseif ($Time -cmatch '^([01]\d|2[0-3]):[0-5]\d\z') {
         $day = Get-Date
         if ($Date) {
@@ -65,6 +70,7 @@ try {
             $due = @(Get-DueReminders -Config $config -Date $day -Time $Time)
             if ($due.Count -eq 0) { exit 0 }
             $message = Format-ReminderBatch -Reminders $due
+            $roles = @(Get-ReminderRoles -Reminders $due)
         }
     } else {
         Write-SafeLog 'ERROR 需要 -Time HH:mm 或 -Test'
@@ -79,7 +85,7 @@ try {
 
     $sent = $true
     foreach ($part in @(Split-ReminderMessage -Message $message -Limit 2000)) {
-        if (-not (Send-ReminderMessage -Url $url -Message $part)) { $sent = $false; break }
+        if (-not (Send-ReminderMessage -Url $url -Message $part -Roles $roles)) { $sent = $false; break }
     }
     if ($sent -and -not $broken) {
         Write-SafeLog ("OK $okLabel" + $message.Replace("`n", ' | '))

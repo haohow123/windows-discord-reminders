@@ -727,3 +727,64 @@ test("群組名稱只有 .NET 認定的空白（U+0085）時，在原地提示",
   await page.keyboard.press("Enter")
   await expect(list(page).getByRole("alert")).toContainText("名稱不能只有空白")
 })
+
+const roleId = "111111111111111111"
+const roleField = (page: Page) => list(page).getByRole("textbox", { name: "「楓之谷」的 Discord 身分組 ID" })
+const downloadedJson = async (page: Page) => {
+  const downloadPromise = page.waitForEvent("download")
+  await downloadButton(page).click()
+  return JSON.parse(readFileSync(await (await downloadPromise).path(), "utf8"))
+}
+
+test("群組設身分組 ID：預覽多一行 tag，下載的 reminders.json 有 role 字串", async ({ page }, info) => {
+  await roleField(page).fill(` ${roleId} `)
+  await expect(roleField(page)).toHaveValue(roleId)
+  await expect(upcoming(page).getByRole("listitem").first()).toContainText(`@身分組 ${roleId}`)
+  await expect(flow(page)).toContainText("目前是楓之谷預設清單（已修改）")
+  const json = await downloadedJson(page)
+  expect(json.groups[0].role).toBe(roleId)
+  expect(Object.keys(json.groups[0])).toEqual(["name", "role", "items"])
+  await page.screenshot({ path: info.outputPath("role-desktop.png"), fullPage: true })
+})
+
+test("身分組 ID 格式不對：欄位旁說明，不能下載，步驟 3 用白話", async ({ page }) => {
+  await roleField(page).fill("123")
+  await expect(roleField(page)).toHaveAttribute("aria-invalid", "true")
+  const describedBy = await roleField(page).getAttribute("aria-describedby")
+  const [errorId, helpId] = describedBy!.split(" ")
+  expect(helpId).toBeTruthy()
+  const message = page.locator(`[id="${errorId}"]`)
+  await expect(message).toBeVisible()
+  await expect(message).toContainText("身分組 ID 是 17 到 20 位數字")
+  await expect(page.locator(`[id="${helpId}"]`)).toContainText("複製身分組 ID")
+  await expect(downloadButton(page)).toBeDisabled()
+  await expect(flow(page)).toContainText("個群組的身分組 ID 要修正")
+  await expect(flow(page)).not.toContainText("role")
+
+  await roleField(page).fill("９７８８９６１１２０４５９２４３６２")
+  await expect(roleField(page)).toHaveAttribute("aria-invalid", "true")
+  await expect(downloadButton(page)).toBeDisabled()
+
+  await roleField(page).fill("")
+  await expect(roleField(page)).not.toHaveAttribute("aria-invalid", "true")
+  await expect(downloadButton(page)).toBeEnabled()
+  expect((await downloadedJson(page)).groups[0]).not.toHaveProperty("role")
+})
+
+test("匯入有 role 的檔案：欄位顯示 ID", async ({ page }) => {
+  const config = { groups: [{ name: "楓之谷", role: roleId, items: [{ name: "每日任務", every: "day", interval: 1, time: "22:00" }] }] }
+  await flow(page).locator('input[type="file"]').setInputFiles({ name: "role.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(config)) })
+  await page.getByRole("alertdialog").getByRole("button", { name: "匯入" }).click()
+  await expect(roleField(page)).toHaveValue(roleId)
+  await expect(flow(page)).toContainText("目前是匯入的 role.json。")
+})
+
+test("手機寬 320：身分組欄位不會撐破頁面", async ({ page }, info) => {
+  await page.setViewportSize({ width: 320, height: 800 })
+  await roleField(page).fill("123")
+  await expect(roleField(page)).toBeVisible()
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+  expect(overflow).toBeLessThanOrEqual(0)
+  await roleField(page).scrollIntoViewIfNeeded()
+  await list(page).screenshot({ path: info.outputPath("role-320.png") })
+})

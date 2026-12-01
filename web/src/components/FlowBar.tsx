@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/alert-dialog"
 import { ErrorBox } from "@/components/ErrorBox"
 import { PasteDialog } from "@/components/PasteDialog"
-import { checkConfigText, configToJson, describeSource, exportErrors, fieldErrors, hasErrors, toConfig, type Draft, type DraftSource } from "@/lib/model"
+import { checkConfigText, configToJson, describeSource, exportErrors, fieldErrors, hasErrors, roleError, toConfig, type Draft, type DraftSource } from "@/lib/model"
 import { decodeConfigBytes, type ReminderConfig } from "@/lib/reminders"
 
 const REPO = "https://github.com/haohow123/windows-discord-reminders"
@@ -66,6 +66,8 @@ export function FlowBar({ draft, onImport, onReset }: Props) {
   const errors = exportErrors(draft)
   const count = config.groups.reduce((n, g) => n + g.items.length, 0)
   const broken = draft.groups.reduce((n, g) => n + g.items.filter((i) => hasErrors(fieldErrors(i, g.items))).length, 0)
+
+  const brokenGroups = draft.groups.filter((g) => roleError(g.role)).length
 
   async function readFile(file: File) {
     setImportStatus("")
@@ -193,10 +195,11 @@ export function FlowBar({ draft, onImport, onReset }: Props) {
               複製 JSON
             </Button>
           </div>
-          {errors.length > 0 && broken > 0 ? (
-            <p role="alert" className="mt-3 text-sm font-medium text-destructive">
-              還有 {broken} 個提醒要修正（清單裡標「要修正」的那幾列），改好才能下載。
-            </p>
+          {errors.length > 0 && (broken > 0 || brokenGroups > 0) ? (
+            <div role="alert" className="mt-3 flex flex-col gap-1 text-sm font-medium text-destructive">
+              {broken > 0 ? <p>還有 {broken} 個提醒要修正（清單裡標「要修正」的那幾列），改好才能下載。</p> : null}
+              {brokenGroups > 0 ? <p>還有 {brokenGroups} 個群組的身分組 ID 要修正（群組名稱下面標紅的欄位），改好才能下載。</p> : null}
+            </div>
           ) : errors.length > 0 ? (
             <ErrorBox title="先修正這些地方才能下載：" errors={errors} />
           ) : null}
