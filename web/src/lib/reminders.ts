@@ -120,6 +120,15 @@ const DOTNET_WHITESPACE = new Set([
   0x2007, 0x2008, 0x2009, 0x200a, 0x2028, 0x2029, 0x202f, 0x205f, 0x3000,
 ])
 export const isBlank = (s: string) => [...s].every((ch) => DOTNET_WHITESPACE.has(ch.codePointAt(0) ?? 0))
+export function trimName(s: string): string {
+  const chars = [...s]
+  const isSpace = (ch: string | undefined) => ch !== undefined && DOTNET_WHITESPACE.has(ch.codePointAt(0) ?? 0)
+  let start = 0
+  let end = chars.length
+  while (start < end && isSpace(chars[start])) start++
+  while (end > start && isSpace(chars[end - 1])) end--
+  return chars.slice(start, end).join("")
+}
 const CONTROL_CHARS = /[\x00-\x1F]/
 
 class DuplicateKeyError extends Error {}

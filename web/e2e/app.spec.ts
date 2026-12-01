@@ -477,19 +477,41 @@ test("群組名稱有 tab 或跟別的群組重複，點別處也會留在原地
   await expect(list(page).getByRole("alert")).toContainText("名稱不能有換行或 tab")
 })
 
-test("點進群組名稱又離開、沒有修改，名稱前後的空白不會被刪掉", async ({ page }) => {
+test("匯入的群組和提醒名稱前後有空白：畫面和下載的 reminders.json 都去掉，中間的空格保留", async ({ page }) => {
   await flow(page).locator('input[type="file"]').setInputFiles({
     name: "spaced.json",
     mimeType: "application/json",
-    buffer: Buffer.from('{"groups":[{"name":" 楓之谷 ","items":[{"name":"x","every":"day","time":"20:00"}]}]}'),
+    // 2026-12-01 使用者的 reminders.json 裡的名稱
+    buffer: Buffer.from('{"groups":[{"name":" 楓之谷 ","items":[{"name":" 水道 、 旗幟 、 公會任務 ","every":"week","interval":1,"weekday":"wed","time":"00:00"}]}]}'),
   })
   await page.getByRole("alertdialog").getByRole("button", { name: "匯入" }).click()
-  await list(page).getByRole("button", { name: "修改群組名稱「 楓之谷 」" }).click()
-  await page.getByRole("heading", { level: 1 }).click()
+  await expect(list(page).getByRole("button", { name: "修改群組名稱「楓之谷」" })).toBeVisible()
+  await open(page, /水道/)
+  await expect(editor(page).getByRole("textbox", { name: "提醒名稱" })).toHaveValue("水道 、 旗幟 、 公會任務")
+  await expect(flow(page)).toContainText("目前是匯入的 spaced.json。")
+
   const downloadPromise = page.waitForEvent("download")
   await downloadButton(page).click()
   const json = JSON.parse(readFileSync(await (await downloadPromise).path(), "utf8"))
-  expect(json.groups[0].name).toBe(" 楓之谷 ")
+  expect(json.groups[0].name).toBe("楓之谷")
+  expect(json.groups[0].items[0].name).toBe("水道 、 旗幟 、 公會任務")
+})
+
+test("提醒名稱打到一半的空格不會被吃掉，離開欄位時才去掉前後的空白", async ({ page }) => {
+  await list(page).getByRole("button", { name: "新增提醒" }).click()
+  const name = editor(page).getByRole("textbox", { name: "提醒名稱" })
+  const fullWidthSpace = String.fromCharCode(0x3000)
+  await page.keyboard.type(fullWidthSpace + "每周 ")
+  await expect(name).toHaveValue(fullWidthSpace + "每周 ")
+  await page.keyboard.type("3000 隻 ")
+  await expect(name).toHaveValue(fullWidthSpace + "每周 3000 隻 ")
+  await page.getByRole("heading", { level: 1 }).click()
+  await expect(name).toHaveValue("每周 3000 隻")
+
+  const downloadPromise = page.waitForEvent("download")
+  await downloadButton(page).click()
+  const json = JSON.parse(readFileSync(await (await downloadPromise).path(), "utf8"))
+  expect(json.groups[0].items.at(-1).name).toBe("每周 3000 隻")
 })
 
 test("對話框關閉的動畫期間，標題不會變成別的對話框", async ({ page }) => {
@@ -696,9 +718,12 @@ test("沒有空格的長檔名、長名稱不會把手機上的對話框和頁�
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })
 
-test("群組名稱只有 .NET 認定的空白（U+0085）時，在原地提示", async ({ page }) => {
-  await list(page).getByRole("button", { name: "修改群組名稱「楓之谷」" }).click()
-  await list(page).getByRole("textbox", { name: "群組名稱" }).fill(String.fromCharCode(0x85))
-  await page.keyboard.press("Enter")
-  await expect(list(page).getByRole("alert")).toContainText("名稱不能只有空白")
+test("群組名稱只有 .NET 認定的空白（U+0085、全形空白）時，跟清空一樣恢復原名", async ({ page }) => {
+  for (const blank of [String.fromCharCode(0x85), String.fromCharCode(0x3000)]) {
+    await list(page).getByRole("button", { name: "修改群組名稱「楓之谷」" }).click()
+    await list(page).getByRole("textbox", { name: "群組名稱" }).fill(blank)
+    await page.keyboard.press("Enter")
+    await expect(list(page).getByRole("button", { name: "修改群組名稱「楓之谷」" })).toBeVisible()
+    await expect(list(page).getByRole("alert")).toHaveCount(0)
+  }
 })

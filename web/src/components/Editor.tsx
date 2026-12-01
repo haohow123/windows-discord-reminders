@@ -29,7 +29,7 @@ import {
   type DraftItem,
   type Occurrence,
 } from "@/lib/model"
-import { WEEKDAYS, fromDayNumber, parseMonth, type Every, type LocalNow, type Weekday } from "@/lib/reminders"
+import { WEEKDAYS, fromDayNumber, parseMonth, trimName, type Every, type LocalNow, type Weekday } from "@/lib/reminders"
 
 interface Props {
   draft: Draft
@@ -128,6 +128,10 @@ export function ItemEditor({ draft, group, item, now, onChange, onDelete, onDupl
             ref={nameRef}
             value={item.name}
             onChange={(e) => onChange({ name: e.target.value })}
+            onBlur={(e) => {
+              const trimmed = trimName(e.target.value)
+              if (trimmed !== e.target.value) onChange({ name: trimmed })
+            }}
             aria-invalid={Boolean(errors.name) || undefined}
             aria-describedby={errors.name ? errorsId : undefined}
             name="reminder-name"

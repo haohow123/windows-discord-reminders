@@ -5,7 +5,7 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { describeItem, fieldErrors, hasErrors, type Draft, type DraftItem } from "@/lib/model"
-import { isBlank, type LocalNow } from "@/lib/reminders"
+import { trimName, type LocalNow } from "@/lib/reminders"
 import { ItemEditor } from "./Editor"
 import { Panel } from "./Panel"
 
@@ -59,7 +59,6 @@ function GroupName({
   }, [editing])
 
   const problem = (value: string) => {
-    if (value !== "" && isBlank(value)) return "名稱不能只有空白。"
     if (value !== name && takenNames.includes(value)) return `已經有叫「${value}」的群組，換一個名字。`
     if (/[\x00-\x1F]/.test(value)) return "名稱不能有換行或 tab。"
     return null
@@ -67,7 +66,7 @@ function GroupName({
 
   const finish = (save: boolean, focusPencil: boolean) => {
     if (save && text !== name) {
-      const trimmed = text.trim()
+      const trimmed = trimName(text)
       const err = problem(trimmed)
       if (err) {
         setError(err)
