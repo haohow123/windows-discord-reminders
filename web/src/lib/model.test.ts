@@ -10,6 +10,7 @@ import {
   exportErrors,
   fieldErrors,
   fromConfig,
+  presetConfig,
   presetDraft,
   toConfig,
   toItem,
@@ -94,6 +95,11 @@ describe("預設清單", () => {
         expect(fieldErrors(i, g.items)).toEqual({})
       }
     }
+  })
+
+  it("跟 preset.json 一樣，install.ps1 也接受", () => {
+    expect(validateConfig(presetConfig)).toEqual([])
+    expect(toConfig(presetDraft(now))).toEqual(presetConfig)
   })
 })
 

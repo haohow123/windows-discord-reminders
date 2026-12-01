@@ -1,0 +1,94 @@
+{
+  "groups": [
+    {
+      "name": "楓之谷",
+      "items": [
+        {
+          "name": "週王",
+          "every": "week",
+          "interval": 1,
+          "weekday": "wed",
+          "time": "00:00"
+        },
+        {
+          "name": " 水道 、 旗幟 、 公會任務 ",
+          "every": "week",
+          "interval": 1,
+          "weekday": "wed",
+          "time": "00:00"
+        },
+        {
+          "name": "黑魔法師",
+          "every": "month",
+          "interval": 1,
+          "day": "last",
+          "time": "00:00"
+        },
+        {
+          "name": "賣結晶石",
+          "every": "week",
+          "interval": 1,
+          "weekday": "wed",
+          "time": "22:00"
+        },
+        {
+          "name": "師徒商店",
+          "every": "week",
+          "interval": 1,
+          "weekday": "wed",
+          "time": "22:00"
+        },
+        {
+          "name": "每周 3000 隻",
+          "every": "week",
+          "interval": 1,
+          "weekday": "wed",
+          "time": "22:00"
+        },
+        {
+          "name": "用完氣息",
+          "every": "week",
+          "interval": 1,
+          "weekday": "wed",
+          "time": "22:00"
+        },
+        {
+          "name": "GamaPlay 簽到幣花完",
+          "every": "month",
+          "interval": 1,
+          "day": "last",
+          "time": "12:00"
+        },
+        {
+          "name": "里程過期",
+          "every": "month",
+          "interval": 1,
+          "day": "last",
+          "time": "00:00"
+        },
+        {
+          "name": "每日任務",
+          "every": "day",
+          "interval": 1,
+          "time": "22:00"
+        },
+        {
+          "name": "兔兔樂園開始",
+          "every": "week",
+          "interval": 2,
+          "weekday": "fri",
+          "time": "18:00",
+          "start": "2026-12-04"
+        },
+        {
+          "name": "兔兔樂園今晚結算",
+          "every": "week",
+          "interval": 2,
+          "weekday": "wed",
+          "time": "00:00",
+          "start": "2026-12-06"
+        }
+      ]
+    }
+  ]
+}
