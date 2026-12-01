@@ -20,6 +20,7 @@ import {
   type ReminderItem,
   type Weekday,
 } from "./reminders"
+import preset from "./preset.json"
 
 export interface DraftItem {
   id: string
@@ -92,26 +93,10 @@ export function blankItem(now: LocalNow, overrides: Partial<DraftItem> = {}): Dr
   }
 }
 
+export const presetConfig = preset as ReminderConfig
+
 export function presetDraft(now: LocalNow): Draft {
-  const item = (o: Partial<DraftItem>) => blankItem(now, o)
-  return {
-    source: { kind: "preset" },
-    groups: [
-      {
-        id: newId(),
-        name: "楓之谷",
-        items: [
-          item({ name: "每日任務、每日 BOSS", every: "day", time: "22:00" }),
-          item({ name: "每週 BOSS", every: "week", weekday: "wed", time: "22:00" }),
-          item({ name: "終極怪物公園", every: "week", weekday: "wed", time: "22:00" }),
-          item({ name: "史詩副本 bonus 獎勵", every: "week", weekday: "wed", time: "22:00" }),
-          item({ name: "公會內容（水道、旗幟、公會任務）", every: "week", weekday: "wed", time: "22:00" }),
-          item({ name: "每週任務", every: "week", weekday: "sun", time: "22:00" }),
-          item({ name: "黑魔法師", every: "month", day: "last", time: "20:00" }),
-        ],
-      },
-    ],
-  }
+  return fromConfig(presetConfig, now, { kind: "preset" })
 }
 
 export function usesStart(d: DraftItem): boolean {
