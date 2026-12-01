@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from "react"
-import { Copy, ExternalLink, FileDown, FileUp, RotateCcw, TriangleAlert } from "lucide-react"
+import { Copy, ExternalLink, FileDown, FileUp, RotateCcw } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
   AlertDialog,
@@ -11,35 +11,21 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
-import { configToJson, describeSource, exportErrors, fieldErrors, hasErrors, toConfig, type Draft } from "@/lib/model"
-import { decodeConfigBytes, parseConfigText, validateConfig, type ReminderConfig } from "@/lib/reminders"
+import { ErrorBox } from "@/components/ErrorBox"
+import { PasteDialog } from "@/components/PasteDialog"
+import { checkConfigText, configToJson, describeSource, exportErrors, fieldErrors, hasErrors, toConfig, type Draft, type DraftSource } from "@/lib/model"
+import { decodeConfigBytes, type ReminderConfig } from "@/lib/reminders"
 
 const REPO = "https://github.com/haohow123/windows-discord-reminders"
 const INSTALL = "powershell -ExecutionPolicy Bypass -File install.ps1"
 
 interface Props {
   draft: Draft
-  onImport: (config: ReminderConfig, fileName: string) => void
+  onImport: (config: ReminderConfig, source: DraftSource) => void
   onReset: () => void
 }
 
 type Pending = { kind: "import"; config: ReminderConfig; fileName: string } | { kind: "reset" } | null
-
-function ErrorBox({ title, errors }: { title: string; errors: string[] }) {
-  return (
-    <div role="alert" className="mt-3 rounded-lg border border-destructive/50 bg-destructive/10 px-3 py-2 text-sm [overflow-wrap:anywhere] text-destructive">
-      <p className="flex items-center gap-1.5 font-bold">
-        <TriangleAlert className="size-4 shrink-0" aria-hidden />
-        {title}
-      </p>
-      <ul className="mt-1 list-disc pl-5">
-        {errors.map((e, i) => (
-          <li key={i}>{e}</li>
-        ))}
-      </ul>
-    </div>
-  )
-}
 
 function Step({ n, title, children }: { n: number; title: string; children: ReactNode }) {
   return (
@@ -65,6 +51,7 @@ export function FlowBar({ draft, onImport, onReset }: Props) {
   const [exportStatus, setExportStatus] = useState("")
   const [pending, setPending] = useState<Pending>(null)
   const [dialogOpen, setDialogOpen] = useState(false)
+  const [pasteOpen, setPasteOpen] = useState(false)
   const openDialog = (p: NonNullable<Pending>) => {
     setPending(p)
     setDialogOpen(true)
@@ -89,27 +76,32 @@ export function FlowBar({ draft, onImport, onReset }: Props) {
       setImportErrors({ title: "讀不到這個檔案：", errors: [(e as Error).message] })
       return
     }
-    const parsed = parseConfigText(text)
-    if (parsed.errors.length > 0) {
+    const result = checkConfigText(text)
+    if (!result.ok) {
       setImportErrors({
-        title: "讀不懂這個檔案，沒有匯入。網頁只接受標準 JSON，常見原因是最後一項後面多了逗號；用記事本改好再匯入：",
-        errors: parsed.errors,
+        title:
+          result.problem === "unreadable"
+            ? "讀不懂這個檔案，沒有匯入。網頁只接受標準 JSON，常見原因是最後一項後面多了逗號；用記事本改好再匯入："
+            : "沒有匯入：這個檔案有下面的問題，install.ps1 也會拒絕它。改好再匯入，或改用楓之谷預設重新設定：",
+        errors: result.errors,
       })
       return
     }
-    const errs = validateConfig(parsed.value)
-    if (errs.length > 0) {
-      setImportErrors({ title: "沒有匯入：這個檔案有下面的問題，install.ps1 也會拒絕它。改好再匯入，或改用楓之谷預設重新設定：", errors: errs })
-      return
-    }
     setImportErrors(null)
-    openDialog({ kind: "import", config: parsed.value as ReminderConfig, fileName: file.name })
+    openDialog({ kind: "import", config: result.config, fileName: file.name })
+  }
+
+  function importPasted(config: ReminderConfig) {
+    setImportErrors(null)
+    onImport(config, { kind: "paste" })
+    setPasteOpen(false)
+    announce(setImportStatus, "已匯入貼上的 JSON。")
   }
 
   function confirm() {
     setImportErrors(null)
     if (pending?.kind === "import") {
-      onImport(pending.config, pending.fileName)
+      onImport(pending.config, { kind: "file", name: pending.fileName })
       announce(setImportStatus, `已匯入 ${pending.fileName}。`)
     } else if (pending?.kind === "reset") {
       onReset()
@@ -145,7 +137,7 @@ export function FlowBar({ draft, onImport, onReset }: Props) {
       <ol className="grid divide-y divide-rim/60 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,1.25fr)] lg:divide-x lg:divide-y-0">
         <Step n={1} title="開始">
           <p className="mt-1 text-sm text-text-dim">
-            目前是<span className="font-medium [overflow-wrap:anywhere] text-foreground">{describeSource(draft.source)}</span>。已經有 reminders.json 的話，匯入它接著改。
+            目前是<span className="font-medium [overflow-wrap:anywhere] text-foreground">{describeSource(draft.source)}</span>。已經有 reminders.json 的話，匯入檔案或貼上內容接著改。
           </p>
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <input
@@ -165,6 +157,7 @@ export function FlowBar({ draft, onImport, onReset }: Props) {
               <FileUp data-icon="inline-start" />
               匯入 reminders.json
             </Button>
+            <PasteDialog open={pasteOpen} onOpenChange={setPasteOpen} onImport={importPasted} />
             <Button size="lg" variant="ghost" onClick={() => openDialog({ kind: "reset" })}>
               <RotateCcw data-icon="inline-start" />
               改用楓之谷預設

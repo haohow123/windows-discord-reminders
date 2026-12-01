@@ -6,6 +6,7 @@ import {
   WEEKDAYS,
   isBlank,
   nextDates,
+  parseConfigText,
   parseDate,
   parseMonth,
   startDay,
@@ -40,7 +41,7 @@ export interface DraftGroup {
   items: DraftItem[]
 }
 
-export type DraftSource = ({ kind: "preset" } | { kind: "file"; name: string }) & { edited?: boolean }
+export type DraftSource = ({ kind: "preset" } | { kind: "file"; name: string } | { kind: "paste" }) & { edited?: boolean }
 
 export interface Draft {
   groups: DraftGroup[]
@@ -48,7 +49,7 @@ export interface Draft {
 }
 
 export function describeSource(source: DraftSource): string {
-  const base = source.kind === "preset" ? "楓之谷預設清單" : `匯入的 ${source.name}`
+  const base = source.kind === "preset" ? "楓之谷預設清單" : source.kind === "paste" ? "貼上的 JSON" : `匯入的 ${source.name}`
   return source.edited ? `${base}（已修改）` : base
 }
 
@@ -139,9 +140,9 @@ export function configToJson(config: ReminderConfig): string {
   return `${JSON.stringify(config, null, 2)}\n`
 }
 
-export function fromConfig(config: ReminderConfig, now: LocalNow, fileName = "reminders.json"): Draft {
+export function fromConfig(config: ReminderConfig, now: LocalNow, source: DraftSource = { kind: "file", name: "reminders.json" }): Draft {
   return {
-    source: { kind: "file", name: fileName },
+    source,
     groups: config.groups.map((g) => ({
       id: newId(),
       name: g.name,
@@ -201,6 +202,16 @@ export const hasErrors = (e: FieldErrors) => Object.keys(e).length > 0
 export function exportErrors(draft: Draft): string[] {
   const all = { groups: draft.groups.map((g) => ({ name: g.name, items: g.items.map(toItem) })) }
   return validateConfig(all)
+}
+
+export type ConfigCheck = { ok: true; config: ReminderConfig } | { ok: false; problem: "unreadable" | "invalid"; errors: string[] }
+
+export function checkConfigText(text: string): ConfigCheck {
+  const parsed = parseConfigText(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text)
+  if (parsed.errors.length > 0) return { ok: false, problem: "unreadable", errors: parsed.errors }
+  const errors = validateConfig(parsed.value)
+  if (errors.length > 0) return { ok: false, problem: "invalid", errors }
+  return { ok: true, config: parsed.value as ReminderConfig }
 }
 
 export function describeItem(d: DraftItem): string {
@@ -294,7 +305,7 @@ function looksLikeDraft(v: unknown): v is Draft {
   const groups = (v as Draft).groups
   const source = (v as { source?: unknown }).source as Record<string, unknown> | undefined
   const sourceOk =
-    typeof source === "object" && source !== null && (source.kind === "preset" || (source.kind === "file" && isString(source.name)))
+    typeof source === "object" && source !== null && (source.kind === "preset" || source.kind === "paste" || (source.kind === "file" && isString(source.name)))
   if (!sourceOk) return false
   const ok = groups.every((g) => typeof g === "object" && g !== null && isString(g.id) && isString(g.name) && Array.isArray(g.items) && g.items.every(looksLikeItem))
   if (!ok) return false
