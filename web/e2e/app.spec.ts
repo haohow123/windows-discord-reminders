@@ -274,6 +274,10 @@ test("複製 JSON 和複製安裝指令，剪貼簿裡是正確的內容", async
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("powershell -ExecutionPolicy Bypass -File install.ps1")
 })
 
+test("安裝說明寫出沒重跑 install.ps1 的後果", async ({ page }) => {
+  await expect(flow(page)).toContainText("沒有重跑的話，電腦上的排程還是照舊的設定發提醒。")
+})
+
 test("寬螢幕上，「接下來 7 天」捲動時會停在畫面上", async ({ page, isMobile }) => {
   test.skip(isMobile, "手機上是單欄，不固定")
   const wrapper = upcoming(page).locator("xpath=..")
