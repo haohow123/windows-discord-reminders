@@ -26,8 +26,7 @@ function Send-ReminderMessage([string]$Url, [string]$Message, [string[]]$Roles =
             Invoke-RestMethod -Uri $Url -Method Post -ContentType 'application/json; charset=utf-8' -Body $body -UseBasicParsing -TimeoutSec 30 | Out-Null
             $sent = $true
         } catch {
-            # 錯誤訊息可能含網址，先遮掉再寫 log
-            $err = $_.Exception.Message.Replace($Url, '<webhook>')
+            $err = Hide-Url $_.Exception.Message
             Write-SafeLog "ERROR 發送失敗（第 $attempt 次）：$($Message.Replace("`n", ' | '))：$err"
             if ($attempt -lt $maxAttempts) { Start-Sleep -Seconds 10 }
         }
@@ -41,7 +40,7 @@ try {
     $roles = @()
     $config = $null
     $configError = $null
-    try { $config = Read-ReminderConfig -Path $ConfigPath } catch { $configError = $_.Exception.Message }
+    try { $config = Read-ReminderConfig -Path $ConfigPath } catch { $configError = Hide-Url $_.Exception.Message }
     if ($config) { $url = Get-ConfigWebhook -Config $config }
     if ($Test) {
         if (-not $url) {
@@ -96,8 +95,6 @@ try {
     }
     exit 1
 } catch {
-    $err = $_.Exception.Message
-    if ($url) { $err = $err.Replace($url, '<webhook>') }
-    Write-SafeLog "ERROR 未預期的錯誤：$err"
+    Write-SafeLog "ERROR 未預期的錯誤：$(Hide-Url $_.Exception.Message)"
     exit 1
 }
