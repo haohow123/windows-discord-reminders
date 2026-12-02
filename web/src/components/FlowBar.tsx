@@ -235,7 +235,10 @@ export function FlowBar({ draft, onImport, onReset, onChangeWebhook }: Props) {
               <ExternalLink className="size-3" aria-hidden />
               <span className="sr-only">（在新分頁開啟）</span>
             </a>{" "}
-            按 Code → Download ZIP 下載並解壓縮，把 reminders.json 放進那個資料夾，在資料夾裡開 PowerShell 執行：
+            按 Code → Download ZIP 下載並解壓縮。
+          </p>
+          <p className="mt-1 text-sm text-text-dim">
+            之後每次改完：把 reminders.json 放進那個資料夾，在資料夾裡開 PowerShell 執行：
           </p>
           <div className="mt-2 flex items-start gap-2">
             <pre translate="no" className="min-w-0 flex-1 rounded bg-ink px-2 py-1.5 text-xs break-words whitespace-pre-wrap">

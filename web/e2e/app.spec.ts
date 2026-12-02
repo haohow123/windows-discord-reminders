@@ -282,6 +282,7 @@ test("複製安裝指令，剪貼簿裡是正確的內容", async ({ page, conte
 
 test("安裝說明寫出沒重跑 install.ps1 的後果", async ({ page }) => {
   await expect(flow(page)).toContainText("沒有重跑的話，電腦上的排程還是照舊的設定發提醒。")
+  await expect(flow(page)).toContainText("之後每次改完：把 reminders.json 放進那個資料夾，在資料夾裡開 PowerShell 執行：")
 })
 
 test("寬螢幕上，「接下來 7 天」捲動時會停在畫面上", async ({ page, isMobile }) => {
