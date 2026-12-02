@@ -357,14 +357,14 @@ try {
         Assert-Equal 1 $lines.Count
         Assert-Match '^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d 測試$' $lines[0]
     }
-    function Invoke-Send([string]$ConfigJson, [string[]]$SendArgs, [string]$Tag, [switch]$NoWebhook) {
+    function Invoke-Send($ConfigJson, [string[]]$SendArgs, [string]$Tag, [switch]$NoWebhook, [string]$ScriptDir = $scripts) {
         $cfg = Join-Path $tmp "$Tag.json"
         $log = Join-Path $tmp "$Tag.log"
         if ($null -ne $ConfigJson) {
             if (-not $NoWebhook) { $ConfigJson = $ConfigJson -replace '^\{', '{"webhook":"http://127.0.0.1:9/",' }
             [IO.File]::WriteAllText($cfg, $ConfigJson, $utf8NoBom)
         }
-        & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $scripts 'send.ps1') @SendArgs -ConfigPath $cfg -LogPath $log | Out-Null
+        & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $ScriptDir 'send.ps1') @SendArgs -ConfigPath $cfg -LogPath $log | Out-Null
         return [pscustomobject]@{ Code = $LASTEXITCODE; Log = $log; Text = $(if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log -Raw -Encoding UTF8 } else { '' }) }
     }
     Test-Case 'send nothing due exits 0 silently' {
@@ -440,6 +440,41 @@ try {
             Assert-Match 'ERROR 找不到 webhook（請重新執行 install.ps1）' $r.Text
             Assert-True (-not $r.Text.Contains('發送失敗')) "log: $($r.Text)"
         }
+        Assert-True (-not (Test-Path -LiteralPath (Join-Path $tmp 'testnohook3.json'))) 'missing-config case wrote a config file'
+    }
+    function New-FaultySandbox([string]$Tag, [string]$Function) {
+        $dir = Join-Path $tmp $Tag
+        New-Item -ItemType Directory -Path $dir | Out-Null
+        $box = New-ScriptSandbox -Root $root -Dir $dir
+        $override = "`r`nfunction $Function { throw 'boom http://127.0.0.1:9/secret-token' }`r`n"
+        [IO.File]::AppendAllText((Join-Path $box 'lib.ps1'), $override, $utf8NoBom)
+        return $box
+    }
+    Test-Case 'Hide-Url masks every url' {
+        Assert-Equal 'a <網址> b <網址> c' (Hide-Url 'a https://discord.com/api/webhooks/1/x b http://127.0.0.1:9/ c')
+        Assert-Equal '' (Hide-Url $null)
+    }
+    Test-Case 'scripts print exception messages only through Hide-Url' {
+        $bad = @(Select-String -Path (Join-Path $scripts 'install.ps1'), (Join-Path $scripts 'send.ps1') -Pattern 'Exception\.Message' |
+            Where-Object { $_.Line -notmatch 'Hide-Url' } | ForEach-Object { "$($_.Filename):$($_.LineNumber)" })
+        Assert-True ($bad.Count -eq 0) "unmasked exception message: $($bad -join ', ')"
+    }
+    Test-Case 'send unexpected error is logged without the url' {
+        $box = New-FaultySandbox 'faultysend' 'Get-DueReminders'
+        $r = Invoke-Send (One '{"name":"a","every":"day","time":"20:00"}') @('-Date', '2026-12-02', '-Time', '20:00') 'unexpected' -ScriptDir $box
+        Assert-Equal 1 $r.Code
+        Assert-Match 'ERROR 未預期的錯誤：boom <網址>' $r.Text
+        Assert-True (-not $r.Text.Contains('secret-token')) "log: $($r.Text)"
+    }
+    Test-Case 'install build failure is printed without the url' {
+        $box = New-FaultySandbox 'faultyinstall' 'New-ReminderTaskXml'
+        $cfg = Join-Path $tmp 'faultyinstall.json'
+        [IO.File]::WriteAllText($cfg, ((One '{"name":"a","every":"day","time":"20:00"}') -replace '^\{', '{"webhook":"http://127.0.0.1:9/",'), $utf8NoBom)
+        $out = & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $box 'install.ps1') -ConfigPath $cfg -TaskFolder '\windows-discord-reminders-test\' -SnapshotPath (Join-Path $tmp 'faultyinstall.snap.json') -LogPath (Join-Path $tmp 'faultyinstall.log') | Out-String
+        Assert-Equal 1 $LASTEXITCODE
+        Assert-Match '安裝失敗：boom <網址>' $out
+        Assert-Match '沒有更動任何排程。' $out
+        Assert-True (-not $out.Contains('secret-token')) "output: $out"
     }
     Test-Case 'send -Test tags every configured role once' {
         $json = '{"groups":[{"name":"A","role":"123456789012345678","items":[]},{"name":"B","role":"123456789012345678","items":[]},{"name":"C","items":[]}]}'

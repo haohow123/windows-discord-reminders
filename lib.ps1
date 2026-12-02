@@ -10,9 +10,14 @@ function Read-ReminderConfig {
     try {
         return ($raw | ConvertFrom-Json)
     } catch {
-        $detail = $_.Exception.Message -replace '\s*\(\d+\):\s[\s\S]*$', '' -replace 'https?://\S+', '<網址>'
+        $detail = Hide-Url ($_.Exception.Message -replace '\s*\(\d+\):\s[\s\S]*$', '')
         throw "設定檔不是有效的 JSON：$detail"
     }
+}
+
+function Hide-Url {
+    param([AllowNull()][string]$Text)
+    return ([string]$Text -replace 'https?://\S+', '<網址>')
 }
 
 function Test-ReminderItem {

@@ -20,7 +20,7 @@ if ([string]::IsNullOrWhiteSpace($folderName)) {
 try {
     $config = Read-ReminderConfig -Path $ConfigPath
 } catch {
-    Write-Host $_.Exception.Message
+    Write-Host (Hide-Url $_.Exception.Message)
     Write-Host '沒有更動任何排程。'
     exit 1
 }
@@ -81,7 +81,7 @@ try {
         $xmls += $xml
     }
 } catch {
-    Write-Host "安裝失敗：$($_.Exception.Message)"
+    Write-Host "安裝失敗：$(Hide-Url $_.Exception.Message)"
     Write-Host '沒有更動任何排程。'
     exit 1
 }
@@ -94,7 +94,7 @@ try {
     Move-Item -LiteralPath $tmpSnapshot -Destination $snapshotFull -Force -ErrorAction Stop
 } catch {
     if (Test-Path -LiteralPath $tmpSnapshot) { Remove-Item -LiteralPath $tmpSnapshot -Force -ErrorAction SilentlyContinue }
-    Write-Host "寫入快照失敗：$($_.Exception.Message)"
+    Write-Host "寫入快照失敗：$(Hide-Url $_.Exception.Message)"
     Write-Host '沒有更動任何排程。'
     exit 1
 }
@@ -115,7 +115,7 @@ try {
         Register-ScheduledTask -TaskPath $TaskFolder -TaskName $names[$i] -Xml $xmls[$i] -ErrorAction Stop | Out-Null
     }
 } catch {
-    Write-Host "安裝失敗：$($_.Exception.Message)"
+    Write-Host "安裝失敗：$(Hide-Url $_.Exception.Message)"
     if ($oldRemoved) { Write-Host '舊的排程可能已被清掉，請修正問題後重新執行 install.ps1。' }
     exit 1
 }
