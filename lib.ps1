@@ -10,7 +10,8 @@ function Read-ReminderConfig {
     try {
         return ($raw | ConvertFrom-Json)
     } catch {
-        throw "設定檔不是有效的 JSON：$($_.Exception.Message)"
+        $detail = $_.Exception.Message -replace '\s*\(\d+\):\s[\s\S]*$', '' -replace 'https?://\S+', '<網址>'
+        throw "設定檔不是有效的 JSON：$detail"
     }
 }
 

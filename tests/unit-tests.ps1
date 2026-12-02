@@ -271,9 +271,22 @@ try {
     }
     Test-Case 'no real webhook url in tracked files' {
         $leaks = New-Object System.Collections.Generic.List[string]
-        foreach ($f in @(& git -C $root ls-files)) {
+        $prevEncoding = [Console]::OutputEncoding
+        [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false
+        try {
+            $listed = @((& git -C $root -c core.quotepath=off ls-files -z) -join '' -split "`0" | Where-Object { $_ })
+            $deleted = @((& git -C $root -c core.quotepath=off ls-files -d -z) -join '' -split "`0" | Where-Object { $_ })
+        } finally {
+            [Console]::OutputEncoding = $prevEncoding
+        }
+        Assert-True ($listed.Count -gt 0) 'git ls-files returned nothing'
+        foreach ($f in $listed) {
             $path = Join-Path $root $f
-            if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { continue }
+            if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+                if ($deleted -contains $f) { continue }
+                $leaks.Add("$f (unreadable)")
+                continue
+            }
             $text = [IO.File]::ReadAllText($path)
             if ($text -match 'discord(app)?\.com/api/(v[0-9]+/)?webhooks/[0-9]{17,20}/[A-Za-z0-9_-]{60,}') { $leaks.Add($f) }
         }
@@ -384,6 +397,40 @@ try {
         Assert-Equal 1 $r.Code
         Assert-Match 'ERROR 設定檔有錯，20:00 的提醒沒有發出：' $r.Text
         Assert-True (-not $r.Text.Contains('發送失敗')) "log: $($r.Text)"
+    }
+    $leakUrl = 'https://discord.com/api/webhooks/123/fake-token'
+    $leakShapes = [ordered]@{
+        'multi-line missing comma' = "{`n  `"webhook`": `"$leakUrl`"`n  `"groups`": []`n}"
+        'one-line missing comma'   = "{`"webhook`": `"$leakUrl`" `"groups`": []}"
+        'unquoted url'             = "{`"webhook`": $leakUrl, `"groups`": []}"
+    }
+    Test-Case 'parse errors do not echo the webhook url' {
+        foreach ($name in $leakShapes.Keys) {
+            $p = Join-Path $tmp 'leak-read.json'
+            [IO.File]::WriteAllText($p, $leakShapes[$name], $utf8NoBom)
+            $msg = ''
+            try { Read-ReminderConfig -Path $p | Out-Null } catch { $msg = $_.Exception.Message }
+            Assert-Match '設定檔不是有效的 JSON' $msg
+            Assert-True (-not $msg.Contains('fake-token') -and -not $msg.Contains('discord.com')) "$name leaked: $msg"
+        }
+    }
+    Test-Case 'send -Time with webhook-leaking parse error does not log the url' {
+        foreach ($name in $leakShapes.Keys) {
+            $r = Invoke-Send $leakShapes[$name] @('-Date', '2026-12-02', '-Time', '20:00') 'leaklog' -NoWebhook
+            Assert-Equal 1 $r.Code
+            Assert-Match 'ERROR 設定檔有錯，20:00 的提醒沒有發出：' $r.Text
+            Assert-True (-not $r.Text.Contains('fake-token') -and -not $r.Text.Contains('discord.com')) "$name leaked: $($r.Text)"
+            Remove-Item -LiteralPath $r.Log -ErrorAction SilentlyContinue
+        }
+    }
+    Test-Case 'install -DryRun with webhook-leaking parse error does not print the url' {
+        foreach ($name in $leakShapes.Keys) {
+            $cfg = Join-Path $tmp 'leakinstall.json'
+            [IO.File]::WriteAllText($cfg, $leakShapes[$name], $utf8NoBom)
+            $out = & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'install.ps1') -DryRun -ConfigPath $cfg -TaskFolder '\windows-discord-reminders-test\' -SnapshotPath (Join-Path $tmp 'leakinstall.snap.json') -LogPath (Join-Path $tmp 'leakinstall.log') | Out-String
+            Assert-Equal 1 $LASTEXITCODE
+            Assert-True (-not $out.Contains('fake-token') -and -not $out.Contains('discord.com')) "$name leaked: $out"
+        }
     }
     Test-Case 'send -Test without webhook only logs' {
         foreach ($case in @(@('{"groups":[]}', 'testnohook1'), @('{', 'testnohook2'), @($null, 'testnohook3'))) {
