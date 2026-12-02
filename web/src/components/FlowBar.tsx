@@ -1,6 +1,7 @@
-import { useRef, useState, type ReactNode } from "react"
+import { useId, useRef, useState, type ReactNode } from "react"
 import { Copy, ExternalLink, FileDown, FileUp, RotateCcw } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -12,8 +13,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { ErrorBox } from "@/components/ErrorBox"
-import { PasteDialog } from "@/components/PasteDialog"
-import { checkConfigText, configToJson, describeSource, exportErrors, fieldErrors, hasErrors, roleError, toConfig, type Draft, type DraftSource } from "@/lib/model"
+import { checkConfigText, configToJson, describeSource, exportErrors, fieldErrors, hasErrors, roleError, toConfig, webhookError, type Draft, type DraftSource } from "@/lib/model"
 import { decodeConfigBytes, type ReminderConfig } from "@/lib/reminders"
 
 const REPO = "https://github.com/haohow123/windows-discord-reminders"
@@ -23,7 +23,7 @@ interface Props {
   draft: Draft
   onImport: (config: ReminderConfig, source: DraftSource) => void
   onReset: () => void
-  onChangeWebhook?: (webhook: string) => void
+  onChangeWebhook: (webhook: string) => void
 }
 
 type Pending = { kind: "import"; config: ReminderConfig; fileName: string } | { kind: "reset" } | null
@@ -45,14 +45,54 @@ function Step({ n, title, children }: { n: number; title: string; children: Reac
   )
 }
 
-export function FlowBar({ draft, onImport, onReset }: Props) {
+function WebhookField({ webhook, onChange }: { webhook: string; onChange: (webhook: string) => void }) {
+  const id = useId()
+  const [shown, setShown] = useState(false)
+  const error = webhookError(webhook)
+  return (
+    <div className="mt-2 flex flex-col gap-1">
+      <label htmlFor={id} className="text-sm font-medium">
+        Discord Webhook 網址
+      </label>
+      <div className="flex items-center gap-2">
+        <Input
+          id={id}
+          name="discord-webhook"
+          type={shown ? "text" : "password"}
+          autoComplete="off"
+          spellCheck={false}
+          data-1p-ignore
+          data-lpignore="true"
+          data-bwignore
+          value={webhook}
+          onChange={(e) => onChange(e.target.value.trim())}
+          aria-invalid={error !== null && webhook !== "" || undefined}
+          aria-describedby={error ? `${id}-error ${id}-help` : `${id}-help`}
+          className="min-w-0 flex-1"
+        />
+        <Button type="button" variant="outline" onClick={() => setShown((s) => !s)}>
+          {shown ? "隱藏" : "顯示"}
+        </Button>
+      </div>
+      {error ? (
+        <p id={`${id}-error`} className="text-xs [overflow-wrap:anywhere] text-destructive">
+          {error}
+        </p>
+      ) : null}
+      <p id={`${id}-help`} className="text-xs text-text-dim">
+        頻道設定 → 整合 → Webhook → 新 Webhook → 複製 Webhook 網址。這個網址會寫進 reminders.json，不要把檔案傳給別人或貼到公開的地方。
+      </p>
+    </div>
+  )
+}
+
+export function FlowBar({ draft, onImport, onReset, onChangeWebhook }: Props) {
   const fileRef = useRef<HTMLInputElement>(null)
   const [importErrors, setImportErrors] = useState<{ title: string; errors: string[] } | null>(null)
   const [importStatus, setImportStatus] = useState("")
   const [exportStatus, setExportStatus] = useState("")
   const [pending, setPending] = useState<Pending>(null)
   const [dialogOpen, setDialogOpen] = useState(false)
-  const [pasteOpen, setPasteOpen] = useState(false)
   const openDialog = (p: NonNullable<Pending>) => {
     setPending(p)
     setDialogOpen(true)
@@ -94,13 +134,6 @@ export function FlowBar({ draft, onImport, onReset }: Props) {
     openDialog({ kind: "import", config: result.config, fileName: file.name })
   }
 
-  function importPasted(config: ReminderConfig) {
-    setImportErrors(null)
-    onImport(config, { kind: "paste" })
-    setPasteOpen(false)
-    announce(setImportStatus, "已匯入貼上的 JSON。")
-  }
-
   function confirm() {
     setImportErrors(null)
     if (pending?.kind === "import") {
@@ -140,7 +173,7 @@ export function FlowBar({ draft, onImport, onReset }: Props) {
       <ol className="grid divide-y divide-rim/60 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,1.25fr)] lg:divide-x lg:divide-y-0">
         <Step n={1} title="開始">
           <p className="mt-1 text-sm text-text-dim">
-            目前是<span className="font-medium [overflow-wrap:anywhere] text-foreground">{describeSource(draft.source)}</span>。已經有 reminders.json 的話，匯入檔案或貼上內容接著改。
+            目前是<span className="font-medium [overflow-wrap:anywhere] text-foreground">{describeSource(draft.source)}</span>。已經有 reminders.json 的話，匯入檔案接著改。
           </p>
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <input
@@ -160,7 +193,6 @@ export function FlowBar({ draft, onImport, onReset }: Props) {
               <FileUp data-icon="inline-start" />
               匯入 reminders.json
             </Button>
-            <PasteDialog open={pasteOpen} onOpenChange={setPasteOpen} onImport={importPasted} />
             <Button size="lg" variant="ghost" onClick={() => openDialog({ kind: "reset" })}>
               <RotateCcw data-icon="inline-start" />
               改用楓之谷預設
@@ -181,19 +213,11 @@ export function FlowBar({ draft, onImport, onReset }: Props) {
         </Step>
 
         <Step n={3} title="下載並安裝">
-          <div className="mt-2 flex flex-wrap gap-2">
-            <Button size="lg" onClick={download} disabled={errors.length > 0}>
+          <WebhookField webhook={draft.webhook ?? ""} onChange={onChangeWebhook} />
+          <div className="mt-3">
+            <Button size="lg" onClick={download} disabled={errors.length > 0 || webhookError(draft.webhook) !== null}>
               <FileDown data-icon="inline-start" />
               下載 reminders.json
-            </Button>
-            <Button
-              size="lg"
-              variant="outline"
-              onClick={() => void copy(json, "已複製 JSON。", "瀏覽器不允許複製，請改用「下載 reminders.json」。")}
-              disabled={errors.length > 0}
-            >
-              <Copy data-icon="inline-start" />
-              複製 JSON
             </Button>
           </div>
           {errors.length > 0 && (broken > 0 || brokenGroups > 0) ? (
@@ -211,11 +235,7 @@ export function FlowBar({ draft, onImport, onReset }: Props) {
               <ExternalLink className="size-3" aria-hidden />
               <span className="sr-only">（在新分頁開啟）</span>
             </a>{" "}
-            按 Code → Download ZIP 下載並解壓縮，把 <code translate="no">.env.example</code> 複製成 <code translate="no">.env</code>、填入 Discord 的
-            Webhook 網址。
-          </p>
-          <p className="mt-1 text-sm text-text-dim">
-            之後每次改完：把 reminders.json 放進那個資料夾，在資料夾裡開 PowerShell 執行：
+            按 Code → Download ZIP 下載並解壓縮，把 reminders.json 放進那個資料夾，在資料夾裡開 PowerShell 執行：
           </p>
           <div className="mt-2 flex items-start gap-2">
             <pre translate="no" className="min-w-0 flex-1 rounded bg-ink px-2 py-1.5 text-xs break-words whitespace-pre-wrap">

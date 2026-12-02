@@ -34,6 +34,9 @@ const open = async (page: Page, name: RegExp) => {
   await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"))
 }
 const downloadButton = (page: Page) => flow(page).getByRole("button", { name: "下載 reminders.json" })
+const fakeWebhook = "https://discord.com/api/webhooks/123/fake-token"
+const webhookField = (page: Page) => flow(page).getByLabel("Discord Webhook 網址")
+const fillWebhook = (page: Page) => webhookField(page).fill(fakeWebhook)
 
 test("預設清單：楓之谷的項目，接下來 7 天會合併同時間的提醒", async ({ page }, info) => {
   await expect(items(page)).toHaveCount(presetCount)
@@ -94,13 +97,15 @@ test("編輯：改成每 3 個月的最後一天，會出現開始月份，清�
 })
 
 test("下載的 reminders.json：清單裡的提醒全部寫出、一律寫 interval", async ({ page }) => {
+  await fillWebhook(page)
   const downloadPromise = page.waitForEvent("download")
   await downloadButton(page).click()
   const download = await downloadPromise
   expect(download.suggestedFilename()).toBe("reminders.json")
   const json = JSON.parse(readFileSync(await download.path(), "utf8"))
 
-  expect(json).toEqual(JSON.parse(readFileSync(presetPath, "utf8")))
+  expect(json).toEqual({ webhook: fakeWebhook, ...JSON.parse(readFileSync(presetPath, "utf8")) })
+  expect(Object.keys(json)[0]).toBe("webhook")
   for (const item of json.groups[0].items) expect(Number.isInteger(item.interval)).toBe(true)
   await expect(flow(page).getByText("已下載 reminders.json。")).toBeVisible()
 })
@@ -115,10 +120,11 @@ test("匯入 reminders.example.json：先確認，再取代清單", async ({ pag
   await expect(flow(page).getByText("已匯入 reminders.example.json。")).toBeVisible()
   await expect(flow(page)).toContainText("目前是匯入的 reminders.example.json。")
 
+  await fillWebhook(page)
   const downloadPromise = page.waitForEvent("download")
   await downloadButton(page).click()
   const exported = JSON.parse(readFileSync(await (await downloadPromise).path(), "utf8"))
-  expect(exported).toEqual(JSON.parse(readFileSync(examplePath, "utf8")))
+  expect(exported).toEqual({ webhook: fakeWebhook, ...JSON.parse(readFileSync(examplePath, "utf8")) })
 
   await open(page, /每日任務/)
   await editor(page).getByRole("textbox", { name: "提醒名稱" }).fill("每日任務（已改）")
@@ -137,6 +143,7 @@ test("匯入有錯的檔案：不取代清單，列出跟 install.ps1 一樣的�
 })
 
 test("表單有錯時不能下載；修好就可以", async ({ page }) => {
+  await fillWebhook(page)
   await open(page, /每日任務/)
   const name = editor(page).getByRole("textbox", { name: "提醒名稱" })
   await name.fill("週王")
@@ -165,6 +172,7 @@ test("重新整理後，修改還在", async ({ page }) => {
 })
 
 test("新增群組：直接進入改名，名稱已選取", async ({ page }) => {
+  await fillWebhook(page)
   await list(page).getByRole("button", { name: /新增群組/ }).click()
   const input = list(page).getByRole("textbox", { name: "群組名稱" })
   await expect(input).toHaveValue("新群組")
@@ -217,6 +225,7 @@ test("一開始全部收起；點一列就在那一列底下展開、再點就�
 })
 
 test("不要的提醒直接刪掉，就不會寫進 reminders.json", async ({ page }) => {
+  await fillWebhook(page)
   await open(page, /用完氣息/)
   await editor(page).getByRole("button", { name: "刪除" }).click()
   await page.getByRole("alertdialog").getByRole("button", { name: "刪除" }).click()
@@ -264,12 +273,8 @@ test("「同一則訊息還會有」只在跟上一次不同時才寫出來", as
   await expect(dates.nth(2)).not.toContainText("同一則訊息")
 })
 
-test("複製 JSON 和複製安裝指令，剪貼簿裡是正確的內容", async ({ page, context }) => {
+test("複製安裝指令，剪貼簿裡是正確的內容", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"])
-  await flow(page).getByRole("button", { name: "複製 JSON" }).click()
-  await expect(flow(page)).toContainText("已複製 JSON。")
-  const copied = JSON.parse(await page.evaluate(() => navigator.clipboard.readText()))
-  expect(copied.groups[0].items).toHaveLength(presetCount)
   await flow(page).getByRole("button", { name: "複製安裝指令" }).click()
   await expect(flow(page)).toContainText("已複製安裝指令。")
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("powershell -ExecutionPolicy Bypass -File install.ps1")
@@ -421,6 +426,7 @@ test("取消「有結束日」時，原本設定的開始日會保留", async ({
   await editor(page).getByRole("checkbox", { name: "有結束日（限期活動）" }).click()
   await expect(editor(page).getByLabel("開始的日期")).toHaveValue("2026-12-10")
 
+  await fillWebhook(page)
   const downloadPromise = page.waitForEvent("download")
   await downloadButton(page).click()
   const json = JSON.parse(readFileSync(await (await downloadPromise).path(), "utf8"))
@@ -436,6 +442,7 @@ test("勾選再取消「有結束日」，自動加上的開始日會一起拿�
   await end.click()
   await expect(editor(page).getByLabel("開始的日期")).toHaveCount(0)
 
+  await fillWebhook(page)
   const downloadPromise = page.waitForEvent("download")
   await downloadButton(page).click()
   const json = JSON.parse(readFileSync(await (await downloadPromise).path(), "utf8"))
@@ -493,6 +500,7 @@ test("匯入的群組和提醒名稱前後有空白：畫面上照原樣，下�
   await expect(editor(page).getByRole("textbox", { name: "提醒名稱" })).toHaveValue(" 水道 、 旗幟 、 公會任務 ")
   await expect(flow(page)).toContainText("目前是匯入的 spaced.json。")
 
+  await fillWebhook(page)
   const downloadPromise = page.waitForEvent("download")
   await downloadButton(page).click()
   const json = JSON.parse(readFileSync(await (await downloadPromise).path(), "utf8"))
@@ -511,6 +519,7 @@ test("提醒名稱前後打了空白：欄位裡照原樣，下載的 reminders.
   await page.getByRole("heading", { level: 1 }).click()
   await expect(name).toHaveValue(fullWidthSpace + "世界 BOSS ")
 
+  await fillWebhook(page)
   const downloadPromise = page.waitForEvent("download")
   await downloadButton(page).click()
   const json = JSON.parse(readFileSync(await (await downloadPromise).path(), "utf8"))
@@ -559,98 +568,6 @@ test("記事本存成 Unicode（UTF-16）的檔案也能匯入", async ({ page }
   await expect(items(page)).toHaveCount(5)
 })
 
-const pasteDialog = (page: Page) => page.getByRole("dialog", { name: "貼上 JSON" })
-const pasteBox = (page: Page) => pasteDialog(page).getByRole("textbox", { name: "reminders.json 的內容" })
-
-test("貼上 JSON：用剪貼簿貼上 reminders.example.json，取代清單，重新整理後還在", async ({ page, context }) => {
-  const example = readFileSync(examplePath, "utf8")
-  await context.grantPermissions(["clipboard-read", "clipboard-write"])
-  await page.evaluate((text) => navigator.clipboard.writeText(text), example)
-
-  const button = flow(page).getByRole("button", { name: "貼上 JSON" })
-  await button.click()
-  await expect(pasteDialog(page)).toContainText("目前的清單會換成貼上的內容")
-  await expect(pasteBox(page)).toBeFocused()
-  await page.keyboard.press("ControlOrMeta+V")
-  await expect(pasteBox(page)).toHaveValue(example.split(String.fromCharCode(13)).join(""))
-  await pasteDialog(page).getByRole("button", { name: "匯入" }).click()
-
-  await expect(pasteDialog(page)).toHaveCount(0)
-  await expect(button).toBeFocused()
-  await expect(items(page)).toHaveCount(5)
-  await expect(flow(page).getByText("已匯入貼上的 JSON。")).toBeVisible()
-  await expect(flow(page)).toContainText("目前是貼上的 JSON。")
-
-  await page.reload()
-  await expect(items(page)).toHaveCount(5)
-  await expect(flow(page)).toContainText("目前是貼上的 JSON。")
-  const downloadPromise = page.waitForEvent("download")
-  await downloadButton(page).click()
-  expect(JSON.parse(readFileSync(await (await downloadPromise).path(), "utf8"))).toEqual(JSON.parse(example))
-})
-
-test("貼上看不懂的 JSON：留在對話框說明原因，清單不變；改內容後錯誤消失", async ({ page }) => {
-  await flow(page).getByRole("button", { name: "貼上 JSON" }).click()
-  await pasteBox(page).fill('{"groups": [')
-  await pasteDialog(page).getByRole("button", { name: "匯入" }).click()
-
-  await expect(pasteDialog(page).getByRole("alert")).toContainText("讀不懂貼上的內容")
-  await expect(pasteDialog(page).getByRole("alert")).not.toContainText("install.ps1")
-  await expect(pasteBox(page)).toBeFocused()
-  await expect(pasteBox(page)).toHaveAttribute("aria-invalid", "true")
-  await pasteBox(page).press("End")
-  await pasteBox(page).pressSequentially("]}")
-  await expect(pasteDialog(page).getByRole("alert")).toHaveCount(0)
-  await expect(pasteBox(page)).not.toHaveAttribute("aria-invalid")
-
-  await pasteDialog(page).getByRole("button", { name: "取消" }).click()
-  await expect(pasteDialog(page)).toHaveCount(0)
-  await expect(flow(page).getByRole("button", { name: "貼上 JSON" })).toBeFocused()
-  await expect(items(page)).toHaveCount(presetCount)
-  await expect(flow(page)).toContainText("目前是楓之谷預設清單")
-})
-
-test("貼上 install.ps1 會拒絕的設定：列出一樣的錯誤，不匯入", async ({ page }) => {
-  await flow(page).getByRole("button", { name: "貼上 JSON" }).click()
-  await pasteBox(page).fill('{"reminders":[]}')
-  await pasteDialog(page).getByRole("button", { name: "匯入" }).click()
-  const alert = pasteDialog(page).getByRole("alert")
-  await expect(alert).toContainText("install.ps1 也會拒絕它")
-  await expect(alert).toContainText("設定檔：格式已改成 groups，請參考 reminders.example.json")
-  await page.keyboard.press("Escape")
-  await expect(pasteDialog(page)).toHaveCount(0)
-  await expect(items(page)).toHaveCount(presetCount)
-})
-
-test("貼上少了最外層 groups 的 JSON：說明要包成 {\"groups\": [...]}", async ({ page }) => {
-  const cases = JSON.parse(readFileSync(fileURLToPath(new URL("../../tests/validate-cases.json", import.meta.url)), "utf8")) as { label: string; json: string }[]
-  const userPaste = cases.find((c) => c.label.startsWith("groups array without wrapper, one group"))!
-  await flow(page).getByRole("button", { name: "貼上 JSON" }).click()
-  await pasteBox(page).fill(JSON.stringify(JSON.parse(userPaste.json), null, 2))
-  await pasteDialog(page).getByRole("button", { name: "匯入" }).click()
-  await expect(pasteDialog(page).getByRole("alert")).toContainText('最外層要寫成 {"groups": [...]}')
-  await page.keyboard.press("Escape")
-  await expect(pasteDialog(page)).toHaveCount(0)
-  await expect(items(page)).toHaveCount(presetCount)
-})
-
-test("貼上 JSON：沒貼東西就按匯入會提示；點對話框外面不會關掉，重開時是空的", async ({ page }) => {
-  await flow(page).getByRole("button", { name: "貼上 JSON" }).click()
-  await pasteDialog(page).getByRole("button", { name: "匯入" }).click()
-  await expect(pasteDialog(page).getByRole("alert")).toContainText("還沒有貼上內容")
-
-  await pasteBox(page).fill("{")
-  await page.mouse.click(5, 5)
-  await expect(pasteDialog(page)).toBeVisible()
-  await expect(pasteBox(page)).toHaveValue("{")
-
-  await pasteDialog(page).getByRole("button", { name: "取消" }).click()
-  await expect(pasteDialog(page)).toHaveCount(0)
-  await flow(page).getByRole("button", { name: "貼上 JSON" }).click()
-  await expect(pasteBox(page)).toHaveValue("")
-  await expect(pasteDialog(page).getByRole("alert")).toHaveCount(0)
-})
-
 test("讀不懂的檔案不會說 install.ps1 也會拒絕", async ({ page }) => {
   await flow(page).locator('input[type="file"]').setInputFiles({ name: "bad.json", mimeType: "application/json", buffer: Buffer.from("{groups:[]}") })
   await expect(flow(page).getByRole("alert")).toContainText("讀不懂這個檔案")
@@ -688,12 +605,12 @@ test("存在瀏覽器裡的資料壞掉時，改用預設清單、不會整頁�
   await expect(items(page)).toHaveCount(presetCount)
 })
 
-test("瀏覽器不讓複製 JSON 時，提示改用下載", async ({ page }) => {
+test("瀏覽器不讓複製安裝指令時，提示手動選取", async ({ page }) => {
   await page.evaluate(() => {
     Object.defineProperty(navigator, "clipboard", { value: { writeText: () => Promise.reject(new Error("blocked")) } })
   })
-  await flow(page).getByRole("button", { name: "複製 JSON" }).click()
-  await expect(flow(page)).toContainText("請改用「下載 reminders.json」")
+  await flow(page).getByRole("button", { name: "複製安裝指令" }).click()
+  await expect(flow(page)).toContainText("請手動選取上面的指令")
 })
 
 test("有提醒要修正時，步驟 3 用白話說明，不列出 name、time 這種欄位名稱", async ({ page }) => {
@@ -731,6 +648,7 @@ test("群組名稱只有 .NET 認定的空白（U+0085）時，在原地提示",
 const roleId = "111111111111111111"
 const roleField = (page: Page) => list(page).getByRole("textbox", { name: "「楓之谷」的 Discord 身分組 ID" })
 const downloadedJson = async (page: Page) => {
+  await fillWebhook(page)
   const downloadPromise = page.waitForEvent("download")
   await downloadButton(page).click()
   return JSON.parse(readFileSync(await (await downloadPromise).path(), "utf8"))
@@ -748,6 +666,7 @@ test("群組設身分組 ID：預覽多一行 tag，下載的 reminders.json 有
 })
 
 test("身分組 ID 格式不對：欄位旁說明，不能下載，步驟 3 用白話", async ({ page }) => {
+  await fillWebhook(page)
   await roleField(page).fill("123")
   await expect(roleField(page)).toHaveAttribute("aria-invalid", "true")
   const describedBy = await roleField(page).getAttribute("aria-describedby")
@@ -787,4 +706,97 @@ test("手機寬 320：身分組欄位不會撐破頁面", async ({ page }, info)
   expect(overflow).toBeLessThanOrEqual(0)
   await roleField(page).scrollIntoViewIfNeeded()
   await list(page).screenshot({ path: info.outputPath("role-320.png") })
+})
+
+const webhookHelp =
+  "頻道設定 → 整合 → Webhook → 新 Webhook → 複製 Webhook 網址。這個網址會寫進 reminders.json，不要把檔案傳給別人或貼到公開的地方。"
+const configWith = (extra: object) => ({
+  ...extra,
+  groups: [{ name: "楓之谷", items: [{ name: "每日任務", every: "day", interval: 1, time: "22:00" }] }],
+})
+const importConfig = async (page: Page, name: string, config: object) => {
+  await flow(page).locator('input[type="file"]').setInputFiles({ name, mimeType: "application/json", buffer: Buffer.from(JSON.stringify(config)) })
+  await page.getByRole("alertdialog").getByRole("button", { name: "匯入" }).click()
+}
+
+test("Webhook 欄位：預設遮住，按「顯示」才看得到，欄位帶著讓密碼管理工具忽略的屬性", async ({ page }) => {
+  const field = webhookField(page)
+  await expect(field).toHaveAttribute("type", "password")
+  await expect(field).toHaveAttribute("autocomplete", "off")
+  await expect(field).toHaveAttribute("data-1p-ignore")
+  await expect(field).toHaveAttribute("data-lpignore", "true")
+  await expect(field).toHaveAttribute("data-bwignore")
+  await fillWebhook(page)
+  await flow(page).getByRole("button", { name: "顯示" }).click()
+  await expect(field).toHaveAttribute("type", "text")
+  await expect(field).toHaveValue(fakeWebhook)
+  await flow(page).getByRole("button", { name: "隱藏" }).click()
+  await expect(field).toHaveAttribute("type", "password")
+})
+
+test("Webhook 欄位：沒填就不能下載，欄位下面說明在哪裡複製網址", async ({ page }) => {
+  const field = webhookField(page)
+  await expect(downloadButton(page)).toBeDisabled()
+  const [errorId, helpId] = (await field.getAttribute("aria-describedby"))!.split(" ")
+  await expect(page.locator(`[id="${errorId}"]`)).toHaveText("還沒填 Discord Webhook 網址，填好才能下載。")
+  await expect(page.locator(`[id="${helpId}"]`)).toHaveText(webhookHelp)
+  await fillWebhook(page)
+  await expect(downloadButton(page)).toBeEnabled()
+  await expect(flow(page).getByText("還沒填 Discord Webhook 網址")).toHaveCount(0)
+})
+
+test("Webhook 格式不對：顯示說明、不能下載、欄位標成錯誤，說明在錯誤後面", async ({ page }) => {
+  const field = webhookField(page)
+  await field.fill("https://discord.com/channels/1/2")
+  await expect(field).toHaveAttribute("aria-invalid", "true")
+  const [errorId, helpId] = (await field.getAttribute("aria-describedby"))!.split(" ")
+  await expect(page.locator(`[id="${errorId}"]`)).toContainText("Discord Webhook 網址")
+  await expect(page.locator(`[id="${errorId}"]`)).not.toContainText("還沒填")
+  await expect(page.locator(`[id="${helpId}"]`)).toHaveText(webhookHelp)
+  await expect(downloadButton(page)).toBeDisabled()
+})
+
+test("貼上前後有空白的 Webhook 網址：去掉空白，下載的 JSON 第一個鍵是 webhook", async ({ page }) => {
+  await webhookField(page).fill(`  ${fakeWebhook}\n`)
+  await expect(webhookField(page)).toHaveValue(fakeWebhook)
+  const json = await downloadedJson(page)
+  expect(Object.keys(json)[0]).toBe("webhook")
+  expect(json.webhook).toBe(fakeWebhook)
+})
+
+test("匯入、改用預設時 Webhook 的處理：檔案有就換成檔案的，沒有就保留原本填的", async ({ page }) => {
+  const other = "https://discord.com/api/webhooks/456/other-token"
+  await importConfig(page, "with.json", configWith({ webhook: other }))
+  await expect(webhookField(page)).toHaveValue(other)
+  await expect(webhookField(page)).toHaveAttribute("type", "password")
+
+  await importConfig(page, "without.json", configWith({}))
+  await expect(webhookField(page)).toHaveValue(other)
+
+  await flow(page).getByRole("button", { name: "改用楓之谷預設" }).click()
+  await page.getByRole("alertdialog").getByRole("button", { name: "改用預設" }).click()
+  await expect(webhookField(page)).toHaveValue(other)
+})
+
+test("重新整理後 Webhook 網址還在", async ({ page }) => {
+  await fillWebhook(page)
+  await page.reload()
+  await expect(webhookField(page)).toHaveValue(fakeWebhook)
+})
+
+test("沒有「貼上 JSON」和「複製 JSON」；步驟 3 不再提到 .env", async ({ page }) => {
+  await expect(flow(page).getByRole("button", { name: "貼上 JSON" })).toHaveCount(0)
+  await expect(flow(page).getByRole("button", { name: "複製 JSON" })).toHaveCount(0)
+  await expect(flow(page).getByRole("button", { name: "複製安裝指令" })).toBeVisible()
+  await expect(flow(page)).not.toContainText(".env")
+})
+
+test("手機寬 320：Webhook 欄位和說明不會撐破頁面", async ({ page }, info) => {
+  await page.setViewportSize({ width: 320, height: 800 })
+  await webhookField(page).fill("https://discord.com/channels/1/2")
+  await flow(page).getByRole("button", { name: "顯示" }).click()
+  await webhookField(page).scrollIntoViewIfNeeded()
+  expect((await webhookField(page).boundingBox())!.width).toBeGreaterThan(100)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+  await flow(page).screenshot({ path: info.outputPath("webhook-320.png") })
 })
