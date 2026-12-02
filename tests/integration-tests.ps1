@@ -1,5 +1,4 @@
-﻿# 整合測試：對真正的工作排程器操作，但只動測試用資料夾。此檔含中文，必須存成 UTF-8 with BOM。
-$here = Split-Path -Parent $MyInvocation.MyCommand.Path
+﻿$here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $root = Split-Path -Parent $here
 . (Join-Path $here 'testing.ps1')
 
@@ -15,7 +14,6 @@ $logFile = Join-Path $tmp 'reminders.log'
 $snapFile = Join-Path $tmp 'reminders.installed.json'
 $webhookField = '"webhook":"http://127.0.0.1:9/",'
 
-# 測試檔依「今天」產生，避免日期寫死後隨時間失效。
 $future = (Get-Date).AddDays(30).ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
 $yesterday = (Get-Date).AddDays(-1).ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
 $threeTimes = '{' + $webhookField + '"groups":[{"name":"g","items":[' +
@@ -43,7 +41,6 @@ function Clear-TestFolder {
     & powershell -NoProfile -ExecutionPolicy Bypass -File $uninstall -TaskFolder $testFolder -SnapshotPath $snapFile | Out-Null
 }
 
-# 在子程序執行，才拿得到 exit code 和輸出。一律傳 -SnapshotPath，不碰 repo 裡真正的快照。
 function Invoke-Install {
     param([Parameter(Mandatory)][string]$Config, [string]$Snapshot = $snapFile, [switch]$DryRun)
     $argList = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $install,
@@ -221,7 +218,7 @@ try {
         Assert-True (Test-Path -LiteralPath $snapFile) 'snapshot missing after install'
         Clear-TestFolder
         Assert-True (-not (Test-Path -LiteralPath $snapFile)) 'snapshot still exists after uninstall'
-        Clear-TestFolder  # 檔案不存在也不算錯誤
+        Clear-TestFolder
         Assert-Equal 0 $LASTEXITCODE
     }
 
@@ -232,7 +229,7 @@ try {
         $runJson = '{' + $webhookField + '"groups":[{"name":"g","items":[{"name":"run item","every":"day","time":"' + $hhmm + '"}]}]}'
         $cfg = New-Json 'run.json' $runJson
         Assert-Equal 0 (Invoke-Install -Config $cfg).Code
-        # 原本的 json 弄壞：排程讀的應該是快照，不是它。
+        # 弄壞原本的 json，確認排程讀的是快照
         [IO.File]::WriteAllText($cfg, '{', $utf8NoBom)
         $task = @(Get-TestTasks)[0]
         $taskArgs = $task.Actions[0].Arguments
@@ -242,7 +239,7 @@ try {
         Start-ScheduledTask -TaskPath $testFolder -TaskName $task.TaskName
         $started = Get-Date
         $deadline = $started.AddSeconds(60)
-        # conhost --headless 不會把 send.ps1 的 exit code 傳給 LastTaskResult，所以改看 log。
+        # conhost --headless 不會把 exit code 傳給 LastTaskResult，只能看 log
         $log = ''
         while ((Get-Date) -lt $deadline) {
             if (Test-Path -LiteralPath $logFile) {
@@ -252,7 +249,6 @@ try {
             Start-Sleep -Milliseconds 500
         }
         Write-Host ("      log line after {0:N1}s" -f ((Get-Date) - $started).TotalSeconds)
-        # 等排程跑完（重試 3 次要約 20 秒），再清理。
         while (((Get-Date) -lt $deadline) -and ((Get-ScheduledTask -TaskPath $testFolder -TaskName $task.TaskName).State -eq 'Running')) {
             Start-Sleep -Milliseconds 500
         }

@@ -1,15 +1,4 @@
-// reminders.json 的規則，逐條對應 lib.ps1：
-//   validateConfig  ↔ Test-ReminderConfig / Test-ReminderItem
-//   isDue           ↔ Test-ReminderDue
-//   nextDates       ↔ Get-NextReminderDates
-//   startDay        ↔ Get-ReminderStartDay
-//   dueReminders    ↔ Get-DueReminders
-//   formatBatch     ↔ Format-ReminderBatch
-//   reminderRoles   ↔ Get-ReminderRoles
-// 錯誤訊息的文字和 PowerShell 版一字不差，改其中一邊時兩邊要一起改。
-//
-// 日期一律用「從 1970-01-01 算起的天數」這個整數表示，不經過 Date，
-// 所以不會因為時區或日光節約時間而差一天。
+// lib.ps1 的 TypeScript 版，錯誤訊息一字不差。日期用 1970-01-01 起算的天數，不經過 Date，才不會因時區或日光節約差一天。
 
 export type Every = "day" | "week" | "month"
 export type Weekday = "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun"
@@ -54,7 +43,7 @@ export function daysInMonth(year: number, month: number): number {
   return [4, 6, 9, 11].includes(month) ? 30 : 31
 }
 
-// Howard Hinnant 的 days_from_civil：公曆日期 → 從 1970-01-01 起算的天數
+// Howard Hinnant 的 days_from_civil
 export function toDayNumber({ year, month, day }: CivilDate): number {
   const y = month <= 2 ? year - 1 : year
   const era = Math.floor(y / 400)
@@ -77,7 +66,7 @@ export function fromDayNumber(n: number): CivilDate {
   return { year: yoe + era * 400 + (month <= 2 ? 1 : 0), month, day }
 }
 
-/** 0 = 星期日 … 6 = 星期六，跟 .NET 的 DayOfWeek 一樣 */
+// 0 = 星期日，跟 .NET 的 DayOfWeek 一樣
 export function dayOfWeek(n: number): number {
   return (((n + 4) % 7) + 7) % 7
 }
@@ -139,11 +128,7 @@ class DuplicateKeyError extends Error {}
 const originalKeys = new WeakMap<object, Map<string, string>>()
 const shownKey = (obj: object, key: string) => originalKeys.get(obj)?.get(key) ?? key
 
-/**
- * PowerShell 讀進來的 PSCustomObject，欄位名稱不分大小寫（"Name" 也算 name）。
- * 這裡把所有物件的欄位名稱轉成小寫，讓檢查結果跟 install.ps1 一樣。
- * Windows PowerShell 5.1 的 ConvertFrom-Json 遇到只差大小寫的重複欄位會直接失敗，這裡也一樣。
- */
+// PowerShell 的欄位名稱不分大小寫，PS 5.1 遇到只差大小寫的重複欄位會讀檔失敗
 export function normalizeKeys(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(normalizeKeys)
   if (!isObject(value)) return value

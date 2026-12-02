@@ -22,10 +22,10 @@ test.afterEach(async ({ page }) => {
 const flow = (page: Page) => page.getByRole("region", { name: "使用步驟" })
 const list = (page: Page) => page.getByRole("region", { name: "提醒清單" })
 const items = (page: Page) => list(page).locator("[data-item-id]")
-/** 展開中那一列的編輯區（另一列收起動畫還在播時，畫面上會短暫有兩個） */
+// 另一列的收起動畫還在播時，畫面上會短暫有兩個編輯區
 const editor = (page: Page) => page.locator("[data-item-id][data-open]").getByRole("region", { name: "編輯提醒" })
 const upcoming = (page: Page) => page.getByRole("region", { name: "接下來 7 天" })
-/** 名稱以 name 開頭的那一列（只比對列上的名稱，不會比對到別列的「同一則訊息還會有」） */
+// 只比對列名，別列的「同一則訊息還會有」也會出現同樣的名稱
 const row = (page: Page, name: string) =>
   items(page).filter({ has: page.locator("[data-row-name]", { hasText: new RegExp(`^${name}`) }) })
 // 展開動畫還在跑時按下的按鈕會移位，click 會落到外層；等動畫播完再往下操作
@@ -490,7 +490,6 @@ test("匯入的群組和提醒名稱前後有空白：畫面上照原樣，下�
   await flow(page).locator('input[type="file"]').setInputFiles({
     name: "spaced.json",
     mimeType: "application/json",
-    // 2026-12-01 使用者的 reminders.json 裡的名稱
     buffer: Buffer.from('{"groups":[{"name":" 楓之谷 ","items":[{"name":" 水道 、 旗幟 、 公會任務 ","every":"week","interval":1,"weekday":"wed","time":"00:00"}]}]}'),
   })
   await page.getByRole("alertdialog").getByRole("button", { name: "匯入" }).click()

@@ -1,7 +1,4 @@
-﻿# 提醒工具的純函式。只用 Windows PowerShell 5.1 內建功能。
-# 此檔含中文，必須存成 UTF-8 with BOM。
-
-function Read-ReminderConfig {
+﻿function Read-ReminderConfig {
     param([Parameter(Mandatory)][string]$Path)
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
         throw "找不到設定檔：$Path"
@@ -296,7 +293,6 @@ function Get-NextReminderDates {
     }
 }
 
-# 提醒第一個可能發出的日期：時間還沒到就是今天，已經到或過了就從明天算。
 function Get-ReminderStartDay {
     param([Parameter(Mandatory)]$Item, [Parameter(Mandatory)][datetime]$Now)
     $nowText = $Now.ToString('HH:mm', [Globalization.CultureInfo]::InvariantCulture)
@@ -356,7 +352,6 @@ function Format-TestMessage {
     return $text
 }
 
-# Discord 單則訊息上限 2000 字元。依行切開，單行超過上限時硬切。
 function Split-ReminderMessage {
     param([Parameter(Mandatory)][string]$Message, [int]$Limit = 2000)
     $parts = New-Object System.Collections.Generic.List[string]

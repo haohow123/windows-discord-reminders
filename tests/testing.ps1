@@ -30,7 +30,7 @@ function Assert-Match {
     if ($text -notmatch $Pattern) { throw "expected match <$Pattern> but got <$text>" }
 }
 
-# 腳本的預設路徑都以 $PSScriptRoot 為準。測試只執行暫存資料夾裡的副本，忘了傳路徑也碰不到本機真正的設定和網址。
+# 腳本的預設路徑以 $PSScriptRoot 為準，執行副本才不會在漏傳路徑時讀到本機真正的 webhook
 function New-ScriptSandbox {
     param([Parameter(Mandatory)][string]$Root, [Parameter(Mandatory)][string]$Dir)
     $box = Join-Path $Dir 'scripts'

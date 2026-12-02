@@ -1,6 +1,4 @@
-﻿# 發送一則提醒到 Discord webhook。由排程在隱藏視窗執行，所有結果都寫進 log。
-# 此檔含中文，必須存成 UTF-8 with BOM。
-param(
+﻿param(
     [string]$Time,
     [string]$Date,
     [switch]$Test,
@@ -10,12 +8,10 @@ param(
 
 . (Join-Path $PSScriptRoot 'lib.ps1')
 
-# 寫 log 失敗不能影響發送結果，也不能讓腳本中途中止。
 function Write-SafeLog([string]$Message) {
     try { Write-ReminderLog -Path $LogPath -Message $Message } catch { }
 }
 
-# 發送一則訊息（最多 3 次，間隔 10 秒）。失敗原因寫 log 時會遮掉網址。成功回傳 $true。
 function Send-ReminderMessage([string]$Url, [string]$Message, [string[]]$Roles = @()) {
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
     $body = New-DiscordPayload -Content $Message -Roles $Roles
