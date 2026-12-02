@@ -4,12 +4,13 @@ $root = Split-Path -Parent $here
 . (Join-Path $here 'testing.ps1')
 
 $testFolder = '\windows-discord-reminders-test\'
-$install = Join-Path $root 'install.ps1'
-$uninstall = Join-Path $root 'uninstall.ps1'
 $utf8NoBom = New-Object Text.UTF8Encoding $false
 
 $tmp = Join-Path $env:TEMP ("reminders-itest-" + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $tmp | Out-Null
+$scripts = New-ScriptSandbox -Root $root -Dir $tmp
+$install = Join-Path $scripts 'install.ps1'
+$uninstall = Join-Path $scripts 'uninstall.ps1'
 $logFile = Join-Path $tmp 'reminders.log'
 $snapFile = Join-Path $tmp 'reminders.installed.json'
 $webhookField = '"webhook":"http://127.0.0.1:9/",'
