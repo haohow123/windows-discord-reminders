@@ -142,6 +142,7 @@ export function App() {
           onAddGroup={addGroup}
           onRenameGroup={(id, name) => updateGroups((gs) => gs.map((g) => (g.id === id ? { ...g, name } : g)))}
           onDeleteGroup={(id) => updateGroups((gs) => gs.filter((g) => g.id !== id))}
+          onChangeGroupRole={(id, role) => updateGroups((gs) => gs.map((g) => (g.id === id ? { ...g, role } : g)))}
         />
         <div className="lg:sticky lg:top-4">
           <UpcomingPanel batches={batches} now={now} />

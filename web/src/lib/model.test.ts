@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import {
   blankItem,
   checkConfigText,
@@ -11,7 +11,10 @@ import {
   fieldErrors,
   fromConfig,
   presetConfig,
+  loadDraft,
   presetDraft,
+  roleError,
+  saveDraft,
   toConfig,
   toItem,
   upcomingBatches,
@@ -262,5 +265,57 @@ describe("名稱前後的空白", () => {
     const a = blankItem(now, { name: "週王" })
     const b = blankItem(now, { name: "週王 " })
     expect(fieldErrors(b, [a, b]).name).toBe("同一個群組裡已經有這個名稱，換一個。")
+  })
+})
+
+describe("群組的身分組 ID", () => {
+  const roleId = "111111111111111111"
+  const withRole = (role?: string): Draft => ({
+    source: { kind: "preset" },
+    groups: [{ id: "g", name: "楓之谷", ...(role === undefined ? {} : { role }), items: [blankItem(now, { name: "每日任務", time: "22:00" })] }],
+  })
+
+  it("匯入讀 role，匯出只在非空時寫、放在 name 後 items 前，匯入再匯出相等", () => {
+    const config: ReminderConfig = { groups: [{ name: "楓之谷", role: roleId, items: [{ name: "每日任務", every: "day", interval: 1, time: "22:00" }] }] }
+    const draft = fromConfig(config, now)
+    expect(draft.groups[0]!.role).toBe(roleId)
+    expect(Object.keys(toConfig(draft).groups[0]!)).toEqual(["name", "role", "items"])
+    expect(toConfig(draft)).toEqual(config)
+    expect(Object.keys(toConfig(withRole("")).groups[0]!)).toEqual(["name", "items"])
+    expect(Object.keys(toConfig(withRole()).groups[0]!)).toEqual(["name", "items"])
+  })
+
+  it("roleError：空的沒問題，格式不對給白話說明", () => {
+    expect(roleError("")).toBeNull()
+    expect(roleError(undefined)).toBeNull()
+    expect(roleError(roleId)).toBeNull()
+    expect(roleError("123")).toBe("身分組 ID 是 17 到 20 位數字。在 Discord 對身分組按「複製身分組 ID」再貼上。")
+  })
+
+  it("格式不對時匯出前的檢查報錯", () => {
+    expect(exportErrors(withRole("123")).some((e) => e.includes("role"))).toBe(true)
+    expect(exportErrors(withRole(roleId))).toEqual([])
+  })
+
+  it("預覽的批次帶 role", () => {
+    expect(upcomingBatches(withRole(roleId), now)[0]!.reminders[0]).toMatchObject({ group: "楓之谷", role: roleId })
+  })
+
+  it("身分組 ID 格式不對時，預覽的批次不帶 role", () => {
+    const reminder = upcomingBatches(withRole("123"), now)[0]!.reminders[0]!
+    expect(reminder).toMatchObject({ group: "楓之谷" })
+    expect(reminder.role).toBeUndefined()
+  })
+
+  it("沒有 role 欄位的舊草稿照常載入", () => {
+    const store = new Map<string, string>()
+    vi.stubGlobal("localStorage", { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) })
+    try {
+      const old = withRole()
+      expect(saveDraft(old)).toBe(true)
+      expect(loadDraft()).toEqual(old)
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })

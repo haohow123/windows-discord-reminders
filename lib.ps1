@@ -151,7 +151,7 @@ function Test-ReminderConfig {
         }
         $props = @($group.PSObject.Properties.Name)
         foreach ($p in $props) {
-            if ('name', 'items' -notcontains $p) { $errors.Add("${gp}：$p 不是允許的欄位") }
+            if ('name', 'items', 'role' -notcontains $p) { $errors.Add("${gp}：$p 不是允許的欄位") }
         }
 
         $itemPrefix = $gp
@@ -167,6 +167,15 @@ function Test-ReminderConfig {
                 $errors.Add("${gp}：name 與第 $($seenGroups[$group.name]) 個群組重複")
             } else {
                 $seenGroups[$group.name] = $n
+            }
+        }
+
+        if ($props -contains 'role') {
+            $role = $group.role
+            if ($role -is [int] -or $role -is [long] -or $role -is [double] -or $role -is [decimal]) {
+                $errors.Add("${gp}：role 要加引號寫成字串，例如 `"111111111111111111`"（數字太大，不加引號會讀錯）")
+            } elseif ($role -isnot [string] -or $role -cnotmatch '^[0-9]{17,20}\z') {
+                $errors.Add("${gp}：role 必須是 Discord 身分組 ID（17 到 20 位數字）")
             }
         }
 
@@ -295,15 +304,51 @@ function Get-DueReminders {
     foreach ($group in @($Config.groups)) {
         foreach ($item in @($group.items)) {
             if ($item.time -ceq $Time -and (Test-ReminderDue -Item $item -Date $Date)) {
-                [pscustomobject]@{ Group = $group.name; Name = $item.name }
+                [pscustomobject]@{ Group = $group.name; Name = $item.name; Role = $group.role }
             }
         }
     }
 }
 
+function Select-UniqueRoles {
+    param([AllowNull()][object[]]$Roles)
+    $seen = New-Object 'System.Collections.Generic.HashSet[string]'
+    $result = New-Object System.Collections.Generic.List[string]
+    foreach ($r in @($Roles)) {
+        if (-not [string]::IsNullOrEmpty($r) -and $seen.Add($r)) { $result.Add($r) }
+    }
+    return $result.ToArray()
+}
+
+function Get-ReminderRoles {
+    param([Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Reminders)
+    return Select-UniqueRoles -Roles @($Reminders | ForEach-Object { $_.Role })
+}
+
+function Get-ConfigRoles {
+    param([Parameter(Mandatory)]$Config)
+    return Select-UniqueRoles -Roles @(@($Config.groups) | ForEach-Object { $_.role })
+}
+
+function Format-RoleTags {
+    param([AllowNull()][string[]]$Roles)
+    return (@(@($Roles) | Where-Object { $_ } | ForEach-Object { "<@&$_>" }) -join ' ')
+}
+
 function Format-ReminderBatch {
     param([Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Reminders)
-    return (@($Reminders | ForEach-Object { "【$($_.Group)】$($_.Name)" }) -join "`n")
+    $lines = @($Reminders | ForEach-Object { "【$($_.Group)】$($_.Name)" })
+    $tags = Format-RoleTags -Roles (Get-ReminderRoles -Reminders $Reminders)
+    if ($tags) { $lines = @($tags) + $lines }
+    return ($lines -join "`n")
+}
+
+function Format-TestMessage {
+    param([AllowNull()][AllowEmptyCollection()][string[]]$Roles)
+    $text = '【測試】reminders 連線正常'
+    $tags = Format-RoleTags -Roles $Roles
+    if ($tags) { return "$tags`n$text" }
+    return $text
 }
 
 # Discord 單則訊息上限 2000 字元。依行切開，單行超過上限時硬切。
@@ -411,8 +456,9 @@ function New-ReminderTaskXml {
 }
 
 function New-DiscordPayload {
-    param([Parameter(Mandatory)][string]$Content)
-    $json = @{ content = $Content } | ConvertTo-Json -Compress
+    param([Parameter(Mandatory)][string]$Content, [AllowNull()][AllowEmptyCollection()][string[]]$Roles = @())
+    $payload = @{ content = $Content; allowed_mentions = @{ parse = @(); roles = @(@($Roles) | Where-Object { $_ }) } }
+    $json = $payload | ConvertTo-Json -Compress -Depth 3
     return ,(New-Object System.Text.UTF8Encoding $false).GetBytes($json)
 }
 

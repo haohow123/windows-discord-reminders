@@ -41,6 +41,7 @@ export interface DraftItem {
 export interface DraftGroup {
   id: string
   name: string
+  role?: string
   items: DraftItem[]
 }
 
@@ -116,7 +117,9 @@ export function toItem(d: DraftItem): ReminderItem {
 }
 
 function toGroup(g: DraftGroup, items = g.items): ReminderGroup {
-  return { name: trimName(g.name), items: items.map(toItem) }
+  const name = trimName(g.name)
+  const mapped = items.map(toItem)
+  return g.role ? { name, role: g.role, items: mapped } : { name, items: mapped }
 }
 
 export function toConfig(draft: Draft): ReminderConfig {
@@ -137,6 +140,7 @@ export function fromConfig(config: ReminderConfig, now: LocalNow, source: DraftS
     groups: config.groups.map((g) => ({
       id: newId(),
       name: g.name,
+      ...(g.role === undefined ? {} : { role: g.role }),
       items: g.items.map((i) =>
         blankItem(now, {
           name: i.name,
@@ -188,6 +192,11 @@ export function fieldErrors(d: DraftItem, siblings: DraftItem[]): FieldErrors {
   return e
 }
 
+export function roleError(role: string | undefined): string | null {
+  if (!role || /^[0-9]{17,20}$/.test(role)) return null
+  return "身分組 ID 是 17 到 20 位數字。在 Discord 對身分組按「複製身分組 ID」再貼上。"
+}
+
 export const hasErrors = (e: FieldErrors) => Object.keys(e).length > 0
 
 export function exportErrors(draft: Draft): string[] {
@@ -227,7 +236,10 @@ export function shortDate(day: number, now?: LocalNow): string {
 
 export function previewConfig(draft: Draft): ReminderConfig {
   return {
-    groups: draft.groups.map((g) => toGroup(g, g.items.filter((i) => !hasErrors(fieldErrors(i, g.items))))),
+    groups: draft.groups.map((g) => {
+      const items = g.items.filter((i) => !hasErrors(fieldErrors(i, g.items)))
+      return toGroup(roleError(g.role) ? { ...g, role: undefined } : g, items)
+    }),
   }
 }
 

@@ -4,7 +4,7 @@ import { cn } from "cn"
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { describeItem, fieldErrors, hasErrors, type Draft, type DraftItem } from "@/lib/model"
+import { describeItem, fieldErrors, hasErrors, roleError, type Draft, type DraftItem } from "@/lib/model"
 import { isBlank, type LocalNow } from "@/lib/reminders"
 import { ItemEditor } from "./Editor"
 import { Panel } from "./Panel"
@@ -27,6 +27,7 @@ interface Props {
   onAddGroup: () => void
   onRenameGroup: (groupId: string, name: string) => void
   onDeleteGroup: (groupId: string) => void
+  onChangeGroupRole: (groupId: string, role: string) => void
   newGroupId: string | null
 }
 
@@ -154,6 +155,39 @@ function GroupName({
   )
 }
 
+function GroupRole({ groupName, role, onChange }: { groupName: string; role: string; onChange: (role: string) => void }) {
+  const id = useId()
+  const error = roleError(role)
+  return (
+    <div className="flex flex-col gap-1 px-0.5 pb-1">
+      <label htmlFor={id} className="text-sm text-text-dim">
+        Discord 身分組 ID（選填，填了會 tag）
+      </label>
+      <Input
+        id={id}
+        name="group-role"
+        inputMode="numeric"
+        autoComplete="off"
+        spellCheck={false}
+        aria-label={`「${groupName}」的 Discord 身分組 ID`}
+        value={role}
+        onChange={(e) => onChange(e.target.value.trim())}
+        aria-invalid={error !== null || undefined}
+        aria-describedby={error ? `${id}-error ${id}-help` : `${id}-help`}
+        className="max-w-sm"
+      />
+      {error ? (
+        <p id={`${id}-error`} className="text-xs text-destructive">
+          {error}
+        </p>
+      ) : null}
+      <p id={`${id}-help`} className="text-xs text-text-dim">
+        Discord 設定 → 進階 → 開發者模式打開；伺服器設定 → 身分組 → 身分組右邊的 ⋯ → 複製身分組 ID。
+      </p>
+    </div>
+  )
+}
+
 function RowLabel({ item, broken }: { item: DraftItem; broken: boolean }) {
   return (
     <div className="flex min-w-0 flex-1 items-center gap-3 py-0.5">
@@ -226,6 +260,8 @@ export function ReminderList(props: Props) {
                 ) : null}
               </div>
             </div>
+
+            <GroupRole groupName={group.name} role={group.role ?? ""} onChange={(role) => props.onChangeGroupRole(group.id, role)} />
 
             {group.items.length === 0 ? (
               <p className="rounded-lg border border-dashed border-rim px-3 py-4 text-sm text-text-dim">

@@ -1,6 +1,6 @@
 # windows-discord-reminders
 
-用 Windows 工作排程器定時發提醒到 Discord 頻道，例如遊戲的每日、每週、每月重置。訊息格式為 `【群組】名稱`，例如 `【楓之谷】每日任務`。不 tag 身分組，也不記錄是否完成。
+用 Windows 工作排程器定時發提醒到 Discord 頻道，例如遊戲的每日、每週、每月重置。訊息格式為 `【群組】名稱`，例如 `【楓之谷】每日任務`。可以幫每個群組 tag 一個 Discord 身分組，不記錄是否完成。
 
 ## 需求
 
@@ -26,7 +26,13 @@ Windows 10/11。不用裝任何東西，只用內建的 Windows PowerShell，不
 
 **不想手寫 json**：用網頁 <https://haohow123.github.io/windows-discord-reminders/> 新增、修改提醒，下載 `reminders.json` 放進這個資料夾。網頁預先放了新楓之谷的重置項目，也可以匯入現有的 `reminders.json` 修改。資料只存在你的瀏覽器裡，不會上傳。網頁的檢查規則跟 `install.ps1` 相同（網頁只接受標準 JSON）。
 
-手寫的話，複製 `reminders.example.json` 成 `reminders.json` 再修改。最上層是 `groups` 陣列，每個群組有 `name`（訊息開頭 `【】` 內的文字）和 `items`（提醒陣列）。同一個群組裡的提醒 `name` 不能重複。每筆提醒的欄位如下：
+手寫的話，複製 `reminders.example.json` 成 `reminders.json` 再修改。最上層是 `groups` 陣列，每個群組有 `name`（訊息開頭 `【】` 內的文字）和 `items`（提醒陣列）。同一個群組裡的提醒 `name` 不能重複。群組還有一個選填的 `role`：Discord 身分組 ID，填了就會在訊息最上面 tag 這個身分組。
+
+- `role` 是 17 到 20 位數字，**一定要加引號**寫成字串，例如 `"123456789012345678"`。不加引號的話數字太大會讀錯，檢查時會直接報錯。
+- 查 ID：Discord 設定 → 進階 → 開發者模式打開；再到伺服器設定 → 身分組 → 身分組右邊的 ⋯ → 複製身分組 ID。
+- 同一則訊息裡有好幾個群組到期時，每個身分組只 tag 一次。
+
+每筆提醒的欄位如下：
 
 | 欄位 | 必填 | 說明 |
 |---|---|---|
@@ -49,13 +55,14 @@ Windows 10/11。不用裝任何東西，只用內建的 Windows PowerShell，不
   【楓之谷】Happy Day硬幣要用光
   ```
 
-範例（Happy Day 每月最後一天、每 3 個月一次；限期活動）：
+範例（Happy Day 每月最後一天、每 3 個月一次；限期活動；群組 tag 身分組）：
 
 ```json
 {
   "groups": [
     {
       "name": "楓之谷",
+      "role": "123456789012345678",
       "items": [
         { "name": "Happy Day 最後一天", "every": "month", "interval": 1, "day": "last", "time": "20:00" },
         { "name": "Happy Day硬幣要用光", "every": "month", "interval": 3, "day": "last", "time": "20:00", "start": "2026-12" },
@@ -93,6 +100,9 @@ powershell -ExecutionPolicy Bypass -File uninstall.ps1          # 刪除所有�
 - **把 repo 資料夾搬到別處要重跑 `install.ps1`**，排程裡記的是 `send.ps1` 和快照的路徑。
 - **要登入 Windows 才會發**。沒登入、關機或睡眠時不會發，**錯過的提醒不補發**。
 - **用過舊版的人**：這個工具原本放在 [game-macros](https://github.com/haohow123/game-macros) 的 `reminders/`，排程資料夾叫 `\game-macros-reminders\`。在新資料夾先執行一次 `powershell -ExecutionPolicy Bypass -File uninstall.ps1 -TaskFolder '\game-macros-reminders\'` 清掉舊排程，再跑 `install.ps1`。
+- 有設 `role` 的群組，訊息第一行會是 `<@&身分組ID>`，好幾個身分組時用空格隔開。`send.ps1 -Test` 會 tag 已安裝的設定（上次執行 `install.ps1` 時的內容）裡所有的身分組。改了 `role` 要先重跑 `install.ps1`。
+- 沒有人被通知的話，先確認 `role` 填的是身分組的 ID（不是個人或頻道的 ID）。還是沒有的話，到伺服器設定 → 身分組 → 打開「允許任何人 @提及此身分組」再試一次。
+- 提醒或群組名稱裡的 `@everyone`、`@here` 只是文字，不會通知任何人。只有 `role` 設的身分組會被 tag。
 - 單則訊息超過 Discord 的 2000 字元上限時，會依行拆成多則依序發出。
 - 發送失敗會重試，最多 3 次，間隔 10 秒。
 - 紀錄寫在 `reminders.log`（與腳本同一個資料夾，不進 git），每行開頭是時間，接著是 `<時間> OK …` 或 `<時間> ERROR …`。
