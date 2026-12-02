@@ -5,6 +5,7 @@ import { UpcomingPanel } from "@/components/UpcomingPanel"
 import {
   blankItem,
   fromConfig,
+  keepWebhook,
   loadDraft,
   newId,
   presetDraft,
@@ -49,6 +50,8 @@ export function App() {
 
   const updateGroups = (fn: (groups: Draft["groups"]) => Draft["groups"]) =>
     setDraft((d) => ({ ...d, source: { ...d.source, edited: true }, groups: fn(d.groups) }))
+
+  const onChangeWebhook = (webhook: string) => setDraft((d) => ({ ...d, source: { ...d.source, edited: true }, webhook }))
 
   const updateItem = (groupId: string, itemId: string, patch: Partial<DraftItem>) =>
     updateGroups((gs) =>
@@ -126,7 +129,7 @@ export function App() {
           這個瀏覽器不讓網頁存資料（例如無痕模式或封鎖了網站資料），重新整理或關掉網頁後，修改就會不見。改完記得先下載。
         </p>
       ) : null}
-      <FlowBar draft={draft} onImport={(c, source) => replace(fromConfig(c, now, source))} onReset={() => replace(presetDraft(now))} />
+      <FlowBar draft={draft} onImport={(c, source) => replace(keepWebhook(fromConfig(c, now, source), draft))} onReset={() => replace(keepWebhook(presetDraft(now), draft))} onChangeWebhook={onChangeWebhook} />
 
       <main className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
         <ReminderList

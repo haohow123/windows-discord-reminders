@@ -12,22 +12,13 @@ Windows 10/11。不用裝任何東西，只用內建的 Windows PowerShell，不
 
 ## 設定
 
-### 私人資訊：`.env`
-
-複製 `.env.example` 成 `.env`，填入：
-
-| 變數 | 說明 |
-|---|---|
-| `DISCORD_WEBHOOK_URL` | 頻道設定 → 整合 → Webhook → 複製網址 |
-
-`.env` 已被 `.gitignore` 排除，不要公開。
-
 ### 提醒清單：`reminders.json`
 
-**不想手寫 json**：用網頁 <https://haohow123.github.io/windows-discord-reminders/> 新增、修改提醒，下載 `reminders.json` 放進這個資料夾。網頁預先放了新楓之谷的重置項目，也可以匯入現有的 `reminders.json` 修改。資料只存在你的瀏覽器裡，不會上傳。網頁的檢查規則跟 `install.ps1` 相同（網頁只接受標準 JSON）。
+**不想手寫 json**：用網頁 <https://haohow123.github.io/windows-discord-reminders/> 新增、修改提醒，在步驟 3 填 Discord Webhook 網址後下載 `reminders.json`，放進這個資料夾。網頁預先放了新楓之谷的重置項目，也可以匯入現有的 `reminders.json` 修改。資料只存在你的瀏覽器裡，不會上傳。網頁的檢查規則跟 `install.ps1` 相同（網頁只接受標準 JSON）。
 
-手寫的話，複製 `reminders.example.json` 成 `reminders.json` 再修改。最上層是 `groups` 陣列，每個群組有 `name`（訊息開頭 `【】` 內的文字）和 `items`（提醒陣列）。同一個群組裡的提醒 `name` 不能重複。群組還有一個選填的 `role`：Discord 身分組 ID，填了就會在訊息最上面 tag 這個身分組。
+手寫的話，複製 `reminders.example.json` 成 `reminders.json` 再修改。最上層有 `webhook` 和 `groups` 陣列，每個群組有 `name`（訊息開頭 `【】` 內的文字）和 `items`（提醒陣列）。同一個群組裡的提醒 `name` 不能重複。群組還有一個選填的 `role`：Discord 身分組 ID，填了就會在訊息最上面 tag 這個身分組。
 
+- `webhook` 是 Discord Webhook 網址，寫在最上層，`install.ps1` 需要它。取得方式：頻道設定 → 整合 → Webhook → 複製網址。`reminders.json` 已被 `.gitignore` 排除；裡面有這個網址，不要傳給別人，也不要貼到公開的地方。
 - `role` 是 17 到 20 位數字，**一定要加引號**寫成字串，例如 `"123456789012345678"`。不加引號的話數字太大會讀錯，檢查時會直接報錯。
 - 查 ID：Discord 設定 → 進階 → 開發者模式打開；再到伺服器設定 → 身分組 → 身分組右邊的 ⋯ → 複製身分組 ID。
 - 同一則訊息裡有好幾個群組到期時，每個身分組只 tag 一次。
@@ -59,6 +50,7 @@ Windows 10/11。不用裝任何東西，只用內建的 Windows PowerShell，不
 
 ```json
 {
+  "webhook": "https://discord.com/api/webhooks/123/fake-token",
   "groups": [
     {
       "name": "楓之谷",
@@ -81,25 +73,26 @@ Windows 10/11。不用裝任何東西，只用內建的 Windows PowerShell，不
 
 ```
 powershell -ExecutionPolicy Bypass -File install.ps1            # 依 reminders.json 建立排程
-powershell -ExecutionPolicy Bypass -File install.ps1 -DryRun    # 只列出每個提醒的下次日期和會建立的排程，不更動任何東西、不讀 .env
-powershell -ExecutionPolicy Bypass -File send.ps1 -Test         # 發一則測試訊息到 .env 的 webhook
+powershell -ExecutionPolicy Bypass -File install.ps1 -DryRun    # 只列出每個提醒的下次日期和會建立的排程，不更動任何東西、不需要 webhook
+powershell -ExecutionPolicy Bypass -File send.ps1 -Test         # 發一則測試訊息到已安裝設定的 webhook
 powershell -ExecutionPolicy Bypass -File send.ps1 -Time 20:00 -Date 2026-12-31   # 手動補發某天某時間的提醒（會真的發出；要預覽下次日期請用 install.ps1 -DryRun）
 powershell -ExecutionPolicy Bypass -File uninstall.ps1          # 刪除所有提醒排程
 ```
 
 - `send.ps1 -Test` 會真的發一則 `【測試】reminders 連線正常` 到頻道。
 - `send.ps1 -Time 20:00 -Date 2026-12-31` 會**真的發到 Discord**：把 12/31 的 20:00 到期的提醒合成一則發出。沒有任何提醒到期就什麼都不發。
-- `install.ps1` 每次都會先清掉資料夾裡舊的排程再依 json 重建。json 或 `.env` 有錯時會印出錯誤並結束（exit code 1），原本的排程不動。
+- `install.ps1` 每次都會先清掉資料夾裡舊的排程再依 json 重建。json 有錯或沒有 `webhook` 時會印出錯誤並結束（exit code 1），原本的排程不動。
 - 排程是「每個提醒時間一個」，不是每個提醒一個：所有還沒過期的提醒，時間去掉重複後各建一個每天執行的排程。排程到點時由 `send.ps1` 判斷今天有哪些提醒到期，沒有就不發。
 - 排程放在工作排程器的 `\windows-discord-reminders\` 資料夾，可以用「工作排程器」（`taskschd.msc`）查看。排程名稱格式是 `HH-mm`，例如 `20-00`。
 - 排程以目前登入的使用者身分執行，不存密碼。
 
 ## 注意事項
 
-- **改了 `reminders.json` 要重跑 `install.ps1`**，排程不會自動更新。排程讀的是安裝時驗證過的快照 `reminders.installed.json`（與腳本同一個資料夾，不進 git），不是 `reminders.json` 本身，所以 json 寫錯會在安裝時就發現，不會等到時間到才默默不發。
+- **改了 `reminders.json` 要重跑 `install.ps1`**，排程不會自動更新。排程讀的是安裝時驗證過的快照 `reminders.installed.json`（與腳本同一個資料夾，不進 git），不是 `reminders.json` 本身，所以 json 寫錯會在安裝時就發現，不會等到時間到才默默不發。`webhook` 也是從快照讀的，換了網址要重跑 `install.ps1`，`send.ps1 -Test` 才會發到新的頻道。快照裡找不到 `webhook` 時，`send.ps1` 只會在 `reminders.log` 記一行 `ERROR 找不到 webhook（請重新執行 install.ps1）`。
 - **把 repo 資料夾搬到別處要重跑 `install.ps1`**，排程裡記的是 `send.ps1` 和快照的路徑。
 - **要登入 Windows 才會發**。沒登入、關機或睡眠時不會發，**錯過的提醒不補發**。
 - **用過舊版的人**：這個工具原本放在 [game-macros](https://github.com/haohow123/game-macros) 的 `reminders/`，排程資料夾叫 `\game-macros-reminders\`。在新資料夾先執行一次 `powershell -ExecutionPolicy Bypass -File uninstall.ps1 -TaskFolder '\game-macros-reminders\'` 清掉舊排程，再跑 `install.ps1`。
+- **從 `.env` 升級的人**：Discord Webhook 網址不再放在 `.env`，改成 `reminders.json` 最上層的 `"webhook": "網址"`。把 `.env` 裡的網址搬進去再跑 `install.ps1`，`.env` 就可以刪掉。沒有 `webhook` 的話，`install.ps1` 會報錯、排程不動。
 - 有設 `role` 的群組，訊息第一行會是 `<@&身分組ID>`，好幾個身分組時用空格隔開。`send.ps1 -Test` 會 tag 已安裝的設定（上次執行 `install.ps1` 時的內容）裡所有的身分組。改了 `role` 要先重跑 `install.ps1`。
 - 沒有人被通知的話，先確認 `role` 填的是身分組的 ID（不是個人或頻道的 ID）。還是沒有的話，到伺服器設定 → 身分組 → 打開「允許任何人 @提及此身分組」再試一次。
 - 提醒或群組名稱裡的 `@everyone`、`@here` 只是文字，不會通知任何人。只有 `role` 設的身分組會被 tag。

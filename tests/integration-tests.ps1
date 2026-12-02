@@ -10,21 +10,19 @@ $utf8NoBom = New-Object Text.UTF8Encoding $false
 
 $tmp = Join-Path $env:TEMP ("reminders-itest-" + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $tmp | Out-Null
-$envFile = Join-Path $tmp '.env'
 $logFile = Join-Path $tmp 'reminders.log'
 $snapFile = Join-Path $tmp 'reminders.installed.json'
-$missingEnv = Join-Path $tmp 'no-such.env'
-[IO.File]::WriteAllText($envFile, "DISCORD_WEBHOOK_URL=http://127.0.0.1:9/`n", $utf8NoBom)
+$webhookField = '"webhook":"http://127.0.0.1:9/",'
 
 # 測試檔依「今天」產生，避免日期寫死後隨時間失效。
 $future = (Get-Date).AddDays(30).ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
 $yesterday = (Get-Date).AddDays(-1).ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
-$threeTimes = '{"groups":[{"name":"g","items":[' +
+$threeTimes = '{' + $webhookField + '"groups":[{"name":"g","items":[' +
     '{"name":"a","every":"day","time":"20:00"},' +
     '{"name":"b","every":"day","time":"22:00"},' +
     '{"name":"c","every":"day","time":"21:00","end":"' + $future + '"},' +
     '{"name":"d","every":"day","time":"20:00"}]}]}'
-$onlyNine = '{"groups":[{"name":"g","items":[{"name":"only","every":"day","time":"09:00"}]}]}'
+$onlyNine = '{' + $webhookField + '"groups":[{"name":"g","items":[{"name":"only","every":"day","time":"09:00"}]}]}'
 
 function Get-TestTasks {
     try {
@@ -46,9 +44,9 @@ function Clear-TestFolder {
 
 # 在子程序執行，才拿得到 exit code 和輸出。一律傳 -SnapshotPath，不碰 repo 裡真正的快照。
 function Invoke-Install {
-    param([Parameter(Mandatory)][string]$Config, [string]$Env = $envFile, [string]$Snapshot = $snapFile, [switch]$DryRun)
+    param([Parameter(Mandatory)][string]$Config, [string]$Snapshot = $snapFile, [switch]$DryRun)
     $argList = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $install,
-        '-ConfigPath', $Config, '-TaskFolder', $testFolder, '-EnvPath', $Env, '-LogPath', $logFile,
+        '-ConfigPath', $Config, '-TaskFolder', $testFolder, '-LogPath', $logFile,
         '-SnapshotPath', $Snapshot)
     if ($DryRun) { $argList += '-DryRun' }
     $out = & powershell @argList 2>&1 | ForEach-Object { "$_" }
@@ -91,7 +89,7 @@ try {
     Test-Case 'all expired creates no tasks' {
         Clear-TestFolder
         Assert-Equal 0 (Invoke-Install -Config $three).Code
-        $exp = New-Json 'expired.json' ('{"groups":[{"name":"g","items":[{"name":"old","every":"day","time":"09:00","end":"' + $yesterday + '"}]}]}')
+        $exp = New-Json 'expired.json' ('{' + $webhookField + '"groups":[{"name":"g","items":[{"name":"old","every":"day","time":"09:00","end":"' + $yesterday + '"}]}]}')
         $r = Invoke-Install -Config $exp
         Assert-Equal 0 $r.Code
         Assert-Equal 0 @(Get-TestTasks).Count
@@ -120,7 +118,7 @@ try {
         $inv = [Globalization.CultureInfo]::InvariantCulture
         $past = $nowDt.AddMinutes(-1).ToString('HH:mm', $inv)
         $today = $nowDt.ToString('yyyy-MM-dd', $inv)
-        $cfg = New-Json 'today.json' ('{"groups":[{"name":"g","items":[{"name":"late","every":"day","time":"' + $past + '","end":"' + $today + '"},{"name":"daily","every":"day","time":"' + $past + '"}]}]}')
+        $cfg = New-Json 'today.json' ('{' + $webhookField + '"groups":[{"name":"g","items":[{"name":"late","every":"day","time":"' + $past + '","end":"' + $today + '"},{"name":"daily","every":"day","time":"' + $past + '"}]}]}')
         $r = Invoke-Install -Config $cfg -DryRun
         Assert-Equal 0 $r.Code
         Assert-Match 'g late  已過期' $r.Output
@@ -141,9 +139,18 @@ try {
     Test-Case 'missing webhook keeps existing tasks' {
         Clear-TestFolder
         Assert-Equal 0 (Invoke-Install -Config $three).Code
-        $r = Invoke-Install -Config $three -Env $missingEnv
+        $noHook = New-Json 'nohook.json' ($threeTimes -replace [regex]::Escape($webhookField), '')
+        $r = Invoke-Install -Config $noHook
         Assert-Equal 1 $r.Code
+        Assert-Match 'reminders.json 沒有 webhook。到網頁填 Discord Webhook 網址後重新下載，或在檔案最上層加 "webhook": "網址"。以前放在 .env 的網址要搬進 reminders.json。' $r.Output
+        Assert-Match '沒有更動任何排程' $r.Output
         Assert-Equal 3 @(Get-TestTasks).Count
+    }
+
+    Test-Case 'dry run without webhook succeeds' {
+        $noHook = New-Json 'nohook-dry.json' ($threeTimes -replace [regex]::Escape($webhookField), '')
+        $r = Invoke-Install -Config $noHook -DryRun
+        Assert-Equal 0 $r.Code
     }
 
     Test-Case 'dry run changes nothing' {
@@ -221,14 +228,15 @@ try {
         Clear-TestFolder
         if (Test-Path -LiteralPath $logFile) { Remove-Item -LiteralPath $logFile -Force }
         $hhmm = (Get-Date).AddMinutes(2).ToString('HH:mm', [Globalization.CultureInfo]::InvariantCulture)
-        $runJson = '{"groups":[{"name":"g","items":[{"name":"run item","every":"day","time":"' + $hhmm + '"}]}]}'
+        $runJson = '{' + $webhookField + '"groups":[{"name":"g","items":[{"name":"run item","every":"day","time":"' + $hhmm + '"}]}]}'
         $cfg = New-Json 'run.json' $runJson
         Assert-Equal 0 (Invoke-Install -Config $cfg).Code
         # 原本的 json 弄壞：排程讀的應該是快照，不是它。
         [IO.File]::WriteAllText($cfg, '{', $utf8NoBom)
         $task = @(Get-TestTasks)[0]
         $taskArgs = $task.Actions[0].Arguments
-        Assert-True ($taskArgs.Contains("-EnvPath `"$envFile`"")) "task args lack temp EnvPath: $taskArgs"
+        foreach ($leak in '-EnvPath', '127.0.0.1', 'webhook') { Assert-True (-not $taskArgs.Contains($leak)) "task args contain ${leak}: $taskArgs" }
+        Assert-True ((Get-Content -LiteralPath $snapFile -Raw -Encoding UTF8).Contains('http://127.0.0.1:9/')) 'snapshot lacks webhook'
         Assert-True ($taskArgs.Contains("-LogPath `"$logFile`"")) "task args lack temp LogPath: $taskArgs"
         Start-ScheduledTask -TaskPath $testFolder -TaskName $task.TaskName
         $started = Get-Date

@@ -5,7 +5,6 @@ param(
     [string]$Date,
     [switch]$Test,
     [string]$ConfigPath = (Join-Path $PSScriptRoot 'reminders.installed.json'),
-    [string]$EnvPath = (Join-Path $PSScriptRoot '.env'),
     [string]$LogPath = (Join-Path $PSScriptRoot 'reminders.log')
 )
 
@@ -40,11 +39,16 @@ $url = $null
 try {
     $okLabel = ''
     $roles = @()
+    $config = $null
+    $configError = $null
+    try { $config = Read-ReminderConfig -Path $ConfigPath } catch { $configError = $_.Exception.Message }
+    if ($config) { $url = Get-ConfigWebhook -Config $config }
     if ($Test) {
-        try {
-            $testConfig = Read-ReminderConfig -Path $ConfigPath
-            if (@(Test-ReminderConfig -Config $testConfig).Count -eq 0) { $roles = @(Get-ConfigRoles -Config $testConfig) }
-        } catch { }
+        if (-not $url) {
+            Write-SafeLog 'ERROR 找不到 webhook（請重新執行 install.ps1）'
+            exit 1
+        }
+        if (@(Test-ReminderConfig -Config $config).Count -eq 0) { $roles = @(Get-ConfigRoles -Config $config) }
         $message = Format-TestMessage -Roles $roles
     } elseif ($Time -cmatch '^([01]\d|2[0-3]):[0-5]\d\z') {
         $day = Get-Date
@@ -57,12 +61,17 @@ try {
             $day = $parsed
         }
         $okLabel = "$Time "
-        try {
-            $config = Read-ReminderConfig -Path $ConfigPath
-            $errors = @(Test-ReminderConfig -Config $config)
-            if ($errors.Count -gt 0) { throw $errors[0] }
-        } catch {
-            Write-SafeLog "ERROR 設定檔有錯，$Time 的提醒沒有發出：$($_.Exception.Message)"
+        if ($configError) {
+            Write-SafeLog "ERROR 設定檔有錯，$Time 的提醒沒有發出：$configError"
+            exit 1
+        }
+        if (-not $url) {
+            Write-SafeLog 'ERROR 找不到 webhook（請重新執行 install.ps1）'
+            exit 1
+        }
+        $errors = @(Test-ReminderConfig -Config $config)
+        if ($errors.Count -gt 0) {
+            Write-SafeLog "ERROR 設定檔有錯，$Time 的提醒沒有發出：$($errors[0])"
             $message = "【reminders】已安裝的設定讀不到，$Time 的提醒沒有發出。請重新執行 install.ps1。"
             $broken = $true
         }
@@ -74,12 +83,6 @@ try {
         }
     } else {
         Write-SafeLog 'ERROR 需要 -Time HH:mm 或 -Test'
-        exit 1
-    }
-
-    $url = (Read-DotEnv -Path $EnvPath)['DISCORD_WEBHOOK_URL']
-    if ([string]::IsNullOrWhiteSpace($url)) {
-        Write-SafeLog 'ERROR 找不到 DISCORD_WEBHOOK_URL（.env）'
         exit 1
     }
 

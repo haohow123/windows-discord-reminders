@@ -456,5 +456,98 @@
   "label": "valid example",
   "json": "{\r\n  \"groups\": [\r\n    {\r\n      \"name\": \"楓之谷\",\r\n      \"items\": [\r\n        { \"name\": \"每日任務\", \"every\": \"day\", \"interval\": 1, \"time\": \"22:00\" },\r\n        { \"name\": \"每週 Boss\", \"every\": \"week\", \"interval\": 1, \"weekday\": \"wed\", \"time\": \"22:00\" },\r\n        { \"name\": \"Happy Day 最後一天\", \"every\": \"month\", \"interval\": 1, \"day\": \"last\", \"time\": \"20:00\" },\r\n        { \"name\": \"Happy Day硬幣要用光\", \"every\": \"month\", \"interval\": 3, \"day\": \"last\", \"time\": \"20:00\", \"start\": \"2026-12\" },\r\n        { \"name\": \"冬季活動每日\", \"every\": \"day\", \"interval\": 1, \"time\": \"21:00\", \"start\": \"2026-12-10\", \"end\": \"2027-01-07\" }\r\n      ]\r\n    }\r\n  ]\r\n}\r\n",
   "errors": []
+ },
+ {
+  "label": "webhook ok discord.com",
+  "json": "{\"groups\":[],\"webhook\":\"https://discord.com/api/webhooks/123/fake-token\"}",
+  "errors": []
+ },
+ {
+  "label": "webhook ok discordapp.com",
+  "json": "{\"groups\":[],\"webhook\":\"https://discordapp.com/api/webhooks/123/fake-token\"}",
+  "errors": []
+ },
+ {
+  "label": "webhook ok api version and underscore",
+  "json": "{\"groups\":[],\"webhook\":\"https://discord.com/api/v10/webhooks/123/fake_Token-2\"}",
+  "errors": []
+ },
+ {
+  "label": "webhook ok ptb",
+  "json": "{\"groups\":[],\"webhook\":\"https://ptb.discord.com/api/webhooks/123/fake-token\"}",
+  "errors": []
+ },
+ {
+  "label": "webhook ok local test address",
+  "json": "{\"groups\":[],\"webhook\":\"http://127.0.0.1:9/\"}",
+  "errors": []
+ },
+ {
+  "label": "webhook key other case",
+  "json": "{\"groups\":[],\"Webhook\":\"https://discord.com/api/webhooks/123/fake-token\"}",
+  "errors": []
+ },
+ {
+  "label": "webhook empty string",
+  "json": "{\"groups\":[],\"webhook\":\"\"}",
+  "errors": [
+   "設定檔：webhook 必須是 Discord Webhook 網址（https://discord.com/api/webhooks/ 開頭）"
+  ]
+ },
+ {
+  "label": "webhook number",
+  "json": "{\"groups\":[],\"webhook\":123}",
+  "errors": [
+   "設定檔：webhook 必須是 Discord Webhook 網址（https://discord.com/api/webhooks/ 開頭）"
+  ]
+ },
+ {
+  "label": "webhook true",
+  "json": "{\"groups\":[],\"webhook\":true}",
+  "errors": [
+   "設定檔：webhook 必須是 Discord Webhook 網址（https://discord.com/api/webhooks/ 開頭）"
+  ]
+ },
+ {
+  "label": "webhook missing token",
+  "json": "{\"groups\":[],\"webhook\":\"https://discord.com/api/webhooks/123/\"}",
+  "errors": [
+   "設定檔：webhook 必須是 Discord Webhook 網址（https://discord.com/api/webhooks/ 開頭）"
+  ]
+ },
+ {
+  "label": "webhook channel link",
+  "json": "{\"groups\":[],\"webhook\":\"https://discord.com/channels/1/2\"}",
+  "errors": [
+   "設定檔：webhook 必須是 Discord Webhook 網址（https://discord.com/api/webhooks/ 開頭）"
+  ]
+ },
+ {
+  "label": "webhook other host",
+  "json": "{\"groups\":[],\"webhook\":\"https://evil.com/api/webhooks/123/fake-token\"}",
+  "errors": [
+   "設定檔：webhook 必須是 Discord Webhook 網址（https://discord.com/api/webhooks/ 開頭）"
+  ]
+ },
+ {
+  "label": "webhook leading space",
+  "json": "{\"groups\":[],\"webhook\":\" https://discord.com/api/webhooks/123/fake-token\"}",
+  "errors": [
+   "設定檔：webhook 必須是 Discord Webhook 網址（https://discord.com/api/webhooks/ 開頭）"
+  ]
+ },
+ {
+  "label": "webhook trailing newline",
+  "json": "{\"groups\":[],\"webhook\":\"https://discord.com/api/webhooks/123/fake-token\\n\"}",
+  "errors": [
+   "設定檔：webhook 必須是 Discord Webhook 網址（https://discord.com/api/webhooks/ 開頭）"
+  ]
+ },
+ {
+  "label": "webhook http",
+  "json": "{\"groups\":[],\"webhook\":\"http://discord.com/api/webhooks/123/fake-token\"}",
+  "errors": [
+   "設定檔：webhook 必須是 Discord Webhook 網址（https://discord.com/api/webhooks/ 開頭）"
+  ]
  }
 ]

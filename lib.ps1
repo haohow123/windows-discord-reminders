@@ -10,7 +10,8 @@ function Read-ReminderConfig {
     try {
         return ($raw | ConvertFrom-Json)
     } catch {
-        throw "設定檔不是有效的 JSON：$($_.Exception.Message)"
+        $detail = $_.Exception.Message -replace '\s*\(\d+\):\s[\s\S]*$', '' -replace 'https?://\S+', '<網址>'
+        throw "設定檔不是有效的 JSON：$detail"
     }
 }
 
@@ -108,6 +109,21 @@ function Test-ReminderItem {
     }
 }
 
+$script:WebhookUrlPattern = '^(https://((ptb|canary)\.)?(discord|discordapp)\.com/api/(v[0-9]+/)?webhooks/[0-9]+/[A-Za-z0-9_-]+|http://127\.0\.0\.1:[0-9]+/[^\s]*)\z'
+
+function Test-WebhookUrl {
+    param([AllowNull()]$Value)
+    return ($Value -is [string] -and $Value -cmatch $script:WebhookUrlPattern)
+}
+
+function Get-ConfigWebhook {
+    param([AllowNull()]$Config)
+    if ($Config -isnot [System.Management.Automation.PSCustomObject]) { return $null }
+    $value = $Config.webhook
+    if (Test-WebhookUrl $value) { return $value }
+    return $null
+}
+
 function Test-ReminderConfig {
     param([Parameter(Mandatory)][AllowNull()][AllowEmptyString()]$Config)
     $errors = New-Object System.Collections.Generic.List[string]
@@ -132,7 +148,10 @@ function Test-ReminderConfig {
         return $errors.ToArray()
     }
     foreach ($p in $top) {
-        if ($p -ne 'groups') { $errors.Add("設定檔：$p 不是允許的欄位") }
+        if ('groups', 'webhook' -notcontains $p) { $errors.Add("設定檔：$p 不是允許的欄位") }
+    }
+    if ($top -contains 'webhook' -and -not (Test-WebhookUrl $Config.webhook)) {
+        $errors.Add('設定檔：webhook 必須是 Discord Webhook 網址（https://discord.com/api/webhooks/ 開頭）')
     }
     $groups = $Config.groups
     if ($groups -isnot [array]) {
@@ -209,25 +228,6 @@ function Test-ReminderConfig {
         }
     }
     return $errors.ToArray()
-}
-
-function Read-DotEnv {
-    param([Parameter(Mandatory)][string]$Path)
-    $result = @{}
-    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $result }
-    foreach ($line in (Get-Content -LiteralPath $Path -Encoding UTF8 -ErrorAction Stop)) {
-        $t = $line.Trim()
-        if ($t -eq '' -or $t.StartsWith('#')) { continue }
-        $idx = $t.IndexOf('=')
-        if ($idx -lt 1) { continue }
-        $key = $t.Substring(0, $idx).Trim()
-        $val = $t.Substring($idx + 1).Trim()
-        if ($val.Length -ge 2 -and (($val[0] -eq '"' -and $val[-1] -eq '"') -or ($val[0] -eq "'" -and $val[-1] -eq "'"))) {
-            $val = $val.Substring(1, $val.Length - 2).Trim()
-        }
-        $result[$key] = $val
-    }
-    return $result
 }
 
 function Test-ReminderDue {
@@ -407,7 +407,6 @@ function New-ReminderTaskXml {
         [Parameter(Mandatory)][string]$SendScript,
         [Parameter(Mandatory)][string]$UserId,
         [string]$ConfigPath = '',
-        [string]$EnvPath = '',
         [string]$LogPath = ''
     )
     $start = "2000-01-01T${Time}:00"
@@ -415,7 +414,6 @@ function New-ReminderTaskXml {
 
     $cmdArgs = "--headless powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$SendScript`" -Time `"$Time`""
     if ($ConfigPath) { $cmdArgs += " -ConfigPath `"$ConfigPath`"" }
-    if ($EnvPath) { $cmdArgs += " -EnvPath `"$EnvPath`"" }
     if ($LogPath) { $cmdArgs += " -LogPath `"$LogPath`"" }
     $argsXml = [Security.SecurityElement]::Escape($cmdArgs)
     $userXml = [Security.SecurityElement]::Escape($UserId)
