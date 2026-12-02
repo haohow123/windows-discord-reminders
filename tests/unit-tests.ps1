@@ -150,13 +150,6 @@ try {
         $cfg = Read-ReminderConfig -Path $p
         Assert-Equal '楓之谷' $cfg.groups[0].name
     }
-    Test-Case 'dotenv' {
-        $p = Join-Path $tmp 'test.env'
-        [IO.File]::WriteAllText($p, "# c`r`n`r`nDISCORD_WEBHOOK_URL = `"https://x`"`r`n", $utf8NoBom)
-        $e = Read-DotEnv -Path $p
-        Assert-Equal 'https://x' $e['DISCORD_WEBHOOK_URL']
-        Assert-Equal 0 (Read-DotEnv -Path (Join-Path $tmp 'nope.env')).Count
-    }
     Test-Case 'validate cases' {
         $cases = Get-Content -LiteralPath (Join-Path $here 'validate-cases.json') -Raw -Encoding UTF8 | ConvertFrom-Json
         Assert-True (@($cases).Count -gt 40) 'no cases'
@@ -319,14 +312,17 @@ try {
         $a = $x.SelectSingleNode('//t:Arguments', $ns).InnerText
         Assert-Equal '--headless powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "C:\r\send.ps1" -Time "20:00"' $a
     }
-    Test-Case 'config env log passthrough' {
+    Test-Case 'config log passthrough' {
         $x = [xml](New-ReminderTaskXml -Time '20:00' -SendScript 'C:\r\send.ps1' -UserId 'PC\me')
         $ns = Get-XmlNs $x
         $a = $x.SelectSingleNode('//t:Arguments', $ns).InnerText
         foreach ($k in '-ConfigPath', '-EnvPath', '-LogPath') { Assert-True (-not $a.Contains($k)) "unexpected $k" }
-        $x2 = [xml](New-ReminderTaskXml -Time '20:00' -SendScript 'C:\r\send.ps1' -UserId 'PC\me' -ConfigPath 'C:\t mp\snap.json' -EnvPath 'C:\t mp\.env' -LogPath 'C:\t mp\r.log')
+        $x2 = [xml](New-ReminderTaskXml -Time '20:00' -SendScript 'C:\r\send.ps1' -UserId 'PC\me' -ConfigPath 'C:\t mp\snap.json' -LogPath 'C:\t mp\r.log')
         $a = $x2.SelectSingleNode('//t:Arguments', $ns).InnerText
-        Assert-True ($a.EndsWith('-Time "20:00" -ConfigPath "C:\t mp\snap.json" -EnvPath "C:\t mp\.env" -LogPath "C:\t mp\r.log"')) "args: $a"
+        Assert-True ($a.EndsWith('-Time "20:00" -ConfigPath "C:\t mp\snap.json" -LogPath "C:\t mp\r.log"')) "args: $a"
+        $threw = $false
+        try { New-ReminderTaskXml -Time '20:00' -SendScript 'C:\r\send.ps1' -UserId 'PC\me' -EnvPath 'C:\x' | Out-Null } catch { $threw = $true }
+        Assert-True $threw '-EnvPath should no longer be accepted'
     }
     Test-Case 'escaping' {
         $x = [xml](New-ReminderTaskXml -Time '20:00' -SendScript 'C:\A&B <x>\send.ps1' -UserId 'PC\me')
@@ -347,31 +343,14 @@ try {
         Assert-Equal 1 $lines.Count
         Assert-Match '^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d 測試$' $lines[0]
     }
-    Test-Case 'send without webhook' {
-        $log = Join-Path $tmp 'send.log'
-        & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'send.ps1') -Test -ConfigPath (Join-Path $tmp 'missing.json') -EnvPath (Join-Path $tmp 'no.env') -LogPath $log | Out-Null
-        Assert-Equal 1 $LASTEXITCODE
-        Assert-Match 'ERROR 找不到 DISCORD_WEBHOOK_URL' (Get-Content -LiteralPath $log -Raw -Encoding UTF8)
-    }
-    Test-Case 'send logs unexpected errors' {
-        $envFile = Join-Path $tmp 'locked.env'
-        [IO.File]::WriteAllText($envFile, 'DISCORD_WEBHOOK_URL=http://127.0.0.1:9/', $utf8NoBom)
-        $log = Join-Path $tmp 'unexpected.log'
-        $fs = [IO.File]::Open($envFile, 'Open', 'ReadWrite', 'None')
-        try {
-            & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'send.ps1') -Test -ConfigPath (Join-Path $tmp 'missing.json') -EnvPath $envFile -LogPath $log | Out-Null
-            $code = $LASTEXITCODE
-        } finally { $fs.Dispose() }
-        Assert-Equal 1 $code
-        Assert-Match 'ERROR 未預期的錯誤' (Get-Content -LiteralPath $log -Raw -Encoding UTF8)
-    }
-    function Invoke-Send([string]$ConfigJson, [string[]]$SendArgs, [string]$Tag) {
+    function Invoke-Send([string]$ConfigJson, [string[]]$SendArgs, [string]$Tag, [switch]$NoWebhook) {
         $cfg = Join-Path $tmp "$Tag.json"
-        $envFile = Join-Path $tmp "$Tag.env"
         $log = Join-Path $tmp "$Tag.log"
-        if ($null -ne $ConfigJson) { [IO.File]::WriteAllText($cfg, $ConfigJson, $utf8NoBom) }
-        [IO.File]::WriteAllText($envFile, 'DISCORD_WEBHOOK_URL=http://127.0.0.1:9/', $utf8NoBom)
-        & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'send.ps1') @SendArgs -ConfigPath $cfg -EnvPath $envFile -LogPath $log | Out-Null
+        if ($null -ne $ConfigJson) {
+            if (-not $NoWebhook) { $ConfigJson = $ConfigJson -replace '^\{', '{"webhook":"http://127.0.0.1:9/",' }
+            [IO.File]::WriteAllText($cfg, $ConfigJson, $utf8NoBom)
+        }
+        & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'send.ps1') @SendArgs -ConfigPath $cfg -LogPath $log | Out-Null
         return [pscustomobject]@{ Code = $LASTEXITCODE; Log = $log; Text = $(if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log -Raw -Encoding UTF8 } else { '' }) }
     }
     Test-Case 'send nothing due exits 0 silently' {
@@ -392,6 +371,27 @@ try {
         Assert-Equal 1 $r.Code
         Assert-Match 'ERROR 設定檔有錯，20:00' $r.Text
         Assert-Match 'ERROR 發送失敗（第 1 次）' $r.Text
+    }
+    Test-Case 'send -Time without webhook only logs' {
+        $r = Invoke-Send (One '{"name":"a","every":"day","time":"20:00"}') @('-Date', '2026-12-02', '-Time', '20:00') 'nohook' -NoWebhook
+        Assert-Equal 1 $r.Code
+        $last = @($r.Text -split "`r?`n" | Where-Object { $_ })[-1]
+        Assert-Match 'ERROR 找不到 webhook（請重新執行 install.ps1）$' $last
+        Assert-True (-not $r.Text.Contains('發送失敗')) "log: $($r.Text)"
+    }
+    Test-Case 'send -Time with non-json snapshot does not send' {
+        $r = Invoke-Send '{' @('-Date', '2026-12-02', '-Time', '20:00') 'notjson'
+        Assert-Equal 1 $r.Code
+        Assert-Match 'ERROR 設定檔有錯，20:00 的提醒沒有發出：' $r.Text
+        Assert-True (-not $r.Text.Contains('發送失敗')) "log: $($r.Text)"
+    }
+    Test-Case 'send -Test without webhook only logs' {
+        foreach ($case in @(@('{"groups":[]}', 'testnohook1'), @('{', 'testnohook2'), @($null, 'testnohook3'))) {
+            $r = Invoke-Send $case[0] @('-Test') $case[1] -NoWebhook
+            Assert-Equal 1 $r.Code
+            Assert-Match 'ERROR 找不到 webhook（請重新執行 install.ps1）' $r.Text
+            Assert-True (-not $r.Text.Contains('發送失敗')) "log: $($r.Text)"
+        }
     }
     Test-Case 'send -Test tags every configured role once' {
         $json = '{"groups":[{"name":"A","role":"123456789012345678","items":[]},{"name":"B","role":"123456789012345678","items":[]},{"name":"C","items":[]}]}'

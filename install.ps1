@@ -4,7 +4,6 @@ param(
     [string]$ConfigPath = (Join-Path $PSScriptRoot 'reminders.json'),
     [switch]$DryRun,
     [string]$TaskFolder = '\windows-discord-reminders\',
-    [string]$EnvPath = (Join-Path $PSScriptRoot '.env'),
     [string]$LogPath = (Join-Path $PSScriptRoot 'reminders.log'),
     [string]$SnapshotPath = (Join-Path $PSScriptRoot 'reminders.installed.json')
 )
@@ -54,15 +53,8 @@ $names = @($times | ForEach-Object { Get-ReminderTaskName -Time $_ })
 
 # 2. 檢查 webhook
 if (-not $DryRun) {
-    try {
-        $url = (Read-DotEnv -Path $EnvPath)['DISCORD_WEBHOOK_URL']
-    } catch {
-        Write-Host "無法讀取 .env：$($_.Exception.Message)"
-        Write-Host '沒有更動任何排程。'
-        exit 1
-    }
-    if ([string]::IsNullOrWhiteSpace($url)) {
-        Write-Host "在 $EnvPath 找不到 DISCORD_WEBHOOK_URL，請先建立 .env（見 .env.example）。"
+    if (-not (Get-ConfigWebhook -Config $config)) {
+        Write-Host 'reminders.json 沒有 webhook。到網頁填 Discord Webhook 網址後重新下載，或在檔案最上層加 "webhook": "網址"。以前放在 .env 的網址要搬進 reminders.json。'
         Write-Host '沒有更動任何排程。'
         exit 1
     }
@@ -80,7 +72,6 @@ try {
     $sendScript = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot 'send.ps1')).Path
     $snapshotFull = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($SnapshotPath)
     $xmlArgs = @{ ConfigPath = $snapshotFull }
-    if ($PSBoundParameters.ContainsKey('EnvPath')) { $xmlArgs.EnvPath = $EnvPath }
     if ($PSBoundParameters.ContainsKey('LogPath')) { $xmlArgs.LogPath = $LogPath }
 
     $xmls = @()

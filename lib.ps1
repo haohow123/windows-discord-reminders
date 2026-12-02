@@ -229,25 +229,6 @@ function Test-ReminderConfig {
     return $errors.ToArray()
 }
 
-function Read-DotEnv {
-    param([Parameter(Mandatory)][string]$Path)
-    $result = @{}
-    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $result }
-    foreach ($line in (Get-Content -LiteralPath $Path -Encoding UTF8 -ErrorAction Stop)) {
-        $t = $line.Trim()
-        if ($t -eq '' -or $t.StartsWith('#')) { continue }
-        $idx = $t.IndexOf('=')
-        if ($idx -lt 1) { continue }
-        $key = $t.Substring(0, $idx).Trim()
-        $val = $t.Substring($idx + 1).Trim()
-        if ($val.Length -ge 2 -and (($val[0] -eq '"' -and $val[-1] -eq '"') -or ($val[0] -eq "'" -and $val[-1] -eq "'"))) {
-            $val = $val.Substring(1, $val.Length - 2).Trim()
-        }
-        $result[$key] = $val
-    }
-    return $result
-}
-
 function Test-ReminderDue {
     param([Parameter(Mandatory)]$Item, [Parameter(Mandatory)][datetime]$Date)
     $inv = [Globalization.CultureInfo]::InvariantCulture
@@ -425,7 +406,6 @@ function New-ReminderTaskXml {
         [Parameter(Mandatory)][string]$SendScript,
         [Parameter(Mandatory)][string]$UserId,
         [string]$ConfigPath = '',
-        [string]$EnvPath = '',
         [string]$LogPath = ''
     )
     $start = "2000-01-01T${Time}:00"
@@ -433,7 +413,6 @@ function New-ReminderTaskXml {
 
     $cmdArgs = "--headless powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$SendScript`" -Time `"$Time`""
     if ($ConfigPath) { $cmdArgs += " -ConfigPath `"$ConfigPath`"" }
-    if ($EnvPath) { $cmdArgs += " -EnvPath `"$EnvPath`"" }
     if ($LogPath) { $cmdArgs += " -LogPath `"$LogPath`"" }
     $argsXml = [Security.SecurityElement]::Escape($cmdArgs)
     $userXml = [Security.SecurityElement]::Escape($UserId)
