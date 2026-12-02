@@ -325,6 +325,10 @@ export function isWebhookUrl(s: unknown): s is string {
   return typeof s === "string" && WEBHOOK_URL.test(s)
 }
 
+export function isRoleId(s: unknown): s is string {
+  return typeof s === "string" && /^[0-9]{17,20}$/.test(s)
+}
+
 export function validateConfig(config: unknown): string[] {
   const errors: string[] = []
   const wrapperHint = '設定檔：最外層要寫成 {"groups": [...]}，把群組放進 groups 陣列裡（參考 reminders.example.json）'
@@ -391,7 +395,7 @@ export function validateConfig(config: unknown): string[] {
       const role: unknown = group.role
       if (typeof role === "number" || role instanceof Number) {
         errors.push(`${gp}：role 要加引號寫成字串，例如 "111111111111111111"（數字太大，不加引號會讀錯）`)
-      } else if (typeof role !== "string" || !/^[0-9]{17,20}$/.test(role)) {
+      } else if (!isRoleId(role)) {
         errors.push(`${gp}：role 必須是 Discord 身分組 ID（17 到 20 位數字）`)
       }
     }

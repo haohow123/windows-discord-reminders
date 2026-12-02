@@ -50,7 +50,7 @@ try {
         }
         if (@(Test-ReminderConfig -Config $config).Count -eq 0) { $roles = @(Get-ConfigRoles -Config $config) }
         $message = Format-TestMessage -Roles $roles
-    } elseif ($Time -cmatch '^([01]\d|2[0-3]):[0-5]\d\z') {
+    } elseif ($Time -cmatch '^([01][0-9]|2[0-3]):[0-5][0-9]\z') {
         $day = Get-Date
         if ($Date) {
             $parsed = [datetime]::MinValue

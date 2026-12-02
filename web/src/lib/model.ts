@@ -3,6 +3,7 @@ import {
   dueReminders,
   formatDate,
   fromDayNumber,
+  isRoleId,
   isWebhookUrl,
   WEEKDAYS,
   isBlank,
@@ -199,7 +200,7 @@ export function fieldErrors(d: DraftItem, siblings: DraftItem[]): FieldErrors {
 }
 
 export function roleError(role: string | undefined): string | null {
-  if (!role || /^[0-9]{17,20}$/.test(role)) return null
+  if (!role || isRoleId(role)) return null
   return "身分組 ID 是 17 到 20 位數字。在 Discord 對身分組按「複製身分組 ID」再貼上。"
 }
 

@@ -46,7 +46,7 @@ function Test-ReminderItem {
 
     if ($props -notcontains 'time') {
         $Errors.Add("${Prefix}：time 必填")
-    } elseif ($Item.time -isnot [string] -or $Item.time -cnotmatch '^([01]\d|2[0-3]):[0-5]\d\z') {
+    } elseif ($Item.time -isnot [string] -or $Item.time -cnotmatch '^([01][0-9]|2[0-3]):[0-5][0-9]\z') {
         $Errors.Add("${Prefix}：time 格式必須是 HH:mm（24 小時制）")
     }
 
