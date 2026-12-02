@@ -108,6 +108,21 @@ function Test-ReminderItem {
     }
 }
 
+$script:WebhookUrlPattern = '^(https://((ptb|canary)\.)?(discord|discordapp)\.com/api/(v[0-9]+/)?webhooks/[0-9]+/[A-Za-z0-9_-]+|http://127\.0\.0\.1:[0-9]+/[^\s]*)\z'
+
+function Test-WebhookUrl {
+    param([AllowNull()]$Value)
+    return ($Value -is [string] -and $Value -cmatch $script:WebhookUrlPattern)
+}
+
+function Get-ConfigWebhook {
+    param([AllowNull()]$Config)
+    if ($Config -isnot [System.Management.Automation.PSCustomObject]) { return $null }
+    $value = $Config.webhook
+    if (Test-WebhookUrl $value) { return $value }
+    return $null
+}
+
 function Test-ReminderConfig {
     param([Parameter(Mandatory)][AllowNull()][AllowEmptyString()]$Config)
     $errors = New-Object System.Collections.Generic.List[string]
@@ -132,7 +147,10 @@ function Test-ReminderConfig {
         return $errors.ToArray()
     }
     foreach ($p in $top) {
-        if ($p -ne 'groups') { $errors.Add("設定檔：$p 不是允許的欄位") }
+        if ('groups', 'webhook' -notcontains $p) { $errors.Add("設定檔：$p 不是允許的欄位") }
+    }
+    if ($top -contains 'webhook' -and -not (Test-WebhookUrl $Config.webhook)) {
+        $errors.Add('設定檔：webhook 必須是 Discord Webhook 網址（https://discord.com/api/webhooks/ 開頭）')
     }
     $groups = $Config.groups
     if ($groups -isnot [array]) {

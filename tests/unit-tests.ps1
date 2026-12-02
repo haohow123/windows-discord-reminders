@@ -267,6 +267,25 @@ try {
         Assert-Equal 1 $roles.Count
         Assert-Equal '111111111111111111' $roles[0]
     }
+    Test-Case 'Get-ConfigWebhook' {
+        $url = 'https://discord.com/api/webhooks/123/fake-token'
+        Assert-Equal $url (Get-ConfigWebhook -Config ('{"groups":[],"webhook":"' + $url + '"}' | ConvertFrom-Json))
+        Assert-True ($null -eq (Get-ConfigWebhook -Config ('{"groups":[]}' | ConvertFrom-Json))) 'no field'
+        Assert-True ($null -eq (Get-ConfigWebhook -Config ('{"groups":[],"webhook":"https://discord.com/channels/1/2"}' | ConvertFrom-Json))) 'bad format'
+        Assert-True ($null -eq (Get-ConfigWebhook -Config ('{"groups":[],"webhook":123}' | ConvertFrom-Json))) 'number'
+        Assert-True ($null -eq (Get-ConfigWebhook -Config $null)) 'null config'
+        Assert-True ($null -eq (Get-ConfigWebhook -Config @(1, 2))) 'array config'
+    }
+    Test-Case 'no real webhook url in tracked files' {
+        $leaks = New-Object System.Collections.Generic.List[string]
+        foreach ($f in @(& git -C $root ls-files)) {
+            $path = Join-Path $root $f
+            if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { continue }
+            $text = [IO.File]::ReadAllText($path)
+            if ($text -match 'discord(app)?\.com/api/(v[0-9]+/)?webhooks/[0-9]{17,20}/[A-Za-z0-9_-]{60,}') { $leaks.Add($f) }
+        }
+        Assert-True ($leaks.Count -eq 0) "webhook url found in: $($leaks -join ', ')"
+    }
     function Get-XmlNs($x) {
         $ns = New-Object Xml.XmlNamespaceManager $x.NameTable
         $ns.AddNamespace('t', $x.DocumentElement.NamespaceURI)

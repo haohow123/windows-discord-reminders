@@ -32,6 +32,7 @@ export interface ReminderGroup {
 }
 
 export interface ReminderConfig {
+  webhook?: string
   groups: ReminderGroup[]
 }
 
@@ -317,6 +318,13 @@ export function validateItem(item: JsonObject, prefix: string, errors: string[])
   }
 }
 
+const WEBHOOK_URL =
+  /^(https:\/\/((ptb|canary)\.)?(discord|discordapp)\.com\/api\/(v[0-9]+\/)?webhooks\/[0-9]+\/[A-Za-z0-9_-]+|http:\/\/127\.0\.0\.1:[0-9]+\/[^\s]*)$/
+
+export function isWebhookUrl(s: unknown): s is string {
+  return typeof s === "string" && WEBHOOK_URL.test(s)
+}
+
 export function validateConfig(config: unknown): string[] {
   const errors: string[] = []
   const wrapperHint = '設定檔：最外層要寫成 {"groups": [...]}，把群組放進 groups 陣列裡（參考 reminders.example.json）'
@@ -338,7 +346,10 @@ export function validateConfig(config: unknown): string[] {
     return errors
   }
   for (const p of top) {
-    if (p !== "groups") errors.push(`設定檔：${shownKey(config, p)} 不是允許的欄位`)
+    if (p !== "groups" && p !== "webhook") errors.push(`設定檔：${shownKey(config, p)} 不是允許的欄位`)
+  }
+  if (top.includes("webhook") && !isWebhookUrl(config.webhook)) {
+    errors.push("設定檔：webhook 必須是 Discord Webhook 網址（https://discord.com/api/webhooks/ 開頭）")
   }
   const groups = config.groups
   if (!Array.isArray(groups)) {
