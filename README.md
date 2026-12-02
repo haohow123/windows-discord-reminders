@@ -18,7 +18,7 @@ Windows 10/11。不用裝任何東西，只用內建的 Windows PowerShell，不
 
 手寫的話，複製 `reminders.example.json` 成 `reminders.json` 再修改。最上層有 `webhook` 和 `groups` 陣列，每個群組有 `name`（訊息開頭 `【】` 內的文字）和 `items`（提醒陣列）。同一個群組裡的提醒 `name` 不能重複。群組還有一個選填的 `role`：Discord 身分組 ID，填了就會在訊息最上面 tag 這個身分組。
 
-- `webhook` 是 Discord Webhook 網址，寫在最上層，`install.ps1` 需要它。取得方式：頻道設定 → 整合 → Webhook → 複製網址。`reminders.json` 已被 `.gitignore` 排除；裡面有這個網址，不要傳給別人，也不要貼到公開的地方。
+- `webhook` 是 Discord Webhook 網址，寫在最上層，`install.ps1` 需要它。取得方式：頻道設定 → 整合 → Webhook → 複製網址。網址是 `https://discord.com/api/webhooks/` 開頭；頻道連結（`https://discord.com/channels/…`）不能用，`install.ps1` 會報錯。`reminders.json` 已被 `.gitignore` 排除；裡面有這個網址，不要傳給別人，也不要貼到公開的地方。
 - `role` 是 17 到 20 位數字，**一定要加引號**寫成字串，例如 `"123456789012345678"`。不加引號的話數字太大會讀錯，檢查時會直接報錯。
 - 查 ID：Discord 設定 → 進階 → 開發者模式打開；再到伺服器設定 → 身分組 → 身分組右邊的 ⋯ → 複製身分組 ID。
 - 同一則訊息裡有好幾個群組到期時，每個身分組只 tag 一次。

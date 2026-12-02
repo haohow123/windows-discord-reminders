@@ -676,7 +676,12 @@ test("身分組 ID 格式不對：欄位旁說明，不能下載，步驟 3 用�
   const message = page.locator(`[id="${errorId}"]`)
   await expect(message).toBeVisible()
   await expect(message).toContainText("身分組 ID 是 17 到 20 位數字")
-  await expect(page.locator(`[id="${helpId}"]`)).toContainText("複製身分組 ID")
+  const help = page.locator(`[id="${helpId}"]`)
+  await expect(help).toBeHidden()
+  await expect(roleField(page)).toHaveAccessibleDescription(/複製身分組 ID/)
+  await list(page).getByText("怎麼拿身分組 ID？").click()
+  await expect(help).toBeVisible()
+  await expect(help).toContainText("複製身分組 ID")
   await expect(downloadButton(page)).toBeDisabled()
   await expect(flow(page)).toContainText("個群組的身分組 ID 要修正")
   await expect(flow(page)).not.toContainText("role")
@@ -689,6 +694,42 @@ test("身分組 ID 格式不對：欄位旁說明，不能下載，步驟 3 用�
   await expect(roleField(page)).not.toHaveAttribute("aria-invalid", "true")
   await expect(downloadButton(page)).toBeEnabled()
   expect((await downloadedJson(page)).groups[0]).not.toHaveProperty("role")
+})
+
+test("身分組 ID 錯和提醒錯同時存在時，步驟 3 兩個都列出來", async ({ page }) => {
+  await fillWebhook(page)
+  await roleField(page).fill("123")
+  await open(page, /週王/)
+  await editor(page).getByLabel("提醒名稱").fill("")
+  const alert = flow(page).getByRole("alert")
+  await expect(alert).toContainText("還有 1 個提醒要修正")
+  await expect(alert).toContainText("還有 1 個群組的身分組 ID 要修正")
+  await expect(downloadButton(page)).toBeDisabled()
+})
+
+test("兩個群組各設身分組：預覽和下載各自帶自己的 ID，刪掉群組後就不見", async ({ page }) => {
+  const otherRole = "222222222222222222"
+  await roleField(page).fill(roleId)
+  await list(page).getByRole("button", { name: /新增群組/ }).click()
+  await page.keyboard.type("原神")
+  await page.keyboard.press("Enter")
+  await list(page).getByRole("textbox", { name: "「原神」的 Discord 身分組 ID" }).fill(otherRole)
+  await expect(upcoming(page)).toContainText(`@身分組 ${roleId}`)
+  await expect(upcoming(page)).toContainText(otherRole)
+  let json = await downloadedJson(page)
+  expect(json.groups.map((g: { name: string; role?: string }) => [g.name, g.role])).toEqual([
+    ["楓之谷", roleId],
+    ["原神", otherRole],
+  ])
+
+  await open(page, /新提醒/)
+  await editor(page).getByRole("button", { name: "刪除" }).click()
+  await page.getByRole("alertdialog").getByRole("button", { name: "刪除" }).click()
+  await list(page).getByRole("button", { name: "刪除群組「原神」" }).click()
+  await expect(upcoming(page)).not.toContainText(otherRole)
+  json = await downloadedJson(page)
+  expect(json.groups.map((g: { name: string }) => g.name)).toEqual(["楓之谷"])
+  expect(JSON.stringify(json)).not.toContain(otherRole)
 })
 
 test("匯入有 role 的檔案：欄位顯示 ID", async ({ page }) => {
@@ -710,7 +751,7 @@ test("手機寬 320：身分組欄位不會撐破頁面", async ({ page }, info)
 })
 
 const webhookHelp =
-  "頻道設定 → 整合 → Webhook → 新 Webhook → 複製 Webhook 網址。這個網址會寫進 reminders.json，不要把檔案傳給別人或貼到公開的地方。"
+  "頻道設定 → 整合 → Webhook → 新 Webhook → 複製 Webhook 網址（https://discord.com/api/webhooks/ 開頭，不是頻道連結）。這個網址會寫進 reminders.json，不要把檔案傳給別人或貼到公開的地方。"
 const configWith = (extra: object) => ({
   ...extra,
   groups: [{ name: "楓之谷", items: [{ name: "每日任務", every: "day", interval: 1, time: "22:00" }] }],
@@ -738,10 +779,12 @@ test("Webhook 欄位：預設遮住，按「顯示」才看得到，欄位帶著
 test("Webhook 欄位：沒填就不能下載，欄位下面說明在哪裡複製網址", async ({ page }) => {
   const field = webhookField(page)
   await expect(downloadButton(page)).toBeDisabled()
+  await expect(field).toHaveAttribute("aria-invalid", "true")
   const [errorId, helpId] = (await field.getAttribute("aria-describedby"))!.split(" ")
   await expect(page.locator(`[id="${errorId}"]`)).toHaveText("還沒填 Discord Webhook 網址，填好才能下載。")
   await expect(page.locator(`[id="${helpId}"]`)).toHaveText(webhookHelp)
   await fillWebhook(page)
+  await expect(field).not.toHaveAttribute("aria-invalid", "true")
   await expect(downloadButton(page)).toBeEnabled()
   await expect(flow(page).getByText("還沒填 Discord Webhook 網址")).toHaveCount(0)
 })
@@ -751,14 +794,15 @@ test("Webhook 格式不對：顯示說明、不能下載、欄位標成錯誤，
   await field.fill("https://discord.com/channels/1/2")
   await expect(field).toHaveAttribute("aria-invalid", "true")
   const [errorId, helpId] = (await field.getAttribute("aria-describedby"))!.split(" ")
-  await expect(page.locator(`[id="${errorId}"]`)).toContainText("Discord Webhook 網址")
-  await expect(page.locator(`[id="${errorId}"]`)).not.toContainText("還沒填")
+  await expect(page.locator(`[id="${errorId}"]`)).toHaveText(
+    "這不是 Discord Webhook 網址。網址應該是 https://discord.com/api/webhooks/ 開頭，在頻道設定 → 整合 → Webhook 按「複製 Webhook 網址」再貼上。",
+  )
   await expect(page.locator(`[id="${helpId}"]`)).toHaveText(webhookHelp)
   await expect(downloadButton(page)).toBeDisabled()
 })
 
 test("貼上前後有空白的 Webhook 網址：去掉空白，下載的 JSON 第一個鍵是 webhook", async ({ page }) => {
-  await webhookField(page).fill(`  ${fakeWebhook}\n`)
+  await webhookField(page).fill(`  ${fakeWebhook}  `)
   await expect(webhookField(page)).toHaveValue(fakeWebhook)
   const json = await downloadedJson(page)
   expect(Object.keys(json)[0]).toBe("webhook")
@@ -797,7 +841,11 @@ test("手機寬 320：Webhook 欄位和說明不會撐破頁面", async ({ page 
   await webhookField(page).fill("https://discord.com/channels/1/2")
   await flow(page).getByRole("button", { name: "顯示" }).click()
   await webhookField(page).scrollIntoViewIfNeeded()
-  expect((await webhookField(page).boundingBox())!.width).toBeGreaterThan(100)
+  const field = (await webhookField(page).boundingBox())!
+  const rowBox = (await webhookField(page).locator("xpath=..").boundingBox())!
+  const toggle = (await flow(page).getByRole("button", { name: "隱藏" }).boundingBox())!
+  expect(field.width, "輸入框至少佔那一列的一半").toBeGreaterThanOrEqual(rowBox.width / 2)
+  expect(toggle.x + toggle.width).toBeLessThanOrEqual(320)
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
   await flow(page).screenshot({ path: info.outputPath("webhook-320.png") })
 })

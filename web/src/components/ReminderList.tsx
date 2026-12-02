@@ -181,9 +181,12 @@ function GroupRole({ groupName, role, onChange }: { groupName: string; role: str
           {error}
         </p>
       ) : null}
-      <p id={`${id}-help`} className="text-xs text-text-dim">
-        Discord 設定 → 進階 → 開發者模式打開；伺服器設定 → 身分組 → 身分組右邊的 ⋯ → 複製身分組 ID。
-      </p>
+      <details className="text-xs text-text-dim">
+        <summary className="w-fit cursor-pointer underline underline-offset-4 hover:text-foreground">怎麼拿身分組 ID？</summary>
+        <p id={`${id}-help`} className="mt-1">
+          Discord 設定 → 進階 → 開發者模式打開；伺服器設定 → 身分組 → 身分組右邊的 ⋯ → 複製身分組 ID。
+        </p>
+      </details>
     </div>
   )
 }

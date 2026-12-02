@@ -66,7 +66,7 @@ function WebhookField({ webhook, onChange }: { webhook: string; onChange: (webho
           data-bwignore
           value={webhook}
           onChange={(e) => onChange(e.target.value.trim())}
-          aria-invalid={error !== null && webhook !== "" || undefined}
+          aria-invalid={error !== null || undefined}
           aria-describedby={error ? `${id}-error ${id}-help` : `${id}-help`}
           className="min-w-0 flex-1"
         />
@@ -80,7 +80,7 @@ function WebhookField({ webhook, onChange }: { webhook: string; onChange: (webho
         </p>
       ) : null}
       <p id={`${id}-help`} className="text-xs text-text-dim">
-        頻道設定 → 整合 → Webhook → 新 Webhook → 複製 Webhook 網址。這個網址會寫進 reminders.json，不要把檔案傳給別人或貼到公開的地方。
+        頻道設定 → 整合 → Webhook → 新 Webhook → 複製 Webhook 網址（https://discord.com/api/webhooks/ 開頭，不是頻道連結）。這個網址會寫進 reminders.json，不要把檔案傳給別人或貼到公開的地方。
       </p>
     </div>
   )
