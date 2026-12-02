@@ -237,6 +237,27 @@
   ]
  },
  {
+  "label": "role null",
+  "json": "{\"groups\":[{\"name\":\"g\",\"role\":null,\"items\":[{\"name\":\"a\",\"every\":\"day\",\"time\":\"20:00\"}]}]}",
+  "errors": [
+   "第 1 個群組：role 必須是 Discord 身分組 ID（17 到 20 位數字）"
+  ]
+ },
+ {
+  "label": "role array",
+  "json": "{\"groups\":[{\"name\":\"g\",\"role\":[\"111111111111111111\"],\"items\":[{\"name\":\"a\",\"every\":\"day\",\"time\":\"20:00\"}]}]}",
+  "errors": [
+   "第 1 個群組：role 必須是 Discord 身分組 ID（17 到 20 位數字）"
+  ]
+ },
+ {
+  "label": "time with full-width digits",
+  "json": "{\"groups\":[{\"name\":\"g\",\"items\":[{\"name\":\"a\",\"every\":\"day\",\"time\":\"1２:0０\"}]}]}",
+  "errors": [
+   "g 第 1 項：time 格式必須是 HH:mm（24 小時制）"
+  ]
+ },
+ {
   "label": "role key other case",
   "json": "{\"groups\":[{\"name\":\"g\",\"Role\":\"111111111111111111\",\"items\":[{\"name\":\"a\",\"every\":\"day\",\"time\":\"20:00\"}]}]}",
   "errors": []
