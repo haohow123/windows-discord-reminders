@@ -3,6 +3,7 @@ import {
   dueReminders,
   formatDate,
   fromDayNumber,
+  isWebhookUrl,
   WEEKDAYS,
   isBlank,
   nextDates,
@@ -48,6 +49,7 @@ export interface DraftGroup {
 export type DraftSource = ({ kind: "preset" } | { kind: "file"; name: string } | { kind: "paste" }) & { edited?: boolean }
 
 export interface Draft {
+  webhook?: string
   groups: DraftGroup[]
   source: DraftSource
 }
@@ -116,6 +118,8 @@ export function toItem(d: DraftItem): ReminderItem {
   return out as unknown as ReminderItem
 }
 
+const webhookEntry = (webhook: string | undefined) => (webhook ? { webhook } : {})
+
 function toGroup(g: DraftGroup, items = g.items): ReminderGroup {
   const name = trimName(g.name)
   const mapped = items.map(toItem)
@@ -124,6 +128,7 @@ function toGroup(g: DraftGroup, items = g.items): ReminderGroup {
 
 export function toConfig(draft: Draft): ReminderConfig {
   return {
+    ...webhookEntry(draft.webhook),
     groups: draft.groups
       .map((g) => toGroup(g))
       .filter((g) => g.items.length > 0),
@@ -137,6 +142,7 @@ export function configToJson(config: ReminderConfig): string {
 export function fromConfig(config: ReminderConfig, now: LocalNow, source: DraftSource = { kind: "file", name: "reminders.json" }): Draft {
   return {
     source,
+    ...(typeof config.webhook === "string" ? { webhook: config.webhook } : {}),
     groups: config.groups.map((g) => ({
       id: newId(),
       name: g.name,
@@ -197,6 +203,18 @@ export function roleError(role: string | undefined): string | null {
   return "身分組 ID 是 17 到 20 位數字。在 Discord 對身分組按「複製身分組 ID」再貼上。"
 }
 
+export function webhookError(webhook: string | undefined): string | null {
+  if (!webhook) return "還沒填 Discord Webhook 網址，填好才能下載。"
+  if (!isWebhookUrl(webhook)) {
+    return "這不是 Discord Webhook 網址。網址應該是 https://discord.com/api/webhooks/ 開頭，在頻道設定 → 整合 → Webhook 按「複製 Webhook 網址」再貼上。"
+  }
+  return null
+}
+
+export function keepWebhook(next: Draft, current: Draft): Draft {
+  return next.webhook ? next : { ...next, webhook: current.webhook }
+}
+
 export const hasErrors = (e: FieldErrors) => Object.keys(e).length > 0
 
 export function exportErrors(draft: Draft): string[] {
@@ -236,6 +254,7 @@ export function shortDate(day: number, now?: LocalNow): string {
 
 export function previewConfig(draft: Draft): ReminderConfig {
   return {
+    ...webhookEntry(draft.webhook),
     groups: draft.groups.map((g) => {
       const items = g.items.filter((i) => !hasErrors(fieldErrors(i, g.items)))
       return toGroup(roleError(g.role) ? { ...g, role: undefined } : g, items)
@@ -307,6 +326,8 @@ function looksLikeDraft(v: unknown): v is Draft {
   const sourceOk =
     typeof source === "object" && source !== null && (source.kind === "preset" || source.kind === "paste" || (source.kind === "file" && isString(source.name)))
   if (!sourceOk) return false
+  const webhook = (v as { webhook?: unknown }).webhook
+  if (webhook !== undefined && !isString(webhook)) return false
   const ok = groups.every((g) => typeof g === "object" && g !== null && isString(g.id) && isString(g.name) && Array.isArray(g.items) && g.items.every(looksLikeItem))
   if (!ok) return false
   const ids = [...groups.map((g) => g.id), ...groups.flatMap((g) => g.items.map((i) => i.id))]

@@ -10,15 +10,18 @@ import {
   exportErrors,
   fieldErrors,
   fromConfig,
+  keepWebhook,
   presetConfig,
   loadDraft,
   presetDraft,
+  previewConfig,
   roleError,
   saveDraft,
   toConfig,
   toItem,
   upcomingBatches,
   upcomingFor,
+  webhookError,
   type Draft,
 } from "./model"
 import { formatDate, parseConfigText, parseDate, trimName, validateConfig, type ReminderConfig } from "./reminders"
@@ -314,6 +317,69 @@ describe("群組的身分組 ID", () => {
       const old = withRole()
       expect(saveDraft(old)).toBe(true)
       expect(loadDraft()).toEqual(old)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+})
+
+describe("Discord Webhook 網址", () => {
+  const url = "https://discord.com/api/webhooks/123/fake-token"
+  const config: ReminderConfig = { webhook: url, groups: [{ name: "楓之谷", items: [{ name: "每日任務", every: "day", interval: 1, time: "22:00" }] }] }
+  const draftWith = (webhook?: string): Draft => ({
+    source: { kind: "preset" },
+    groups: [{ id: "g", name: "楓之谷", items: [blankItem(now, { name: "每日任務", time: "22:00" })] }],
+    ...(webhook === undefined ? {} : { webhook }),
+  })
+
+  it("匯入讀 webhook，匯出有值才寫、放在 groups 前，匯入再匯出相等", () => {
+    const draft = fromConfig(config, now)
+    expect(draft.webhook).toBe(url)
+    expect(Object.keys(toConfig(draft))).toEqual(["webhook", "groups"])
+    expect(Object.keys(previewConfig(draft))).toEqual(["webhook", "groups"])
+    expect(toConfig(draft)).toEqual(config)
+  })
+
+  it("沒填或空字串時，匯出沒有 webhook 鍵", () => {
+    expect(Object.keys(toConfig(draftWith()))).toEqual(["groups"])
+    expect(Object.keys(toConfig(draftWith("")))).toEqual(["groups"])
+    expect(Object.keys(previewConfig(draftWith("")))).toEqual(["groups"])
+  })
+
+  it("preset.json 沒有 webhook 鍵，預設草稿也沒有", () => {
+    expect("webhook" in presetConfig).toBe(false)
+    expect(presetDraft(now).webhook).toBeUndefined()
+  })
+
+  it("webhookError：空的要填，格式不對給白話說明，對的回 null", () => {
+    expect(webhookError(undefined)).toBe("還沒填 Discord Webhook 網址，填好才能下載。")
+    expect(webhookError("")).toBe("還沒填 Discord Webhook 網址，填好才能下載。")
+    expect(webhookError("https://discord.com/channels/1/2")).toBe(
+      "這不是 Discord Webhook 網址。網址應該是 https://discord.com/api/webhooks/ 開頭，在頻道設定 → 整合 → Webhook 按「複製 Webhook 網址」再貼上。",
+    )
+    expect(webhookError(url)).toBeNull()
+    expect(webhookError("http://127.0.0.1:9/")).toBeNull()
+  })
+
+  it("keepWebhook：新草稿沒有 webhook 就沿用目前的，有就用新的", () => {
+    expect(keepWebhook(draftWith(), draftWith(url)).webhook).toBe(url)
+    expect(keepWebhook(draftWith(""), draftWith(url)).webhook).toBe(url)
+    const other = "https://discord.com/api/webhooks/456/other-token"
+    expect(keepWebhook(draftWith(other), draftWith(url)).webhook).toBe(other)
+  })
+
+  it("沒有 webhook 欄位的舊草稿照常載入，字串的也載入，其他型別不載入", () => {
+    const store = new Map<string, string>()
+    vi.stubGlobal("localStorage", { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) })
+    try {
+      const old = draftWith()
+      expect(saveDraft(old)).toBe(true)
+      expect(loadDraft()).toEqual(old)
+      const filled = { ...old, webhook: url }
+      expect(saveDraft(filled)).toBe(true)
+      expect(loadDraft()).toEqual(filled)
+      expect(saveDraft({ ...old, webhook: 5 } as unknown as Draft)).toBe(true)
+      expect(loadDraft()).toBeNull()
     } finally {
       vi.unstubAllGlobals()
     }

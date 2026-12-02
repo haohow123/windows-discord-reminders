@@ -23,6 +23,7 @@ interface Props {
   draft: Draft
   onImport: (config: ReminderConfig, source: DraftSource) => void
   onReset: () => void
+  onChangeWebhook?: (webhook: string) => void
 }
 
 type Pending = { kind: "import"; config: ReminderConfig; fileName: string } | { kind: "reset" } | null
