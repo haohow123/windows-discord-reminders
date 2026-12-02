@@ -5,6 +5,7 @@ $root = Split-Path -Parent $here
 
 $tmp = Join-Path $env:TEMP ("reminders-test-" + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $tmp | Out-Null
+$scripts = New-ScriptSandbox -Root $root -Dir $tmp
 $utf8NoBom = New-Object Text.UTF8Encoding $false
 
 function Get-Errors([string]$Json) {
@@ -363,7 +364,7 @@ try {
             if (-not $NoWebhook) { $ConfigJson = $ConfigJson -replace '^\{', '{"webhook":"http://127.0.0.1:9/",' }
             [IO.File]::WriteAllText($cfg, $ConfigJson, $utf8NoBom)
         }
-        & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'send.ps1') @SendArgs -ConfigPath $cfg -LogPath $log | Out-Null
+        & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $scripts 'send.ps1') @SendArgs -ConfigPath $cfg -LogPath $log | Out-Null
         return [pscustomobject]@{ Code = $LASTEXITCODE; Log = $log; Text = $(if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log -Raw -Encoding UTF8 } else { '' }) }
     }
     Test-Case 'send nothing due exits 0 silently' {
@@ -427,7 +428,7 @@ try {
         foreach ($name in $leakShapes.Keys) {
             $cfg = Join-Path $tmp 'leakinstall.json'
             [IO.File]::WriteAllText($cfg, $leakShapes[$name], $utf8NoBom)
-            $out = & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'install.ps1') -DryRun -ConfigPath $cfg -TaskFolder '\windows-discord-reminders-test\' -SnapshotPath (Join-Path $tmp 'leakinstall.snap.json') -LogPath (Join-Path $tmp 'leakinstall.log') | Out-String
+            $out = & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $scripts 'install.ps1') -DryRun -ConfigPath $cfg -TaskFolder '\windows-discord-reminders-test\' -SnapshotPath (Join-Path $tmp 'leakinstall.snap.json') -LogPath (Join-Path $tmp 'leakinstall.log') | Out-String
             Assert-Equal 1 $LASTEXITCODE
             Assert-True (-not $out.Contains('fake-token') -and -not $out.Contains('discord.com')) "$name leaked: $out"
         }
@@ -463,6 +464,18 @@ try {
         Assert-Equal 1 $r.Code
         Assert-Match 'ERROR -Date 必須是 yyyy-MM-dd：2026-13-45' $r.Text
     }
+    Test-Case 'sandbox send without paths never reaches the real config' {
+        & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $scripts 'send.ps1') -Test | Out-Null
+        Assert-Equal 1 $LASTEXITCODE
+        Assert-Match 'ERROR 找不到 webhook（請重新執行 install.ps1）' (Get-Content -LiteralPath (Join-Path $scripts 'reminders.log') -Raw -Encoding UTF8)
+    }
+
+    Test-Case 'tests run scripts only from the sandbox copy' {
+        $hits = @(Select-String -Path (Join-Path $here '*.ps1') -Pattern '\$root\b.*\b(send|install|uninstall)\.ps1' |
+            ForEach-Object { "$($_.Filename):$($_.LineNumber)" })
+        Assert-True ($hits.Count -eq 0) "run send/install/uninstall from New-ScriptSandbox, not the repo: $($hits -join ', ')"
+    }
+
     Test-Case 'ps1 with non-ascii has BOM' {
         foreach ($f in Get-ChildItem -Path $root -Recurse -Filter *.ps1) {
             $bytes = [IO.File]::ReadAllBytes($f.FullName)
