@@ -1,6 +1,4 @@
-﻿# 依 reminders.json 在工作排程器建立提醒排程：每個提醒時間一個排程（會先清掉資料夾裡舊的排程）。
-# 此檔含中文，必須存成 UTF-8 with BOM。
-param(
+﻿param(
     [string]$ConfigPath = (Join-Path $PSScriptRoot 'reminders.json'),
     [switch]$DryRun,
     [string]$TaskFolder = '\windows-discord-reminders\',
@@ -16,7 +14,6 @@ if ([string]::IsNullOrWhiteSpace($folderName)) {
     exit 1
 }
 
-# 1. 讀檔與驗證
 try {
     $config = Read-ReminderConfig -Path $ConfigPath
 } catch {
@@ -30,7 +27,6 @@ if ($errors.Count -gt 0) {
     Write-Host '沒有更動任何排程。'
     exit 1
 }
-# 有效項目：沒有 end，或 end 不早於「第一個可能發出的日期」（今天的時間已過就從明天算）
 $now = Get-Date
 $inv = [Globalization.CultureInfo]::InvariantCulture
 $times = @()
@@ -51,7 +47,6 @@ foreach ($group in @($config.groups)) {
 $times = @($times | Sort-Object -Unique)
 $names = @($times | ForEach-Object { Get-ReminderTaskName -Time $_ })
 
-# 2. 檢查 webhook
 if (-not $DryRun) {
     if (-not (Get-ConfigWebhook -Config $config)) {
         Write-Host 'reminders.json 沒有 webhook。到網頁填 Discord Webhook 網址後重新下載，或在檔案最上層加 "webhook": "網址"。以前放在 .env 的網址要搬進 reminders.json。'
@@ -60,13 +55,12 @@ if (-not $DryRun) {
     }
 }
 
-# 3. DryRun
 if ($DryRun) {
     Write-Host ('會建立的排程：' + ($names -join ', '))
     exit 0
 }
 
-# 4. 先把所有 XML 都建好並確認能解析（此時還沒刪任何東西），再寫快照
+# 全部 XML 都能解析才寫快照、刪舊排程，失敗時原本的排程不動
 try {
     $userId = "$env:USERDOMAIN\$env:USERNAME"
     $sendScript = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot 'send.ps1')).Path
@@ -86,7 +80,6 @@ try {
     exit 1
 }
 
-# 快照：排程讀的是這份安裝時驗證過的內容，不是 reminders.json。先寫 .tmp 再換上。
 $tmpSnapshot = "$snapshotFull.tmp"
 try {
     $raw = Get-Content -LiteralPath $ConfigPath -Raw -Encoding UTF8
@@ -98,7 +91,7 @@ try {
     Write-Host '沒有更動任何排程。'
     exit 1
 }
-# 5. 清掉舊排程，再依序建立
+
 $oldRemoved = $false
 try {
     $svc = New-Object -ComObject Schedule.Service
@@ -106,9 +99,7 @@ try {
     try {
         $folder = $svc.GetFolder('\').GetFolder($folderName)
         foreach ($t in @($folder.GetTasks(1))) { $folder.DeleteTask($t.Name, 0); $oldRemoved = $true }
-    } catch [System.IO.FileNotFoundException] {
-        # 資料夾還不存在，Register-ScheduledTask 會建立
-    }
+    } catch [System.IO.FileNotFoundException] { }
 
     for ($i = 0; $i -lt $names.Count; $i++) {
         $oldRemoved = $true
@@ -125,7 +116,6 @@ if ($names.Count -eq 0) {
     exit 0
 }
 
-# 6. 顯示結果
 foreach ($n in $names) {
     $info = Get-ScheduledTaskInfo -TaskPath $TaskFolder -TaskName $n
     Write-Host ('{0}  下次執行：{1}' -f $n, $info.NextRunTime)
