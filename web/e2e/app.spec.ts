@@ -654,10 +654,11 @@ const downloadedJson = async (page: Page) => {
   return JSON.parse(readFileSync(await (await downloadPromise).path(), "utf8"))
 }
 
-test("群組設身分組 ID：預覽多一行 tag，下載的 reminders.json 有 role 字串", async ({ page }, info) => {
+test("群組設身分組 ID：預覽不顯示 ID，下載的 reminders.json 有 role 字串", async ({ page }, info) => {
   await roleField(page).fill(` ${roleId} `)
   await expect(roleField(page)).toHaveValue(roleId)
-  await expect(upcoming(page).getByRole("listitem").first()).toContainText(`@身分組 ${roleId}`)
+  await expect(upcoming(page).getByRole("listitem").first()).toContainText("【楓之谷】")
+  await expect(upcoming(page)).not.toContainText(roleId)
   await expect(flow(page)).toContainText("目前是楓之谷預設清單（已修改）")
   const json = await downloadedJson(page)
   expect(json.groups[0].role).toBe(roleId)
@@ -706,15 +707,13 @@ test("身分組 ID 錯和提醒錯同時存在時，步驟 3 兩個都列出來"
   await expect(downloadButton(page)).toBeDisabled()
 })
 
-test("兩個群組各設身分組：預覽和下載各自帶自己的 ID，刪掉群組後就不見", async ({ page }) => {
+test("兩個群組各設身分組：下載各自帶自己的 ID，刪掉群組後就不見", async ({ page }) => {
   const otherRole = "222222222222222222"
   await roleField(page).fill(roleId)
   await list(page).getByRole("button", { name: /新增群組/ }).click()
   await page.keyboard.type("原神")
   await page.keyboard.press("Enter")
   await list(page).getByRole("textbox", { name: "「原神」的 Discord 身分組 ID" }).fill(otherRole)
-  await expect(upcoming(page)).toContainText(`@身分組 ${roleId}`)
-  await expect(upcoming(page)).toContainText(otherRole)
   let json = await downloadedJson(page)
   expect(json.groups.map((g: { name: string; role?: string }) => [g.name, g.role])).toEqual([
     ["楓之谷", roleId],
@@ -725,7 +724,6 @@ test("兩個群組各設身分組：預覽和下載各自帶自己的 ID，刪�
   await editor(page).getByRole("button", { name: "刪除" }).click()
   await page.getByRole("alertdialog").getByRole("button", { name: "刪除" }).click()
   await list(page).getByRole("button", { name: "刪除群組「原神」" }).click()
-  await expect(upcoming(page)).not.toContainText(otherRole)
   json = await downloadedJson(page)
   expect(json.groups.map((g: { name: string }) => g.name)).toEqual(["楓之谷"])
   expect(JSON.stringify(json)).not.toContain(otherRole)
