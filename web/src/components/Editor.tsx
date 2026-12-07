@@ -97,6 +97,23 @@ function SlotSelect({
   )
 }
 
+const twoDigits = (n: number) => String(n).padStart(2, "0")
+const HOUR_ITEMS = Array.from({ length: 24 }, (_, h) => ({ value: twoDigits(h), label: twoDigits(h) }))
+const MINUTE_ITEMS = Array.from({ length: 60 }, (_, m) => ({ value: twoDigits(m), label: twoDigits(m) }))
+
+export function TimeSelect({ label, value, onChange }: { label: string; value: string; onChange: (time: string) => void }) {
+  const [hour = "", minute = ""] = /^\d{2}:\d{2}$/.test(value) ? value.split(":") : []
+  return (
+    <span role="group" aria-label={label} className="flex items-center gap-1">
+      <SlotSelect label={`${label}（時）`} value={hour} items={HOUR_ITEMS} onChange={(h) => onChange(`${h}:${minute || "00"}`)} />
+      <span aria-hidden className="font-display text-lg font-semibold">
+        :
+      </span>
+      <SlotSelect label={`${label}（分）`} value={minute} items={MINUTE_ITEMS} onChange={(m) => onChange(`${hour || "00"}:${m}`)} />
+    </span>
+  )
+}
+
 const companionText = (o: Occurrence) => o.companions.map((c) => `【${c.group}】${c.name}`).join("、")
 
 export function ItemEditor({ draft, group, item, now, onChange, onDelete, onDuplicate, focusName }: Props) {
@@ -164,17 +181,7 @@ export function ItemEditor({ draft, group, item, now, onChange, onDelete, onDupl
             onChange={(v) => onChange({ day: v === "last" ? "last" : Number(v) })}
           />
         ) : null}
-        <Input
-          type="time"
-          aria-label="時間"
-          step={60}
-          required
-          value={item.time}
-          onChange={(e) => onChange({ time: e.target.value })}
-          aria-invalid={Boolean(errors.time) || undefined}
-          aria-describedby={errors.time ? errorsId : undefined}
-          className={cn(slot, "w-auto px-3 dark:bg-slot")}
-        />
+        <TimeSelect label="時間" value={item.time} onChange={(time) => onChange({ time })} />
       </div>
 
       {typeof item.day === "number" && item.day >= 29 && item.every === "month" ? (

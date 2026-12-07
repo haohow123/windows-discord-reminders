@@ -18,6 +18,7 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { eventErrors, newId, parseAnnouncement, shortDate, type DraftEvent, type DraftEventDate, type DraftGroup } from "@/lib/model"
 import { formatDate, parseDate, type LocalNow } from "@/lib/reminders"
+import { TimeSelect } from "./Editor"
 
 interface Props {
   group: DraftGroup
@@ -28,7 +29,6 @@ interface Props {
   focusName?: boolean
 }
 
-const slot = "slot h-10 font-display text-lg font-semibold text-foreground md:text-lg"
 const smallSlot = "slot h-9 px-2.5 text-sm font-medium text-foreground md:text-sm dark:bg-slot"
 
 function PasteAnnouncement({ now, onApply }: { now: LocalNow; onApply: (dates: { date: string; note: string }[]) => void }) {
@@ -158,17 +158,7 @@ export function EventEditor({ group, event, now, onChange, onDelete, focusName }
 
       <div className="flex flex-wrap items-center gap-2 text-lg">
         <span>每個活動日的</span>
-        <Input
-          type="time"
-          aria-label="活動時間"
-          step={60}
-          required
-          value={event.time}
-          onChange={(e) => onChange({ time: e.target.value })}
-          aria-invalid={Boolean(errors.time) || undefined}
-          aria-describedby={describedBy("time")}
-          className={cn(slot, "w-auto px-3 dark:bg-slot")}
-        />
+        <TimeSelect label="活動時間" value={event.time} onChange={(time) => onChange({ time })} />
         <span>發</span>
       </div>
 

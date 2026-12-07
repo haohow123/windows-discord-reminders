@@ -1,12 +1,20 @@
 import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
-import { expect, test, type Page } from "@playwright/test"
+import { expect, test, type Locator, type Page } from "@playwright/test"
 
 const examplePath = fileURLToPath(new URL("../../reminders.example.json", import.meta.url))
 const presetPath = fileURLToPath(new URL("../src/lib/preset.json", import.meta.url))
 const presetGroup = JSON.parse(readFileSync(presetPath, "utf8")).groups[0]
 const presetCount = presetGroup.items.length
 const presetEventCount = presetGroup.events?.length ?? 0
+
+const setTime = async (scope: Locator, label: string, time: string) => {
+  const [hour, minute] = time.split(":")
+  for (const [part, value] of [["時", hour], ["分", minute]] as const) {
+    await scope.getByRole("combobox", { name: `${label}（${part}）` }).click()
+    await scope.page().getByRole("option", { name: value, exact: true }).click()
+  }
+}
 
 test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(new Date("2026-12-01T21:30:00+08:00"))
@@ -220,7 +228,7 @@ test("一開始全部收起；點一列就在那一列底下展開、再點就�
   await expect(row(page, "賣結晶石").getByRole("region", { name: "編輯提醒" })).toBeVisible()
   await expect(boss.getByRole("region", { name: "編輯提醒" })).toHaveCount(0)
 
-  await editor(page).getByLabel("時間").fill("21:00")
+  await setTime(editor(page), "時間", "21:00")
   await open(page, /賣結晶石/)
   await expect(editor(page)).toHaveCount(0)
   await expect(row(page, "賣結晶石")).toContainText("每週三 21:00")
@@ -241,7 +249,7 @@ test("不要的提醒直接刪掉，就不會寫進 reminders.json", async ({ pa
 
 test("複製：在原本那一列下面多一份同週期的提醒，直接打字改名", async ({ page }) => {
   await open(page, /賣結晶石/)
-  await editor(page).getByLabel("時間").fill("21:00")
+  await setTime(editor(page), "時間", "21:00")
   await editor(page).getByRole("button", { name: "複製" }).click()
 
   await expect(items(page).locator("[data-row-name]").nth(3)).toHaveText("賣結晶石")
@@ -410,7 +418,7 @@ test("群組名稱很長時，手機上的提醒名稱欄還是可以輸入", as
 test("改過清單之後，步驟 1 會標示（已修改）", async ({ page }) => {
   await expect(flow(page)).toContainText("目前是楓之谷預設清單。")
   await open(page, /週王/)
-  await editor(page).getByLabel("時間").fill("21:00")
+  await setTime(editor(page), "時間", "21:00")
   await expect(flow(page)).toContainText("目前是楓之谷預設清單（已修改）")
 })
 
@@ -876,7 +884,8 @@ const downloaded = async (page: Page) => {
 test("新增活動：填名稱、時間、兩個日期和內容，預覽在同一時間排第一並顯示內容", async ({ page }, info) => {
   await addEvent(page)
   await eventEditor(page).getByRole("textbox", { name: "活動名稱" }).fill("雙倍活動")
-  await eventEditor(page).getByLabel("活動時間").fill("22:00")
+  await setTime(eventEditor(page), "活動時間", "22:00")
+  await expect(eventEditor(page).getByRole("combobox", { name: /^活動時間/ })).toContainText(["22", "00"])
   await eventEditor(page).getByLabel("第 1 天的日期").fill("2026-12-02")
   await eventEditor(page).getByLabel("第 1 天的內容").fill("經驗值3倍")
   await eventEditor(page).getByRole("button", { name: "新增日期" }).click()
@@ -922,7 +931,7 @@ test("活動日期空白或重複：欄位旁說明、不能下載，步驟 3 �
 test("下載的 reminders.json：活動寫在 events，dates 依日期排序", async ({ page }) => {
   await addEvent(page)
   await eventEditor(page).getByRole("textbox", { name: "活動名稱" }).fill("週末活動")
-  await eventEditor(page).getByLabel("活動時間").fill("20:30")
+  await setTime(eventEditor(page), "活動時間", "20:30")
   await eventEditor(page).getByLabel("第 1 天的日期").fill("2026-12-13")
   await eventEditor(page).getByLabel("第 1 天的內容").fill("後面")
   await eventEditor(page).getByRole("button", { name: "新增日期" }).click()
