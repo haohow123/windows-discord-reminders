@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react"
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentProps } from "react"
 import { ClipboardPaste, Plus, Trash2, X } from "lucide-react"
 import { cn } from "cn"
 import {
@@ -101,6 +101,34 @@ function PasteAnnouncement({ now, onApply }: { now: LocalNow; onApply: (dates: {
   )
 }
 
+function NoteField({ value, onValueChange, ...props }: Omit<ComponentProps<"textarea">, "value" | "onChange"> & { value: string; onValueChange: (v: string) => void }) {
+  const ref = useRef<HTMLTextAreaElement>(null)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    el.style.height = "auto"
+    el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`
+  }, [value])
+  return (
+    <Textarea
+      {...props}
+      ref={ref}
+      rows={1}
+      autoComplete="off"
+      spellCheck={false}
+      enterKeyHint="done"
+      placeholder="這天的內容（選填）"
+      value={value}
+      onChange={(e) => onValueChange(e.target.value.replace(/[\r\n]+/g, "、"))}
+      onKeyDown={(e) => {
+        // 內容存成一行；注音、倉頡選字時的 Enter 不能擋（Safari 要靠 keyCode 229 判斷）
+        if (e.key === "Enter" && !e.nativeEvent.isComposing && e.keyCode !== 229) e.preventDefault()
+      }}
+      className="min-h-9 min-w-40 flex-1 resize-none py-1.5 md:text-sm"
+    />
+  )
+}
+
 export function EventEditor({ group, event, now, onChange, onDelete, focusName }: Props) {
   const nameId = useId()
   const nameRef = useRef<HTMLInputElement>(null)
@@ -177,16 +205,12 @@ export function EventEditor({ group, event, now, onChange, onDelete, focusName }
               aria-describedby={describedBy(`date:${d.id}`)}
               className={cn(smallSlot, "w-auto")}
             />
-            <Input
+            <NoteField
               aria-label={`第 ${i + 1} 天的內容`}
-              autoComplete="off"
-              spellCheck={false}
-              placeholder="這天的內容（選填）"
               value={d.note}
-              onChange={(e) => changeDate(d.id, { note: e.target.value })}
+              onValueChange={(note) => changeDate(d.id, { note })}
               aria-invalid={Boolean(errors[`note:${d.id}`]) || undefined}
               aria-describedby={describedBy(`note:${d.id}`)}
-              className="h-9 min-w-40 flex-1 md:text-sm"
             />
             <Button
               variant="ghost"
