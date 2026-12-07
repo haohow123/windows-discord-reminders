@@ -4,7 +4,9 @@ import { expect, test, type Page } from "@playwright/test"
 
 const examplePath = fileURLToPath(new URL("../../reminders.example.json", import.meta.url))
 const presetPath = fileURLToPath(new URL("../src/lib/preset.json", import.meta.url))
-const presetCount = JSON.parse(readFileSync(presetPath, "utf8")).groups[0].items.length
+const presetGroup = JSON.parse(readFileSync(presetPath, "utf8")).groups[0]
+const presetCount = presetGroup.items.length
+const presetEventCount = presetGroup.events?.length ?? 0
 
 test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(new Date("2026-12-01T21:30:00+08:00"))
@@ -662,7 +664,7 @@ test("群組設身分組 ID：預覽不顯示 ID，下載的 reminders.json 有 
   await expect(flow(page)).toContainText("目前是楓之谷預設清單（已修改）")
   const json = await downloadedJson(page)
   expect(json.groups[0].role).toBe(roleId)
-  expect(Object.keys(json.groups[0])).toEqual(["name", "role", "items"])
+  expect(Object.keys(json.groups[0])).toEqual(["name", "role", "items", "events"])
   await page.screenshot({ path: info.outputPath("role-desktop.png"), fullPage: true })
 })
 
@@ -849,6 +851,7 @@ test("手機寬 320：Webhook 欄位和說明不會撐破頁面", async ({ page 
 
 const announcementPath = fileURLToPath(new URL("../src/lib/fixtures/sunday-maple-2026-12.txt", import.meta.url))
 const eventRows = (page: Page) => list(page).locator("[data-event-id]")
+const newEventRow = (page: Page) => eventRows(page).last()
 const eventEditor = (page: Page) => page.locator("[data-event-id][data-open]").getByRole("region", { name: "編輯活動" })
 const addEvent = async (page: Page) => {
   await list(page).getByRole("button", { name: "新增活動" }).click()
@@ -872,7 +875,7 @@ const downloaded = async (page: Page) => {
 
 test("新增活動：填名稱、時間、兩個日期和內容，預覽在同一時間排第一並顯示內容", async ({ page }, info) => {
   await addEvent(page)
-  await eventEditor(page).getByRole("textbox", { name: "活動名稱" }).fill("星期天楓之谷")
+  await eventEditor(page).getByRole("textbox", { name: "活動名稱" }).fill("雙倍活動")
   await eventEditor(page).getByLabel("活動時間").fill("22:00")
   await eventEditor(page).getByLabel("第 1 天的日期").fill("2026-12-02")
   await eventEditor(page).getByLabel("第 1 天的內容").fill("經驗值3倍")
@@ -880,10 +883,10 @@ test("新增活動：填名稱、時間、兩個日期和內容，預覽在同�
   await expect(eventEditor(page).getByLabel("第 2 天的日期")).toHaveValue("2026-12-09")
   await eventEditor(page).getByLabel("第 2 天的內容").fill("掉寶2倍")
 
-  await expect(eventRows(page)).toHaveCount(1)
-  await expect(eventRows(page)).toContainText("活動 22:00 · 2 天")
+  await expect(eventRows(page)).toHaveCount(presetEventCount + 1)
+  await expect(newEventRow(page)).toContainText("活動 22:00 · 2 天")
   const batch = upcoming(page).getByRole("listitem").filter({ hasText: "明天 12/02（三） 22:00" })
-  await expect(batch.locator("div > p").first()).toHaveText("【楓之谷】星期天楓之谷：經驗值3倍")
+  await expect(batch.locator("div > p").first()).toHaveText("【楓之谷】雙倍活動：經驗值3倍")
   await expect(list(page).locator("[data-item-id]")).toHaveCount(presetCount)
 
   await page.screenshot({ path: info.outputPath("event-home.png"), fullPage: true })
@@ -896,7 +899,7 @@ test("活動日期空白或重複：欄位旁說明、不能下載，步驟 3 �
   await eventEditor(page).getByLabel("第 2 天的日期").fill("")
   await expect(eventEditor(page).getByLabel("第 2 天的日期")).toHaveAttribute("aria-invalid", "true")
   await expect(eventEditor(page).getByRole("alert")).toContainText("選一個日期")
-  await expect(eventRows(page)).toContainText("要修正")
+  await expect(newEventRow(page)).toContainText("要修正")
   await expect(downloadButton(page)).toBeDisabled()
   await expect(flow(page)).toContainText("還有 1 個活動要修正")
 
@@ -924,8 +927,8 @@ test("下載的 reminders.json：活動寫在 events，dates 依日期排序", a
   await eventEditor(page).getByLabel("第 2 天的日期").fill("2026-12-06")
   await eventEditor(page).getByLabel("第 2 天的內容").fill("前面")
   const json = await downloaded(page)
-  expect(json.groups[0].events).toEqual([{ name: "週末活動", time: "20:30", dates: { "2026-12-06": "前面", "2026-12-13": "後面" } }])
-  expect(Object.keys(json.groups[0].events[0].dates)).toEqual(["2026-12-06", "2026-12-13"])
+  expect(json.groups[0].events.at(-1)).toEqual({ name: "週末活動", time: "20:30", dates: { "2026-12-06": "前面", "2026-12-13": "後面" } })
+  expect(Object.keys(json.groups[0].events.at(-1).dates)).toEqual(["2026-12-06", "2026-12-13"])
 })
 
 test("匯入有 events 的檔案：活動列出現，內容保留", async ({ page }) => {
@@ -989,9 +992,9 @@ test("貼上公告：貼官方那頁，先看到拆好的 5 天，按套用才�
   await page.getByRole("dialog", { name: "貼上活動公告" }).getByRole("button", { name: "套用" }).click()
   await expect(page.getByRole("dialog")).toHaveCount(0)
   await expect(eventEditor(page).getByLabel(/^第 \d+ 天的日期$/)).toHaveCount(5)
-  await expect(eventRows(page)).toContainText("5 天")
+  await expect(newEventRow(page)).toContainText("5 天")
   const json = await downloaded(page)
-  expect(Object.keys(json.groups[0].events[0].dates)).toContain("2027-01-10")
+  expect(Object.keys(json.groups[0].events.at(-1).dates)).toContain("2027-01-10")
 })
 
 test("貼上公告：沒有日期時顯示說明、不能套用", async ({ page }) => {

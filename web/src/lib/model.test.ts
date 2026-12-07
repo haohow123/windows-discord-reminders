@@ -507,6 +507,14 @@ describe("活動", () => {
       expect(r.dates[4]!.note.startsWith("通過怪物公園完成經驗值額外250%、靈魂艾爾達時間(")).toBe(true)
     })
 
+    it("預設清單的星期天楓之谷就是貼上官方公告的結果", () => {
+      const r = parseAnnouncement(text, at1207)
+      if ("error" in r) throw new Error(r.error)
+      const event = presetConfig.groups[0]!.events!.find((e) => e.name === "星期天楓之谷")!
+      expect(event.time).toBe("00:00")
+      expect(event.dates).toEqual(Object.fromEntries(r.dates.map((d) => [d.date, d.note])))
+    })
+
     it("只有 U+00A0 的行跳過", () => {
       expect(parseAnnouncement(`12/13\n${nbsp}\nA\n${nbsp}B${nbsp}`, at1207)).toEqual({ dates: [{ date: "2026-12-13", note: "A、B" }] })
     })
