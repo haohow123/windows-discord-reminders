@@ -2,27 +2,33 @@ import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { describe, expect, it, vi } from "vitest"
 import {
+  blankEvent,
   blankItem,
   checkConfigText,
   configToJson,
   describeItem,
   describeSource,
+  eventErrors,
   exportErrors,
   fieldErrors,
   fromConfig,
   keepWebhook,
   presetConfig,
   loadDraft,
+  parseAnnouncement,
   presetDraft,
   previewConfig,
   roleError,
   saveDraft,
   toConfig,
+  toEvent,
   toItem,
   upcomingBatches,
   upcomingFor,
   webhookError,
   type Draft,
+  type DraftEvent,
+  type DraftGroup,
 } from "./model"
 import { formatDate, parseConfigText, parseDate, trimName, validateConfig, type ReminderConfig } from "./reminders"
 
@@ -52,14 +58,14 @@ describe("匯出", () => {
     const draft: Draft = {
       source: { kind: "preset" },
       groups: [
-        { id: "1", name: "A", items: [blankItem(now, { name: "x" }), blankItem(now, { name: "y" })] },
-        { id: "2", name: "B", items: [] },
+        { id: "1", events: [], name: "A", items: [blankItem(now, { name: "x" }), blankItem(now, { name: "y" })] },
+        { id: "2", events: [], name: "B", items: [] },
       ],
     }
     expect(toConfig(draft)).toEqual({ groups: [{ name: "A", items: draft.groups[0]!.items.map(toItem) }] })
   })
   it("間隔不是整數時，匯出前的檢查會報錯", () => {
-    const draft: Draft = { source: { kind: "preset" }, groups: [{ id: "1", name: "A", items: [blankItem(now, { name: "x", interval: "abc" })] }] }
+    const draft: Draft = { source: { kind: "preset" }, groups: [{ id: "1", events: [], name: "A", items: [blankItem(now, { name: "x", interval: "abc" })] }] }
     expect(exportErrors(draft).some((e) => e.includes("interval"))).toBe(true)
   })
 })
@@ -155,6 +161,7 @@ describe("預覽", () => {
     groups: [
       {
         id: "g",
+        events: [],
         name: "楓之谷",
         items: [
           blankItem(now, { name: "每日任務", every: "day", time: "22:00" }),
@@ -180,7 +187,7 @@ describe("預覽", () => {
     expect(occ[0]!.companions.map((c) => c.name)).toEqual(["每日任務"])
   })
   it("表單有錯的提醒不放進預覽", () => {
-    const broken: Draft = { source: { kind: "preset" }, groups: [{ id: "g", name: "g", items: [blankItem(now, { name: "", time: "23:00" })] }] }
+    const broken: Draft = { source: { kind: "preset" }, groups: [{ id: "g", events: [], name: "g", items: [blankItem(now, { name: "", time: "23:00" })] }] }
     expect(upcomingBatches(broken, now)).toEqual([])
   })
 })
@@ -215,9 +222,9 @@ describe("匯出前的檢查", () => {
     const draft: Draft = {
       source: { kind: "preset" },
       groups: [
-        { id: "1", name: "空的", items: [] },
-        { id: "2", name: "A", items: [blankItem(now, { name: "x" })] },
-        { id: "3", name: " ", items: [blankItem(now, { name: "y" })] },
+        { id: "1", events: [], name: "空的", items: [] },
+        { id: "2", events: [], name: "A", items: [blankItem(now, { name: "x" })] },
+        { id: "3", events: [], name: " ", items: [blankItem(now, { name: "y" })] },
       ],
     }
     expect(exportErrors(draft)).toEqual(["第 3 個群組：name 必須是非空字串"])
@@ -227,7 +234,7 @@ describe("匯出前的檢查", () => {
     expect(fieldErrors(i, [i]).name).toBeDefined()
   })
   it("群組名稱是 U+FEFF 時 PowerShell 接受，網頁也接受", () => {
-    const draft: Draft = { source: { kind: "preset" }, groups: [{ id: "1", name: "\uFEFF", items: [blankItem(now, { name: "x" })] }] }
+    const draft: Draft = { source: { kind: "preset" }, groups: [{ id: "1", events: [], name: "\uFEFF", items: [blankItem(now, { name: "x" })] }] }
     expect(exportErrors(draft)).toEqual([])
   })
 })
@@ -259,7 +266,7 @@ describe("名稱前後的空白", () => {
   })
 
   it("匯出和預覽都用去掉空白的名稱", () => {
-    const draft: Draft = { source: { kind: "preset" }, groups: [{ id: "g", name: "楓之谷 ", items: [blankItem(now, { name: "每日任務 ", time: "22:00" })] }] }
+    const draft: Draft = { source: { kind: "preset" }, groups: [{ id: "g", events: [], name: "楓之谷 ", items: [blankItem(now, { name: "每日任務 ", time: "22:00" })] }] }
     expect(toConfig(draft).groups[0]).toMatchObject({ name: "楓之谷", items: [{ name: "每日任務" }] })
     expect(upcomingBatches(draft, now)[0]!.reminders[0]).toMatchObject({ group: "楓之谷", name: "每日任務" })
   })
@@ -275,7 +282,7 @@ describe("群組的身分組 ID", () => {
   const roleId = "111111111111111111"
   const withRole = (role?: string): Draft => ({
     source: { kind: "preset" },
-    groups: [{ id: "g", name: "楓之谷", ...(role === undefined ? {} : { role }), items: [blankItem(now, { name: "每日任務", time: "22:00" })] }],
+    groups: [{ id: "g", events: [], name: "楓之谷", ...(role === undefined ? {} : { role }), items: [blankItem(now, { name: "每日任務", time: "22:00" })] }],
   })
 
   it("匯入讀 role，匯出只在非空時寫、放在 name 後 items 前，匯入再匯出相等", () => {
@@ -328,7 +335,7 @@ describe("Discord Webhook 網址", () => {
   const config: ReminderConfig = { webhook: url, groups: [{ name: "楓之谷", items: [{ name: "每日任務", every: "day", interval: 1, time: "22:00" }] }] }
   const draftWith = (webhook?: string): Draft => ({
     source: { kind: "preset" },
-    groups: [{ id: "g", name: "楓之谷", items: [blankItem(now, { name: "每日任務", time: "22:00" })] }],
+    groups: [{ id: "g", events: [], name: "楓之谷", items: [blankItem(now, { name: "每日任務", time: "22:00" })] }],
     ...(webhook === undefined ? {} : { webhook }),
   })
 
@@ -383,5 +390,161 @@ describe("Discord Webhook 網址", () => {
     } finally {
       vi.unstubAllGlobals()
     }
+  })
+})
+
+describe("活動", () => {
+  const nbsp = String.fromCharCode(0xa0)
+  const ev = (overrides: Partial<DraftEvent> = {}): DraftEvent => ({
+    id: "e1",
+    name: "週日活動",
+    time: "00:00",
+    dates: [
+      { id: "r2", date: "2026-12-20", note: "B" },
+      { id: "r1", date: "2026-12-13", note: "" },
+    ],
+    ...overrides,
+  })
+  const group = (events: DraftEvent[], items = [blankItem(now, { name: "每日任務", time: "00:00" })], role?: string): DraftGroup => ({
+    id: "g",
+    name: "楓之谷",
+    ...(role ? { role } : {}),
+    items,
+    events,
+  })
+  const draftOf = (g: DraftGroup): Draft => ({ source: { kind: "preset" }, groups: [g] })
+
+  it("活動可以跟提醒同名，同一則訊息裡照樣列出活動", () => {
+    const g = group([ev({ name: "每日任務" })])
+    const occ = upcomingFor(g.items[0]!, "楓之谷", draftOf(g), now, 31).find((o) => o.day === parseDate("2026-12-13"))
+    expect(occ!.companions).toEqual([{ group: "楓之谷", name: "每日任務", note: "" }])
+  })
+
+  it("blankEvent：00:00、一列明天的日期", () => {
+    const e = blankEvent(now, "活動")
+    expect(e).toMatchObject({ name: "活動", time: "00:00" })
+    expect(e.dates).toMatchObject([{ date: "2026-12-02", note: "" }])
+  })
+
+  it("toEvent：名稱 trim、日期排序", () => {
+    expect(toEvent(ev({ name: ` 週日活動${nbsp}` }))).toEqual({ name: "週日活動", time: "00:00", dates: { "2026-12-13": "", "2026-12-20": "B" } })
+    expect(Object.keys(toEvent(ev()).dates)).toEqual(["2026-12-13", "2026-12-20"])
+  })
+
+  it("toConfig：只有活動的群組保留，鍵順序固定；沒有活動不寫 events", () => {
+    const only = toConfig(draftOf(group([ev()], [])))
+    expect(only.groups).toHaveLength(1)
+    expect(Object.keys(only.groups[0]!)).toEqual(["name", "items", "events"])
+    expect(Object.keys(toConfig(draftOf(group([ev()], [], "12345678901234567")))!.groups[0]!)).toEqual(["name", "role", "items", "events"])
+    expect(Object.keys(toConfig(draftOf(group([]))).groups[0]!)).toEqual(["name", "items"])
+  })
+
+  it("fromConfig 再 toConfig 來回一致，含空內容", () => {
+    const config: ReminderConfig = {
+      groups: [{ name: "楓之谷", items: [], events: [{ name: "週日活動", time: "00:00", dates: { "2026-12-13": "", "2026-12-20": "B" } }] }],
+    }
+    expect(toConfig(fromConfig(config, now))).toEqual(config)
+  })
+
+  it("eventErrors", () => {
+    const g = group([ev()])
+    expect(eventErrors(ev(), g)).toEqual({})
+    expect(eventErrors(ev({ name: " " }), g).name).toBe("名稱不能空白。")
+    expect(eventErrors(ev({ name: "a\nb" }), g).name).toBe("名稱不能有換行或 tab。")
+    expect(eventErrors(ev({ name: "每日任務" }), g).name).toBeUndefined()
+    const other = ev({ id: "e2", name: "別的" })
+    expect(eventErrors(ev({ name: "別的" }), group([ev(), other])).name).toBe("同一個群組裡已經有這個名稱，換一個。")
+    expect(eventErrors(ev({ time: "" }), g).time).toBe("請選一個時間。")
+    expect(eventErrors(ev({ dates: [] }), g).dates).toBe("至少要有一個日期。")
+    expect(eventErrors(ev({ dates: [{ id: "r1", date: "", note: "" }] }), g)["date:r1"]).toBe("選一個日期")
+    const dup = ev({ dates: [{ id: "r1", date: "2026-12-13", note: "" }, { id: "r2", date: "2026-12-13", note: "" }] })
+    expect(eventErrors(dup, group([dup]))).toEqual({ "date:r2": "這個日期重複了" })
+    expect(eventErrors(ev({ dates: [{ id: "r1", date: "2026-12-13", note: "a\tb" }] }), g)["note:r1"]).toBe("內容不能有換行或 tab。")
+  })
+
+  it("loadDraft：舊草稿沒有 events 補成 []；日期列缺 note 是壞草稿", () => {
+    const store = new Map<string, string>()
+    vi.stubGlobal("localStorage", { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) })
+    try {
+      const old = draftOf(group([]))
+      const { events: _events, ...legacy } = old.groups[0]!
+      store.set("windows-discord-reminders:draft:v1", JSON.stringify({ ...old, groups: [legacy] }))
+      expect(loadDraft()).toEqual(old)
+      const withEvents = draftOf(group([ev()]))
+      saveDraft(withEvents)
+      expect(loadDraft()).toEqual(withEvents)
+      const broken = draftOf(group([ev({ dates: [{ id: "r1", date: "2026-12-13" } as never] })]))
+      saveDraft(broken)
+      expect(loadDraft()).toBeNull()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it("upcomingBatches：活動排第一並帶 note；有錯的活動不進預覽", () => {
+    const tomorrow = formatDate(now.day + 1)
+    const good = ev({ dates: [{ id: "r1", date: tomorrow, note: "內容" }] })
+    const batch = upcomingBatches(draftOf(group([good])), now)[0]!
+    expect(batch.time).toBe("00:00")
+    expect(batch.reminders.map((r) => [r.name, r.note])).toEqual([["週日活動", "內容"], ["每日任務", undefined]])
+    const bad = ev({ name: "", dates: [{ id: "r1", date: tomorrow, note: "內容" }] })
+    expect(upcomingBatches(draftOf(group([bad])), now)[0]!.reminders.map((r) => r.name)).toEqual(["每日任務"])
+  })
+
+  it("exportErrors：活動 time 壞掉", () => {
+    expect(exportErrors(draftOf(group([ev({ time: "25:00" })])))).toEqual(["楓之谷 第 1 個活動：time 格式必須是 HH:mm（24 小時制）"])
+  })
+
+  describe("parseAnnouncement", () => {
+    const text = readFileSync(fileURLToPath(new URL("./fixtures/sunday-maple-2026-12.txt", import.meta.url)), "utf8")
+    const at1207 = at("2026-12-07", "12:00")
+
+    it("官方公告拆成 5 天", () => {
+      const r = parseAnnouncement(text, at1207)
+      if ("error" in r) throw new Error(r.error)
+      expect(r.dates.map((d) => d.date)).toEqual(["2026-12-13", "2026-12-20", "2026-12-27", "2027-01-03", "2027-01-10"])
+      expect(r.dates[0]!.note).toBe("寶藏獵人經驗值3倍、菁英怪物召喚3倍、發送挑戰者幸運箱10個(每個帳號1次)")
+      expect(r.dates[4]!.note.startsWith("通過怪物公園完成經驗值額外250%、靈魂艾爾達時間(")).toBe(true)
+    })
+
+    it("預設清單的星期天楓之谷就是貼上官方公告的結果", () => {
+      const r = parseAnnouncement(text, at1207)
+      if ("error" in r) throw new Error(r.error)
+      const event = presetConfig.groups[0]!.events!.find((e) => e.name === "星期天楓之谷")!
+      expect(event.time).toBe("00:00")
+      expect(event.dates).toEqual(Object.fromEntries(r.dates.map((d) => [d.date, d.note])))
+    })
+
+    it("只有 U+00A0 的行跳過", () => {
+      expect(parseAnnouncement(`12/13\n${nbsp}\nA\n${nbsp}B${nbsp}`, at1207)).toEqual({ dates: [{ date: "2026-12-13", note: "A、B" }] })
+    })
+
+    it("日期行可以帶星期", () => {
+      for (const d of ["12/13（日）", "12/13 (日)", "12/13(日)"]) {
+        expect(parseAnnouncement(`${d}\nA`, at1207)).toEqual({ dates: [{ date: "2026-12-13", note: "A" }] })
+      }
+    })
+
+    it("全形日期也認得，內容保持原樣", () => {
+      expect(parseAnnouncement("１２／１３（日）\n機率＋１０％（限時）\n12/20\nB", at1207)).toEqual({
+        dates: [
+          { date: "2026-12-13", note: "機率＋１０％（限時）" },
+          { date: "2026-12-20", note: "B" },
+        ],
+      })
+    })
+
+    it("內容行的控制字元換成空白", () => {
+      expect(parseAnnouncement("12/13\nA\tB\t\n\tC", at1207)).toEqual({ dates: [{ date: "2026-12-13", note: "A B、C" }] })
+    })
+
+    it("錯誤", () => {
+      expect(parseAnnouncement("你好", at1207)).toEqual({ error: "沒有找到日期。日期要單獨一行，例如 12/13。" })
+      expect(parseAnnouncement("2/30\nA", at1207)).toEqual({ error: "2/30 不是真的日期。" })
+    })
+
+    it("年份取離現在最近的", () => {
+      expect(parseAnnouncement("12/27", at("2027-01-02", "12:00"))).toEqual({ dates: [{ date: "2026-12-27", note: "" }] })
+    })
   })
 })

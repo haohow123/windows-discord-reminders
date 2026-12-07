@@ -220,11 +220,21 @@ try {
         Assert-True (@($cases).Count -ge 5) 'no cases'
         foreach ($c in $cases) {
             $r = @($c.reminders | ForEach-Object {
-                [pscustomobject]@{ Group = $_.group; Name = $_.name; Role = $(if ($_.PSObject.Properties.Name -contains 'role') { $_.role } else { $null }) }
+                [pscustomobject]@{ Group = $_.group; Name = $_.name; Role = $(if ($_.PSObject.Properties.Name -contains 'role') { $_.role } else { $null }); Note = $(if ($_.PSObject.Properties.Name -contains 'note') { $_.note } else { $null }) }
             })
             $roles = (@(Get-ReminderRoles -Reminders $r) -join ',')
             if ($roles -cne (@($c.roles) -join ',')) { throw "$($c.label): roles expected [$(@($c.roles) -join ',')] but got [$roles]" }
             $msg = Format-ReminderBatch -Reminders $r
+            if ($msg -cne $c.message) { throw "$($c.label): message expected [$($c.message)] but got [$msg]" }
+        }
+    }
+    Test-Case 'batch cases' {
+        $cases = Get-Content -LiteralPath (Join-Path $here 'batch-cases.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+        Assert-True (@($cases).Count -gt 0) 'no cases'
+        foreach ($c in $cases) {
+            $d = [datetime]::ParseExact($c.date, 'yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
+            $r = @(Get-DueReminders -Config $c.config -Date $d -Time $c.time)
+            $msg = if ($r.Count -gt 0) { Format-ReminderBatch -Reminders $r } else { '' }
             if ($msg -cne $c.message) { throw "$($c.label): message expected [$($c.message)] but got [$msg]" }
         }
     }
@@ -432,6 +442,26 @@ try {
             Assert-Equal 1 $LASTEXITCODE
             Assert-True (-not $out.Contains('fake-token') -and -not $out.Contains('discord.com')) "$name leaked: $out"
         }
+    }
+    function Invoke-DryRunInstall([string]$Name, [string]$Json) {
+        $cfg = Join-Path $tmp "$Name.json"
+        [IO.File]::WriteAllText($cfg, $Json, $utf8NoBom)
+        $out = & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $scripts 'install.ps1') -DryRun -ConfigPath $cfg -TaskFolder '\windows-discord-reminders-test\' -SnapshotPath (Join-Path $tmp "$Name.snap.json") -LogPath (Join-Path $tmp "$Name.log") | Out-String
+        return [pscustomobject]@{ Code = $LASTEXITCODE; Text = $out }
+    }
+    Test-Case 'install -DryRun lists events' {
+        $json = '{"webhook":"http://127.0.0.1:9/","groups":[{"name":"楓之谷","items":[{"name":"n","every":"day","time":"22:00"}],"events":[{"name":"星期天楓之谷","time":"00:00","dates":{"2099-01-04":"a","2099-01-11":"b"}}]}]}'
+        $r = Invoke-DryRunInstall 'evlist' $json
+        Assert-Equal 0 $r.Code
+        Assert-Match '楓之谷 星期天楓之谷  活動 00:00  下次：2099-01-04' $r.Text
+        Assert-Match '會建立的排程：00-00, 22-00' $r.Text
+    }
+    Test-Case 'install -DryRun skips expired events' {
+        $json = '{"webhook":"http://127.0.0.1:9/","groups":[{"name":"楓之谷","items":[{"name":"n","every":"day","time":"22:00"}],"events":[{"name":"舊活動","time":"00:00","dates":{"2000-01-01":"a"}}]}]}'
+        $r = Invoke-DryRunInstall 'evold' $json
+        Assert-Equal 0 $r.Code
+        Assert-Match '已過期（2000-01-01 結束），不會發' $r.Text
+        Assert-True (-not $r.Text.Contains('00-00')) $r.Text
     }
     Test-Case 'send -Test without webhook only logs' {
         foreach ($case in @(@('{"groups":[]}', 'testnohook1'), @('{', 'testnohook2'), @($null, 'testnohook3'))) {

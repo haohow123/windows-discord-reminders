@@ -570,5 +570,163 @@
   "errors": [
    "設定檔：webhook 必須是 Discord Webhook 網址（https://discord.com/api/webhooks/ 開頭）"
   ]
+ },
+ {
+  "label": "events valid",
+  "json": "{\"groups\":[{\"name\":\"g\",\"items\":[],\"events\":[{\"name\":\"e\",\"time\":\"09:00\",\"dates\":{\"2026-12-13\":\"內容\",\"2026-12-14\":\"\"}}]}]}",
+  "errors": []
+ },
+ {
+  "label": "events object",
+  "json": "{\"groups\":[{\"name\":\"g\",\"items\":[],\"events\":{}}]}",
+  "errors": [
+   "第 1 個群組：events 必須是陣列"
+  ]
+ },
+ {
+  "label": "event not object",
+  "json": "{\"groups\":[{\"name\":\"g\",\"items\":[],\"events\":[1]}]}",
+  "errors": [
+   "g 第 1 個活動：必須是物件"
+  ]
+ },
+ {
+  "label": "event extra field",
+  "json": "{\"groups\":[{\"name\":\"g\",\"items\":[],\"events\":[{\"name\":\"e\",\"time\":\"09:00\",\"dates\":{\"2026-12-13\":\"x\"},\"every\":\"day\"}]}]}",
+  "errors": [
+   "g 第 1 個活動：every 不是允許的欄位"
+  ]
+ },
+ {
+  "label": "event missing all",
+  "json": "{\"groups\":[{\"name\":\"g\",\"items\":[],\"events\":[{}]}]}",
+  "errors": [
+   "g 第 1 個活動：name 必填",
+   "g 第 1 個活動：time 必填",
+   "g 第 1 個活動：dates 必填"
+  ]
+ },
+ {
+  "label": "event blank name",
+  "json": "{\"groups\":[{\"name\":\"g\",\"items\":[],\"events\":[{\"name\":\" \",\"time\":\"09:00\",\"dates\":{\"2026-12-13\":\"x\"}}]}]}",
+  "errors": [
+   "g 第 1 個活動：name 必須是非空字串"
+  ]
+ },
+ {
+  "label": "event name tab",
+  "json": "{\"groups\":[{\"name\":\"g\",\"items\":[],\"events\":[{\"name\":\"a\\tb\",\"time\":\"09:00\",\"dates\":{\"2026-12-13\":\"x\"}}]}]}",
+  "errors": [
+   "g 第 1 個活動：name 不可包含控制字元（換行、tab 等）"
+  ]
+ },
+ {
+  "label": "event duplicate name",
+  "json": "{\"groups\":[{\"name\":\"g\",\"items\":[],\"events\":[{\"name\":\"e\",\"time\":\"09:00\",\"dates\":{\"2026-12-13\":\"x\"}},{\"name\":\"e\",\"time\":\"09:00\",\"dates\":{\"2026-12-13\":\"x\"}}]}]}",
+  "errors": [
+   "g 第 2 個活動：name 與第 1 個活動重複"
+  ]
+ },
+ {
+  "label": "event may share name with item",
+  "json": "{\"groups\":[{\"name\":\"g\",\"items\":[{\"name\":\"a\",\"every\":\"day\",\"time\":\"09:00\"},{\"name\":\"e\",\"every\":\"day\",\"time\":\"09:00\"},{\"name\":\"e\",\"every\":\"day\",\"time\":\"09:00\"}],\"events\":[{\"name\":\"e\",\"time\":\"09:00\",\"dates\":{\"2026-12-13\":\"x\"}}]}]}",
+  "errors": [
+   "g 第 3 項：name 與第 2 項重複"
+  ]
+ },
+ {
+  "label": "event time 24:00",
+  "json": "{\"groups\":[{\"name\":\"g\",\"items\":[],\"events\":[{\"name\":\"e\",\"time\":\"24:00\",\"dates\":{\"2026-12-13\":\"x\"}}]}]}",
+  "errors": [
+   "g 第 1 個活動：time 格式必須是 HH:mm（24 小時制）"
+  ]
+ },
+ {
+  "label": "event dates array",
+  "json": "{\"groups\":[{\"name\":\"g\",\"items\":[],\"events\":[{\"name\":\"e\",\"time\":\"09:00\",\"dates\":[]}]}]}",
+  "errors": [
+   "g 第 1 個活動：dates 必須是物件，例如 {\"2026-12-13\": \"內容\"}"
+  ]
+ },
+ {
+  "label": "event dates string",
+  "json": "{\"groups\":[{\"name\":\"g\",\"items\":[],\"events\":[{\"name\":\"e\",\"time\":\"09:00\",\"dates\":\"x\"}]}]}",
+  "errors": [
+   "g 第 1 個活動：dates 必須是物件，例如 {\"2026-12-13\": \"內容\"}"
+  ]
+ },
+ {
+  "label": "event dates empty",
+  "json": "{\"groups\":[{\"name\":\"g\",\"items\":[],\"events\":[{\"name\":\"e\",\"time\":\"09:00\",\"dates\":{}}]}]}",
+  "errors": [
+   "g 第 1 個活動：dates 至少要有一個日期"
+  ]
+ },
+ {
+  "label": "event dates bad keys",
+  "json": "{\"groups\":[{\"name\":\"g\",\"items\":[],\"events\":[{\"name\":\"e\",\"time\":\"09:00\",\"dates\":{\"2026-02-30\":\"a\",\"2026-1-5\":\"b\"}}]}]}",
+  "errors": [
+   "g 第 1 個活動：dates 的 2026-02-30 不是 yyyy-MM-dd 日期",
+   "g 第 1 個活動：dates 的 2026-1-5 不是 yyyy-MM-dd 日期"
+  ]
+ },
+ {
+  "label": "event dates key keeps original case",
+  "json": "{\"groups\":[{\"name\":\"g\",\"items\":[],\"events\":[{\"name\":\"e\",\"time\":\"09:00\",\"dates\":{\"Dec-13\":1}}]}]}",
+  "errors": [
+   "g 第 1 個活動：dates 的 Dec-13 不是 yyyy-MM-dd 日期",
+   "g 第 1 個活動：Dec-13 的內容必須是字串"
+  ]
+ },
+ {
+  "label": "event content number",
+  "json": "{\"groups\":[{\"name\":\"g\",\"items\":[],\"events\":[{\"name\":\"e\",\"time\":\"09:00\",\"dates\":{\"2026-12-13\":3}}]}]}",
+  "errors": [
+   "g 第 1 個活動：2026-12-13 的內容必須是字串"
+  ]
+ },
+ {
+  "label": "event content newline",
+  "json": "{\"groups\":[{\"name\":\"g\",\"items\":[],\"events\":[{\"name\":\"e\",\"time\":\"09:00\",\"dates\":{\"2026-12-13\":\"a\\nb\"}}]}]}",
+  "errors": [
+   "g 第 1 個活動：2026-12-13 的內容不可包含控制字元（換行、tab 等）"
+  ]
+ },
+ {
+  "label": "event under invalid group name",
+  "json": "{\"groups\":[{\"items\":[],\"events\":[{\"name\":\"e\",\"time\":\"x\",\"dates\":{\"2026-12-13\":\"x\"}}]}]}",
+  "errors": [
+   "第 1 個群組：name 必填",
+   "第 1 個群組 第 1 個活動：time 格式必須是 HH:mm（24 小時制）"
+  ]
+ },
+ {
+  "label": "events after missing items",
+  "json": "{\"groups\":[{\"name\":\"g\",\"events\":[{\"name\":\"e\",\"time\":\"x\",\"dates\":{\"2026-12-13\":\"x\"}}]}]}",
+  "errors": [
+   "第 1 個群組：items 必填",
+   "g 第 1 個活動：time 格式必須是 HH:mm（24 小時制）"
+  ]
+ },
+ {
+  "label": "events after items object",
+  "json": "{\"groups\":[{\"name\":\"g\",\"items\":{},\"events\":[{\"name\":\"e\",\"time\":\"x\",\"dates\":{\"2026-12-13\":\"x\"}}]}]}",
+  "errors": [
+   "第 1 個群組：items 必須是陣列",
+   "g 第 1 個活動：time 格式必須是 HH:mm（24 小時制）"
+  ]
+ },
+ {
+  "label": "events error order",
+  "json": "{\"groups\":[{\"name\":\"g\",\"role\":\"1\",\"items\":[{}],\"events\":[{}]}]}",
+  "errors": [
+   "第 1 個群組：role 必須是 Discord 身分組 ID（17 到 20 位數字）",
+   "g 第 1 項：name 必填",
+   "g 第 1 項：every 必填",
+   "g 第 1 項：time 必填",
+   "g 第 1 個活動：name 必填",
+   "g 第 1 個活動：time 必填",
+   "g 第 1 個活動：dates 必填"
+  ]
  }
 ]

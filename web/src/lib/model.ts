@@ -17,6 +17,7 @@ import {
   type DueReminder,
   type Every,
   type LocalNow,
+  type ReminderEvent,
   type ReminderConfig,
   type ReminderGroup,
   type ReminderItem,
@@ -45,6 +46,20 @@ export interface DraftGroup {
   name: string
   role?: string
   items: DraftItem[]
+  events: DraftEvent[]
+}
+
+export interface DraftEventDate {
+  id: string
+  date: string
+  note: string
+}
+
+export interface DraftEvent {
+  id: string
+  name: string
+  time: string
+  dates: DraftEventDate[]
 }
 
 export type DraftSource = ({ kind: "preset" } | { kind: "file"; name: string } | { kind: "paste" }) & { edited?: boolean }
@@ -97,6 +112,10 @@ export function blankItem(now: LocalNow, overrides: Partial<DraftItem> = {}): Dr
   }
 }
 
+export function blankEvent(now: LocalNow, name: string): DraftEvent {
+  return { id: newId(), name, time: "00:00", dates: [{ id: newId(), date: formatDate(now.day + 1), note: "" }] }
+}
+
 export const presetConfig = preset as ReminderConfig
 
 export function presetDraft(now: LocalNow): Draft {
@@ -121,10 +140,21 @@ export function toItem(d: DraftItem): ReminderItem {
 
 const webhookEntry = (webhook: string | undefined) => (webhook ? { webhook } : {})
 
-function toGroup(g: DraftGroup, items = g.items): ReminderGroup {
+export function toEvent(e: DraftEvent): ReminderEvent {
+  const dates: Record<string, string> = {}
+  for (const row of [...e.dates].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))) dates[row.date] = row.note
+  return { name: trimName(e.name), time: e.time, dates }
+}
+
+function toGroup(g: DraftGroup, items = g.items, events = g.events): ReminderGroup {
   const name = trimName(g.name)
   const mapped = items.map(toItem)
-  return g.role ? { name, role: g.role, items: mapped } : { name, items: mapped }
+  return {
+    name,
+    ...(g.role ? { role: g.role } : {}),
+    items: mapped,
+    ...(events.length > 0 ? { events: events.map(toEvent) } : {}),
+  }
 }
 
 export function toConfig(draft: Draft): ReminderConfig {
@@ -132,7 +162,7 @@ export function toConfig(draft: Draft): ReminderConfig {
     ...webhookEntry(draft.webhook),
     groups: draft.groups
       .map((g) => toGroup(g))
-      .filter((g) => g.items.length > 0),
+      .filter((g) => g.items.length > 0 || (g.events?.length ?? 0) > 0),
   }
 }
 
@@ -148,6 +178,12 @@ export function fromConfig(config: ReminderConfig, now: LocalNow, source: DraftS
       id: newId(),
       name: g.name,
       ...(g.role === undefined ? {} : { role: g.role }),
+      events: (g.events ?? []).map((e) => ({
+        id: newId(),
+        name: e.name,
+        time: e.time,
+        dates: Object.entries(e.dates).map(([date, note]) => ({ id: newId(), date, note })),
+      })),
       items: g.items.map((i) =>
         blankItem(now, {
           name: i.name,
@@ -197,6 +233,65 @@ export function fieldErrors(d: DraftItem, siblings: DraftItem[]): FieldErrors {
     else if (start !== null && end < start) e.end = "結束日不能早於開始日。"
   }
   return e
+}
+
+export function eventErrors(e: DraftEvent, group: DraftGroup): Record<string, string> {
+  const out: Record<string, string> = {}
+  const name = trimName(e.name)
+  if (isBlank(e.name)) out.name = "名稱不能空白。"
+  else if (/[\x00-\x1F]/.test(e.name)) out.name = "名稱不能有換行或 tab。"
+  else if (group.events.some((o) => o.id !== e.id && trimName(o.name) === name)) out.name = "同一個群組裡已經有這個名稱，換一個。"
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(e.time)) out.time = "請選一個時間。"
+  if (e.dates.length === 0) out.dates = "至少要有一個日期。"
+  const seen = new Set<string>()
+  for (const row of e.dates) {
+    if (parseDate(row.date) === null) out[`date:${row.id}`] = "選一個日期"
+    else if (seen.has(row.date)) out[`date:${row.id}`] = "這個日期重複了"
+    else seen.add(row.date)
+    if (/[\x00-\x1F]/.test(row.note)) out[`note:${row.id}`] = "內容不能有換行或 tab。"
+  }
+  return out
+}
+
+export function parseAnnouncement(text: string, now: LocalNow): { dates: { date: string; note: string }[] } | { error: string } {
+  const entries: { month: number; day: number; lines: string[] }[] = []
+  for (const raw of text.split(/\r\n|\r|\n/)) {
+    const line = trimName(raw.replace(/[\x00-\x1F]+/g, " "))
+    if (line === "") continue
+    const m = /^(\d{1,2})\/(\d{1,2})\s*(?:\([^)]*\))?$/.exec(line.normalize("NFKC"))
+    if (m) entries.push({ month: Number(m[1]), day: Number(m[2]), lines: [] })
+    else entries.at(-1)?.lines.push(line)
+  }
+  if (entries.length === 0) return { error: "沒有找到日期。日期要單獨一行，例如 12/13。" }
+  const dayOf = (year: number, e: { month: number; day: number }) => parseDate(`${String(year).padStart(4, "0")}-${String(e.month).padStart(2, "0")}-${String(e.day).padStart(2, "0")}`)
+  const thisYear = fromDayNumber(now.day).year
+  const dates: { date: string; note: string }[] = []
+  let prev: number | null = null
+  let year = thisYear
+  for (const e of entries) {
+    let found: number | null = null
+    if (prev === null) {
+      for (const y of [thisYear - 1, thisYear, thisYear + 1]) {
+        const d = dayOf(y, e)
+        if (d !== null && (found === null || Math.abs(d - now.day) < Math.abs(found - now.day))) {
+          found = d
+          year = y
+        }
+      }
+    } else {
+      for (let y = year; y <= year + 4 && found === null; y++) {
+        const d = dayOf(y, e)
+        if (d !== null && d >= prev) {
+          found = d
+          year = y
+        }
+      }
+    }
+    if (found === null) return { error: `${e.month}/${e.day} 不是真的日期。` }
+    prev = found
+    dates.push({ date: formatDate(found), note: e.lines.join("、") })
+  }
+  return { dates }
 }
 
 export function roleError(role: string | undefined): string | null {
@@ -258,7 +353,8 @@ export function previewConfig(draft: Draft): ReminderConfig {
     ...webhookEntry(draft.webhook),
     groups: draft.groups.map((g) => {
       const items = g.items.filter((i) => !hasErrors(fieldErrors(i, g.items)))
-      return toGroup(roleError(g.role) ? { ...g, role: undefined } : g, items)
+      const events = g.events.filter((e) => Object.keys(eventErrors(e, g)).length === 0)
+      return toGroup(roleError(g.role) ? { ...g, role: undefined } : g, items, events)
     }),
   }
 }
@@ -273,7 +369,7 @@ export function upcomingFor(d: DraftItem, groupName: string, draft: Draft, now: 
   const config = previewConfig(draft)
   return nextDates(item, startDay(item, now), count).map((day) => ({
     day,
-    companions: dueReminders(config, day, d.time).filter((r) => !(r.group === groupName && r.name === d.name)),
+    companions: dueReminders(config, day, d.time).filter((r) => !(r.note === undefined && r.group === groupName && r.name === d.name)),
   }))
 }
 
@@ -285,7 +381,7 @@ export interface Batch {
 
 export function upcomingBatches(draft: Draft, now: LocalNow, days = 7): Batch[] {
   const config = previewConfig(draft)
-  const times = [...new Set(config.groups.flatMap((g) => g.items.map((i) => i.time)))].sort()
+  const times = [...new Set(config.groups.flatMap((g) => [...g.items.map((i) => i.time), ...(g.events ?? []).map((e) => e.time)]))].sort()
   const batches: Batch[] = []
   for (let day = now.day; day < now.day + days; day++) {
     for (const time of times) {
@@ -320,6 +416,18 @@ function looksLikeItem(i: unknown): i is DraftItem {
   )
 }
 
+function looksLikeEvent(e: unknown): e is DraftEvent {
+  if (typeof e !== "object" || e === null) return false
+  const d = e as Record<string, unknown>
+  return (
+    isString(d.id) &&
+    isString(d.name) &&
+    isString(d.time) &&
+    Array.isArray(d.dates) &&
+    d.dates.every((r) => typeof r === "object" && r !== null && isString(r.id) && isString(r.date) && isString(r.note))
+  )
+}
+
 function looksLikeDraft(v: unknown): v is Draft {
   if (typeof v !== "object" || v === null || !Array.isArray((v as Draft).groups)) return false
   const groups = (v as Draft).groups
@@ -329,9 +437,9 @@ function looksLikeDraft(v: unknown): v is Draft {
   if (!sourceOk) return false
   const webhook = (v as { webhook?: unknown }).webhook
   if (webhook !== undefined && !isString(webhook)) return false
-  const ok = groups.every((g) => typeof g === "object" && g !== null && isString(g.id) && isString(g.name) && Array.isArray(g.items) && g.items.every(looksLikeItem))
+  const ok = groups.every((g) => typeof g === "object" && g !== null && isString(g.id) && isString(g.name) && Array.isArray(g.items) && g.items.every(looksLikeItem) && (g.events === undefined || (Array.isArray(g.events) && g.events.every(looksLikeEvent))))
   if (!ok) return false
-  const ids = [...groups.map((g) => g.id), ...groups.flatMap((g) => g.items.map((i) => i.id))]
+  const ids = groups.flatMap((g) => [g.id, ...g.items.map((i) => i.id), ...(g.events ?? []).flatMap((e) => [e.id, ...e.dates.map((r) => r.id)])])
   return new Set(ids).size === ids.length
 }
 
@@ -340,7 +448,7 @@ export function loadDraft(): Draft | null {
     const raw = localStorage.getItem(STORAGE_KEY)
     if (!raw) return null
     const v: unknown = JSON.parse(raw)
-    return looksLikeDraft(v) ? v : null
+    return looksLikeDraft(v) ? { ...v, groups: v.groups.map((g) => ({ ...g, events: g.events ?? [] })) } : null
   } catch {
     return null
   }

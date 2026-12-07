@@ -247,6 +247,20 @@ describe("format-cases.json（跟 PowerShell 共用）", () => {
   })
 })
 
+describe("batch-cases.json（跟 PowerShell 共用）", () => {
+  const cases = JSON.parse(repoFile("tests/batch-cases.json")) as {
+    label: string
+    config: ReminderConfig
+    date: string
+    time: string
+    message: string
+  }[]
+  it("有資料", () => expect(cases.length).toBeGreaterThan(0))
+  it.each(cases.map((c) => [c.label, c] as const))("%s", (_, c) => {
+    expect(formatBatch(dueReminders(c.config, day(c.date), c.time))).toBe(c.message)
+  })
+})
+
 describe("跟 PowerShell 5.1 的 ConvertFrom-Json 一致", () => {
   it("2.0、15.0、1e1 這種寫法不算整數", () => {
     expectMatch(/g 第 1 項：interval/, errorsOf(one('{"name":"n","every":"day","time":"22:00","interval":2.0,"start":"2026-12-01"}')))

@@ -124,6 +124,26 @@ try {
         Assert-Match "g daily .*下次：$tomorrow" $r.Output
     }
 
+    Test-Case 'events add their times' {
+        Clear-TestFolder
+        $cfg = New-Json 'events.json' ('{' + $webhookField + '"groups":[{"name":"g","items":[],"events":[{"name":"e","time":"07:30","dates":{"2099-01-01":"x"}}]}]}')
+        $r = Invoke-Install -Config $cfg
+        Assert-Equal 0 $r.Code
+        Assert-Equal '07-30' (Get-TaskNames)
+    }
+
+    Test-Case 'event ending today whose time has passed creates no task' {
+        $nowDt = Get-Date
+        if ($nowDt.Hour -eq 0 -and $nowDt.Minute -eq 0) { return }
+        Clear-TestFolder
+        $today = $nowDt.ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
+        $cfg = New-Json 'evtoday.json' ('{' + $webhookField + '"groups":[{"name":"g","items":[],"events":[{"name":"e","time":"00:00","dates":{"' + $today + '":"x"}}]}]}')
+        $r = Invoke-Install -Config $cfg
+        Assert-Equal 0 $r.Code
+        Assert-Equal 0 @(Get-TestTasks).Count
+        Assert-Match '已過期' $r.Output
+    }
+
     Test-Case 'invalid json keeps existing tasks' {
         Clear-TestFolder
         Assert-Equal 0 (Invoke-Install -Config $three).Code

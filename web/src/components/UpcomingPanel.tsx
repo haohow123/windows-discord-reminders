@@ -21,6 +21,7 @@ export function UpcomingPanel({ batches, now }: { batches: Batch[]; now: LocalNo
                   <p key={`${i}-${r.group}-${r.name}`} className="break-words">
                     <span className="text-gold">【{r.group}】</span>
                     {r.name}
+                    {r.note ? `：${r.note}` : ""}
                   </p>
                 ))}
               </div>
