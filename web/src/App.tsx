@@ -92,7 +92,7 @@ export function App() {
     const name = uniqueName("新群組", draft.groups.map((g) => g.name))
     const created = blankItem(now, { name: "新提醒" })
     const id = newId()
-    updateGroups((gs) => [...gs, { id, name, items: [created] }])
+    updateGroups((gs) => [...gs, { id, name, items: [created], events: [] }])
     setSelected(null)
     setNewGroupId(id)
   }
