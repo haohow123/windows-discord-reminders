@@ -414,6 +414,12 @@ describe("活動", () => {
   })
   const draftOf = (g: DraftGroup): Draft => ({ source: { kind: "preset" }, groups: [g] })
 
+  it("活動可以跟提醒同名，同一則訊息裡照樣列出活動", () => {
+    const g = group([ev({ name: "每日任務" })])
+    const occ = upcomingFor(g.items[0]!, "楓之谷", draftOf(g), now, 31).find((o) => o.day === parseDate("2026-12-13"))
+    expect(occ!.companions).toEqual([{ group: "楓之谷", name: "每日任務", note: "" }])
+  })
+
   it("blankEvent：00:00、一列明天的日期", () => {
     const e = blankEvent(now, "活動")
     expect(e).toMatchObject({ name: "活動", time: "00:00" })
@@ -445,7 +451,7 @@ describe("活動", () => {
     expect(eventErrors(ev(), g)).toEqual({})
     expect(eventErrors(ev({ name: " " }), g).name).toBe("名稱不能空白。")
     expect(eventErrors(ev({ name: "a\nb" }), g).name).toBe("名稱不能有換行或 tab。")
-    expect(eventErrors(ev({ name: "每日任務" }), g).name).toBe("同一個群組裡已經有這個名稱，換一個。")
+    expect(eventErrors(ev({ name: "每日任務" }), g).name).toBeUndefined()
     const other = ev({ id: "e2", name: "別的" })
     expect(eventErrors(ev({ name: "別的" }), group([ev(), other])).name).toBe("同一個群組裡已經有這個名稱，換一個。")
     expect(eventErrors(ev({ time: "" }), g).time).toBe("請選一個時間。")
@@ -509,6 +515,15 @@ describe("活動", () => {
       for (const d of ["12/13（日）", "12/13 (日)", "12/13(日)"]) {
         expect(parseAnnouncement(`${d}\nA`, at1207)).toEqual({ dates: [{ date: "2026-12-13", note: "A" }] })
       }
+    })
+
+    it("全形日期也認得，內容保持原樣", () => {
+      expect(parseAnnouncement("１２／１３（日）\n機率＋１０％（限時）\n12/20\nB", at1207)).toEqual({
+        dates: [
+          { date: "2026-12-13", note: "機率＋１０％（限時）" },
+          { date: "2026-12-20", note: "B" },
+        ],
+      })
     })
 
     it("內容行的控制字元換成空白", () => {

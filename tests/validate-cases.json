@@ -628,11 +628,10 @@
   ]
  },
  {
-  "label": "event same name as item",
+  "label": "event may share name with item",
   "json": "{\"groups\":[{\"name\":\"g\",\"items\":[{\"name\":\"a\",\"every\":\"day\",\"time\":\"09:00\"},{\"name\":\"e\",\"every\":\"day\",\"time\":\"09:00\"},{\"name\":\"e\",\"every\":\"day\",\"time\":\"09:00\"}],\"events\":[{\"name\":\"e\",\"time\":\"09:00\",\"dates\":{\"2026-12-13\":\"x\"}}]}]}",
   "errors": [
-   "g 第 3 項：name 與第 2 項重複",
-   "g 第 1 個活動：name 與第 2 項提醒重複"
+   "g 第 3 項：name 與第 2 項重複"
   ]
  },
  {

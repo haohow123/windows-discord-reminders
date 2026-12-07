@@ -240,12 +240,7 @@ export function eventErrors(e: DraftEvent, group: DraftGroup): Record<string, st
   const name = trimName(e.name)
   if (isBlank(e.name)) out.name = "名稱不能空白。"
   else if (/[\x00-\x1F]/.test(e.name)) out.name = "名稱不能有換行或 tab。"
-  else if (
-    group.events.some((o) => o.id !== e.id && trimName(o.name) === name) ||
-    group.items.some((i) => trimName(i.name) === name)
-  ) {
-    out.name = "同一個群組裡已經有這個名稱，換一個。"
-  }
+  else if (group.events.some((o) => o.id !== e.id && trimName(o.name) === name)) out.name = "同一個群組裡已經有這個名稱，換一個。"
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(e.time)) out.time = "請選一個時間。"
   if (e.dates.length === 0) out.dates = "至少要有一個日期。"
   const seen = new Set<string>()
@@ -263,7 +258,7 @@ export function parseAnnouncement(text: string, now: LocalNow): { dates: { date:
   for (const raw of text.split(/\r\n|\r|\n/)) {
     const line = trimName(raw.replace(/[\x00-\x1F]+/g, " "))
     if (line === "") continue
-    const m = /^(\d{1,2})\/(\d{1,2})\s*(?:[（(][^）)]*[）)])?$/.exec(line)
+    const m = /^(\d{1,2})\/(\d{1,2})\s*(?:\([^)]*\))?$/.exec(line.normalize("NFKC"))
     if (m) entries.push({ month: Number(m[1]), day: Number(m[2]), lines: [] })
     else entries.at(-1)?.lines.push(line)
   }
@@ -374,7 +369,7 @@ export function upcomingFor(d: DraftItem, groupName: string, draft: Draft, now: 
   const config = previewConfig(draft)
   return nextDates(item, startDay(item, now), count).map((day) => ({
     day,
-    companions: dueReminders(config, day, d.time).filter((r) => !(r.group === groupName && r.name === d.name)),
+    companions: dueReminders(config, day, d.time).filter((r) => !(r.note === undefined && r.group === groupName && r.name === d.name)),
   }))
 }
 

@@ -297,9 +297,6 @@ function Test-ReminderConfig {
             if ($ev.name -is [string] -and -not [string]::IsNullOrWhiteSpace($ev.name)) {
                 if ($seenEvents.ContainsKey($ev.name)) {
                     $errors.Add("${ep}：name 與第 $($seenEvents[$ev.name]) 個活動重複")
-                } elseif ($seenItems.ContainsKey($ev.name)) {
-                    $errors.Add("${ep}：name 與第 $($seenItems[$ev.name]) 項提醒重複")
-                    $seenEvents[$ev.name] = $q
                 } else {
                     $seenEvents[$ev.name] = $q
                 }

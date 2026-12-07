@@ -483,11 +483,9 @@ export function validateConfig(config: unknown): string[] {
       validateEvent(event, ep, errors)
       if (typeof event.name === "string" && !isBlank(event.name)) {
         const seen = seenEvents.get(event.name)
-        const seenItem = seenItems.get(event.name)
         if (seen !== undefined) {
           errors.push(`${ep}：name 與第 ${seen} 個活動重複`)
         } else {
-          if (seenItem !== undefined) errors.push(`${ep}：name 與第 ${seenItem} 項提醒重複`)
           seenEvents.set(event.name, q)
         }
       }
