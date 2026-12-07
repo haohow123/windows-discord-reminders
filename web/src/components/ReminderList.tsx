@@ -5,7 +5,7 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { describeItem, eventErrors, fieldErrors, hasErrors, roleError, type Draft, type DraftEvent, type DraftItem } from "@/lib/model"
-import { isBlank, type LocalNow } from "@/lib/reminders"
+import { isBlank, MAX_GROUP_NAME, type LocalNow } from "@/lib/reminders"
 import { ItemEditor } from "./Editor"
 import { EventEditor } from "./EventEditor"
 import { Panel } from "./Panel"
@@ -67,6 +67,7 @@ function GroupName({
     if (value !== "" && isBlank(value)) return "名稱不能只有空白。"
     if (value !== name && takenNames.includes(value)) return `已經有叫「${value}」的群組，換一個名字。`
     if (/[\x00-\x1F]/.test(value)) return "名稱不能有換行或 tab。"
+    if (value.length > MAX_GROUP_NAME) return `名稱不能超過 ${MAX_GROUP_NAME} 個字。`
     return null
   }
 

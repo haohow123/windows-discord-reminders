@@ -123,6 +123,12 @@ describe("表單檢查", () => {
     expect(fieldErrors(a, [a, b]).name).toBeUndefined()
     expect(fieldErrors(a, [a, c]).name).toBeDefined()
   })
+  it("名稱最多 50 個字，前後空白不算", () => {
+    const ok = blankItem(now, { name: ` ${"楓".repeat(50)} ` })
+    const long = blankItem(now, { name: "楓".repeat(51) })
+    expect(fieldErrors(ok, [ok]).name).toBeUndefined()
+    expect(fieldErrors(long, [long]).name).toBe("名稱不能超過 50 個字。")
+  })
   it("結束日不能早於開始日", () => {
     const i = blankItem(now, { name: "a", hasEnd: true, startSet: true, startDate: "2026-12-10", end: "2026-12-09" })
     expect(fieldErrors(i, [i]).end).toBeDefined()
@@ -451,6 +457,10 @@ describe("活動", () => {
     expect(eventErrors(ev(), g)).toEqual({})
     expect(eventErrors(ev({ name: " " }), g).name).toBe("名稱不能空白。")
     expect(eventErrors(ev({ name: "a\nb" }), g).name).toBe("名稱不能有換行或 tab。")
+    expect(eventErrors(ev({ name: "楓".repeat(50) }), g).name).toBeUndefined()
+    expect(eventErrors(ev({ name: "楓".repeat(51) }), g).name).toBe("名稱不能超過 50 個字。")
+    expect(eventErrors(ev({ dates: [{ id: "r1", date: "2026-12-13", note: "字".repeat(500) }] }), g)["note:r1"]).toBeUndefined()
+    expect(eventErrors(ev({ dates: [{ id: "r1", date: "2026-12-13", note: "字".repeat(501) }] }), g)["note:r1"]).toBe("內容不能超過 500 個字。")
     expect(eventErrors(ev({ name: "每日任務" }), g).name).toBeUndefined()
     const other = ev({ id: "e2", name: "別的" })
     expect(eventErrors(ev({ name: "別的" }), group([ev(), other])).name).toBe("同一個群組裡已經有這個名稱，換一個。")

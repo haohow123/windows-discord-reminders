@@ -5,6 +5,8 @@ import {
   fromDayNumber,
   isRoleId,
   isWebhookUrl,
+  MAX_NAME,
+  MAX_NOTE,
   WEEKDAYS,
   isBlank,
   nextDates,
@@ -215,6 +217,7 @@ export function fieldErrors(d: DraftItem, siblings: DraftItem[]): FieldErrors {
   const e: FieldErrors = {}
   if (isBlank(d.name)) e.name = "名稱不能空白。"
   else if (/[\x00-\x1F]/.test(d.name)) e.name = "名稱不能有換行或 tab。"
+  else if (trimName(d.name).length > MAX_NAME) e.name = `名稱不能超過 ${MAX_NAME} 個字。`
   else if (siblings.some((s) => s.id !== d.id && trimName(s.name) === trimName(d.name))) e.name = "同一個群組裡已經有這個名稱，換一個。"
 
   const n = Number(d.interval)
@@ -240,6 +243,7 @@ export function eventErrors(e: DraftEvent, group: DraftGroup): Record<string, st
   const name = trimName(e.name)
   if (isBlank(e.name)) out.name = "名稱不能空白。"
   else if (/[\x00-\x1F]/.test(e.name)) out.name = "名稱不能有換行或 tab。"
+  else if (name.length > MAX_NAME) out.name = `名稱不能超過 ${MAX_NAME} 個字。`
   else if (group.events.some((o) => o.id !== e.id && trimName(o.name) === name)) out.name = "同一個群組裡已經有這個名稱，換一個。"
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(e.time)) out.time = "請選一個時間。"
   if (e.dates.length === 0) out.dates = "至少要有一個日期。"
@@ -249,6 +253,7 @@ export function eventErrors(e: DraftEvent, group: DraftGroup): Record<string, st
     else if (seen.has(row.date)) out[`date:${row.id}`] = "這個日期重複了"
     else seen.add(row.date)
     if (/[\x00-\x1F]/.test(row.note)) out[`note:${row.id}`] = "內容不能有換行或 tab。"
+    else if (row.note.length > MAX_NOTE) out[`note:${row.id}`] = `內容不能超過 ${MAX_NOTE} 個字。`
   }
   return out
 }
