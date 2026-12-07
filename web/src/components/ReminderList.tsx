@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react"
+import { useEffect, useId, useRef, useState, type ReactNode } from "react"
 import { CalendarPlus, FolderPlus, Pencil, Plus, ScrollText, Trash2 } from "lucide-react"
 import { cn } from "cn"
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
@@ -195,17 +195,71 @@ function GroupRole({ groupName, role, onChange }: { groupName: string; role: str
   )
 }
 
-function RowLabel({ item, broken }: { item: DraftItem; broken: boolean }) {
+function RowLabel({ name, summary, broken }: { name: string; summary: string; broken: boolean }) {
   return (
     <div className="flex min-w-0 flex-1 items-center gap-3 py-0.5">
       <span className="flex min-w-0 flex-1 flex-col items-start gap-0.5">
         <span data-row-name className="w-full truncate font-medium">
-          {item.name || "（未命名）"}
+          {name || "（未命名）"}
         </span>
-        <span className="font-display text-sm text-text-dim tabular-nums">{describeItem(item)}</span>
+        <span className="font-display text-sm text-text-dim tabular-nums">{summary}</span>
       </span>
       {broken ? <span className="shrink-0 text-xs font-medium text-destructive">要修正</span> : null}
     </div>
+  )
+}
+
+function Rows({
+  groupId,
+  selected,
+  onSelect,
+  children,
+}: {
+  groupId: string
+  selected: Selection | null
+  onSelect: (s: Selection | null) => void
+  children: ReactNode
+}) {
+  return (
+    <Accordion
+      className="gap-1"
+      value={selected?.groupId === groupId ? [selected.itemId] : []}
+      onValueChange={(value) => {
+        const itemId = value[value.length - 1] as string | undefined
+        onSelect(itemId ? { groupId, itemId } : null)
+      }}
+    >
+      {children}
+    </Accordion>
+  )
+}
+
+function Row({
+  id,
+  idAttr,
+  open,
+  label,
+  children,
+}: {
+  id: string
+  idAttr: "data-item-id" | "data-event-id"
+  open: boolean
+  label: ReactNode
+  children: ReactNode
+}) {
+  return (
+    <AccordionItem
+      value={id}
+      {...{ [idAttr]: id }}
+      className={cn(
+        "relative scroll-my-4 rounded-lg border px-3 py-0.5 transition-colors",
+        open ? "border-gold/70 bg-accent not-last:border-gold/70" : "border-transparent not-last:border-transparent hover:bg-slot",
+      )}
+    >
+      {open ? <span className="absolute top-2 bottom-2 -left-px w-0.5 rounded bg-gold" aria-hidden /> : null}
+      <AccordionTrigger className="min-w-0 py-1.5 text-base font-normal">{label}</AccordionTrigger>
+      <AccordionContent className="pt-1 pb-2">{children}</AccordionContent>
+    </AccordionItem>
   )
 }
 
@@ -282,115 +336,75 @@ export function ReminderList(props: Props) {
             ) : null}
 
             {group.items.length > 0 ? (
-              <Accordion
-                className="gap-1"
-                value={selected?.groupId === group.id ? [selected.itemId] : []}
-                onValueChange={(value) => {
-                  const itemId = value[value.length - 1] as string | undefined
-                  props.onSelect(itemId ? { groupId: group.id, itemId } : null)
-                }}
-              >
+              <Rows groupId={group.id} selected={selected} onSelect={props.onSelect}>
                 {group.items.map((item) => {
                   const open = selected?.itemId === item.id
-                  const broken = hasErrors(fieldErrors(item, group.items))
                   return (
-                    <AccordionItem
+                    <Row
                       key={item.id}
-                      value={item.id}
-                      data-item-id={item.id}
-                      className={cn(
-                        "relative scroll-my-4 rounded-lg border px-3 py-0.5 transition-colors",
-                        open ? "border-gold/70 bg-accent not-last:border-gold/70" : "border-transparent not-last:border-transparent hover:bg-slot",
-                      )}
+                      id={item.id}
+                      idAttr="data-item-id"
+                      open={open}
+                      label={<RowLabel name={item.name} summary={describeItem(item)} broken={hasErrors(fieldErrors(item, group.items))} />}
                     >
-                      {open ? <span className="absolute top-2 bottom-2 -left-px w-0.5 rounded bg-gold" aria-hidden /> : null}
-                      <AccordionTrigger className="min-w-0 py-1.5 text-base font-normal">
-                        <RowLabel item={item} broken={broken} />
-                      </AccordionTrigger>
-                      <AccordionContent className="pt-1 pb-2">
-                        <ItemEditor
-                          draft={draft}
-                          group={group}
-                          item={item}
-                          now={now}
-                          onChange={(patch) => props.onChangeItem(group.id, item.id, patch)}
-                          onDelete={() => {
-                            const index = group.items.findIndex((i) => i.id === item.id)
-                            const neighbor = group.items[index + 1] ?? group.items[index - 1]
-                            props.onDeleteItem(group.id, item.id)
-                            focusLater(
-                              neighbor ? `[data-item-id="${neighbor.id}"] [data-slot=accordion-trigger]` : `[data-add-item="${group.id}"]`,
-                            )
-                          }}
-                          onDuplicate={() => props.onDuplicateItem(group.id, item.id)}
-                          focusName={open && selected?.focusName}
-                        />
-                      </AccordionContent>
-                    </AccordionItem>
+                      <ItemEditor
+                        draft={draft}
+                        group={group}
+                        item={item}
+                        now={now}
+                        onChange={(patch) => props.onChangeItem(group.id, item.id, patch)}
+                        onDelete={() => {
+                          const index = group.items.findIndex((i) => i.id === item.id)
+                          const neighbor = group.items[index + 1] ?? group.items[index - 1]
+                          props.onDeleteItem(group.id, item.id)
+                          focusLater(neighbor ? `[data-item-id="${neighbor.id}"] [data-slot=accordion-trigger]` : `[data-add-item="${group.id}"]`)
+                        }}
+                        onDuplicate={() => props.onDuplicateItem(group.id, item.id)}
+                        focusName={open && selected?.focusName}
+                      />
+                    </Row>
                   )
                 })}
-              </Accordion>
+              </Rows>
             ) : null}
 
             {group.events.length > 0 ? (
               <>
                 <h3 className="mt-2 px-0.5 text-sm font-bold text-text-dim">活動</h3>
-                <Accordion
-                  className="gap-1"
-                  value={selected?.groupId === group.id ? [selected.itemId] : []}
-                  onValueChange={(value) => {
-                    const itemId = value[value.length - 1] as string | undefined
-                    props.onSelect(itemId ? { groupId: group.id, itemId } : null)
-                  }}
-                >
+                <Rows groupId={group.id} selected={selected} onSelect={props.onSelect}>
                   {group.events.map((event) => {
                     const open = selected?.itemId === event.id
-                    const broken = hasErrors(eventErrors(event, group))
                     return (
-                      <AccordionItem
+                      <Row
                         key={event.id}
-                        value={event.id}
-                        data-event-id={event.id}
-                        className={cn(
-                          "relative scroll-my-4 rounded-lg border px-3 py-0.5 transition-colors",
-                          open ? "border-gold/70 bg-accent not-last:border-gold/70" : "border-transparent not-last:border-transparent hover:bg-slot",
-                        )}
-                      >
-                        {open ? <span className="absolute top-2 bottom-2 -left-px w-0.5 rounded bg-gold" aria-hidden /> : null}
-                        <AccordionTrigger className="min-w-0 py-1.5 text-base font-normal">
-                          <div className="flex min-w-0 flex-1 items-center gap-3 py-0.5">
-                            <span className="flex min-w-0 flex-1 flex-col items-start gap-0.5">
-                              <span data-row-name className="w-full truncate font-medium">
-                                {event.name || "（未命名）"}
-                              </span>
-                              <span className="font-display text-sm text-text-dim tabular-nums">
-                                活動 {event.time} · {event.dates.length} 天
-                              </span>
-                            </span>
-                            {broken ? <span className="shrink-0 text-xs font-medium text-destructive">要修正</span> : null}
-                          </div>
-                        </AccordionTrigger>
-                        <AccordionContent className="pt-1 pb-2">
-                          <EventEditor
-                            group={group}
-                            event={event}
-                            now={now}
-                            onChange={(patch) => props.onChangeEvent(group.id, event.id, patch)}
-                            onDelete={() => {
-                              const index = group.events.findIndex((e) => e.id === event.id)
-                              const neighbor = group.events[index + 1] ?? group.events[index - 1]
-                              props.onDeleteEvent(group.id, event.id)
-                              focusLater(
-                                neighbor ? `[data-event-id="${neighbor.id}"] [data-slot=accordion-trigger]` : `[data-add-event="${group.id}"]`,
-                              )
-                            }}
-                            focusName={open && selected?.focusName}
+                        id={event.id}
+                        idAttr="data-event-id"
+                        open={open}
+                        label={
+                          <RowLabel
+                            name={event.name}
+                            summary={`活動 ${event.time} · ${event.dates.length} 天`}
+                            broken={hasErrors(eventErrors(event, group))}
                           />
-                        </AccordionContent>
-                      </AccordionItem>
+                        }
+                      >
+                        <EventEditor
+                          group={group}
+                          event={event}
+                          now={now}
+                          onChange={(patch) => props.onChangeEvent(group.id, event.id, patch)}
+                          onDelete={() => {
+                            const index = group.events.findIndex((e) => e.id === event.id)
+                            const neighbor = group.events[index + 1] ?? group.events[index - 1]
+                            props.onDeleteEvent(group.id, event.id)
+                            focusLater(neighbor ? `[data-event-id="${neighbor.id}"] [data-slot=accordion-trigger]` : `[data-add-event="${group.id}"]`)
+                          }}
+                          focusName={open && selected?.focusName}
+                        />
+                      </Row>
                     )
                   })}
-                </Accordion>
+                </Rows>
               </>
             ) : null}
           </div>
