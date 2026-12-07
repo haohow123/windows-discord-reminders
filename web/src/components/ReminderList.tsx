@@ -335,39 +335,6 @@ export function ReminderList(props: Props) {
               </p>
             ) : null}
 
-            {group.items.length > 0 ? (
-              <Rows groupId={group.id} selected={selected} onSelect={props.onSelect}>
-                {group.items.map((item) => {
-                  const open = selected?.itemId === item.id
-                  return (
-                    <Row
-                      key={item.id}
-                      id={item.id}
-                      idAttr="data-item-id"
-                      open={open}
-                      label={<RowLabel name={item.name} summary={describeItem(item)} broken={hasErrors(fieldErrors(item, group.items))} />}
-                    >
-                      <ItemEditor
-                        draft={draft}
-                        group={group}
-                        item={item}
-                        now={now}
-                        onChange={(patch) => props.onChangeItem(group.id, item.id, patch)}
-                        onDelete={() => {
-                          const index = group.items.findIndex((i) => i.id === item.id)
-                          const neighbor = group.items[index + 1] ?? group.items[index - 1]
-                          props.onDeleteItem(group.id, item.id)
-                          focusLater(neighbor ? `[data-item-id="${neighbor.id}"] [data-slot=accordion-trigger]` : `[data-add-item="${group.id}"]`)
-                        }}
-                        onDuplicate={() => props.onDuplicateItem(group.id, item.id)}
-                        focusName={open && selected?.focusName}
-                      />
-                    </Row>
-                  )
-                })}
-              </Rows>
-            ) : null}
-
             {group.events.length > 0 ? (
               <>
                 <h3 className="mt-2 px-0.5 text-sm font-bold text-text-dim">活動</h3>
@@ -399,6 +366,42 @@ export function ReminderList(props: Props) {
                             props.onDeleteEvent(group.id, event.id)
                             focusLater(neighbor ? `[data-event-id="${neighbor.id}"] [data-slot=accordion-trigger]` : `[data-add-event="${group.id}"]`)
                           }}
+                          focusName={open && selected?.focusName}
+                        />
+                      </Row>
+                    )
+                  })}
+                </Rows>
+              </>
+            ) : null}
+
+            {group.items.length > 0 ? (
+              <>
+                <h3 className="mt-2 px-0.5 text-sm font-bold text-text-dim">提醒</h3>
+                <Rows groupId={group.id} selected={selected} onSelect={props.onSelect}>
+                  {group.items.map((item) => {
+                    const open = selected?.itemId === item.id
+                    return (
+                      <Row
+                        key={item.id}
+                        id={item.id}
+                        idAttr="data-item-id"
+                        open={open}
+                        label={<RowLabel name={item.name} summary={describeItem(item)} broken={hasErrors(fieldErrors(item, group.items))} />}
+                      >
+                        <ItemEditor
+                          draft={draft}
+                          group={group}
+                          item={item}
+                          now={now}
+                          onChange={(patch) => props.onChangeItem(group.id, item.id, patch)}
+                          onDelete={() => {
+                            const index = group.items.findIndex((i) => i.id === item.id)
+                            const neighbor = group.items[index + 1] ?? group.items[index - 1]
+                            props.onDeleteItem(group.id, item.id)
+                            focusLater(neighbor ? `[data-item-id="${neighbor.id}"] [data-slot=accordion-trigger]` : `[data-add-item="${group.id}"]`)
+                          }}
+                          onDuplicate={() => props.onDuplicateItem(group.id, item.id)}
                           focusName={open && selected?.focusName}
                         />
                       </Row>

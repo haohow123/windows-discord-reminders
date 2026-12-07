@@ -885,6 +885,8 @@ test("新增活動：填名稱、時間、兩個日期和內容，預覽在同�
 
   await expect(eventRows(page)).toHaveCount(presetEventCount + 1)
   await expect(newEventRow(page)).toContainText("活動 22:00 · 2 天")
+  await expect(list(page).getByRole("heading", { name: /^(活動|提醒)$/ })).toHaveText(["活動", "提醒"])
+  await expect(list(page).locator("[data-event-id], [data-item-id]").first()).toHaveAttribute("data-event-id")
   const batch = upcoming(page).getByRole("listitem").filter({ hasText: "明天 12/02（三） 22:00" })
   await expect(batch.locator("div > p").first()).toHaveText("【楓之谷】雙倍活動：經驗值3倍")
   await expect(list(page).locator("[data-item-id]")).toHaveCount(presetCount)
