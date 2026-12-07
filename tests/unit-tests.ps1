@@ -443,6 +443,26 @@ try {
             Assert-True (-not $out.Contains('fake-token') -and -not $out.Contains('discord.com')) "$name leaked: $out"
         }
     }
+    function Invoke-DryRunInstall([string]$Name, [string]$Json) {
+        $cfg = Join-Path $tmp "$Name.json"
+        [IO.File]::WriteAllText($cfg, $Json, $utf8NoBom)
+        $out = & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $scripts 'install.ps1') -DryRun -ConfigPath $cfg -TaskFolder '\windows-discord-reminders-test\' -SnapshotPath (Join-Path $tmp "$Name.snap.json") -LogPath (Join-Path $tmp "$Name.log") | Out-String
+        return [pscustomobject]@{ Code = $LASTEXITCODE; Text = $out }
+    }
+    Test-Case 'install -DryRun lists events' {
+        $json = '{"webhook":"http://127.0.0.1:9/","groups":[{"name":"楓之谷","items":[{"name":"n","every":"day","time":"22:00"}],"events":[{"name":"星期天楓之谷","time":"00:00","dates":{"2099-01-04":"a","2099-01-11":"b"}}]}]}'
+        $r = Invoke-DryRunInstall 'evlist' $json
+        Assert-Equal 0 $r.Code
+        Assert-Match '楓之谷 星期天楓之谷  活動 00:00  下次：2099-01-04' $r.Text
+        Assert-Match '會建立的排程：00-00, 22-00' $r.Text
+    }
+    Test-Case 'install -DryRun skips expired events' {
+        $json = '{"webhook":"http://127.0.0.1:9/","groups":[{"name":"楓之谷","items":[{"name":"n","every":"day","time":"22:00"}],"events":[{"name":"舊活動","time":"00:00","dates":{"2000-01-01":"a"}}]}]}'
+        $r = Invoke-DryRunInstall 'evold' $json
+        Assert-Equal 0 $r.Code
+        Assert-Match '已過期（2000-01-01 結束），不會發' $r.Text
+        Assert-True (-not $r.Text.Contains('00-00')) $r.Text
+    }
     Test-Case 'send -Test without webhook only logs' {
         foreach ($case in @(@('{"groups":[]}', 'testnohook1'), @('{', 'testnohook2'), @($null, 'testnohook3'))) {
             $r = Invoke-Send $case[0] @('-Test') $case[1] -NoWebhook
