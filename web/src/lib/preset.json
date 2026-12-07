@@ -84,7 +84,7 @@
           "name": "兔兔樂園今晚結算",
           "every": "week",
           "interval": 2,
-          "weekday": "wed",
+          "weekday": "sun",
           "time": "00:00",
           "start": "2026-12-06"
         }
