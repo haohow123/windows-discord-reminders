@@ -14,10 +14,17 @@ export interface ReminderItem {
   end?: string
 }
 
+export interface ReminderEvent {
+  name: string
+  time: string
+  dates: Record<string, string>
+}
+
 export interface ReminderGroup {
   name: string
   role?: string
   items: ReminderItem[]
+  events?: ReminderEvent[]
 }
 
 export interface ReminderConfig {
@@ -28,6 +35,7 @@ export interface ReminderConfig {
 export const WEEKDAYS: readonly Weekday[] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 const WEEKDAY_NUMBER: Record<Weekday, number> = { sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6 }
 const ALLOWED_ITEM_FIELDS = ["name", "every", "interval", "time", "weekday", "day", "start", "end"]
+const ALLOWED_EVENT_FIELDS = ["name", "time", "dates"]
 
 export interface CivilDate {
   year: number
@@ -303,6 +311,53 @@ export function validateItem(item: JsonObject, prefix: string, errors: string[])
   }
 }
 
+export function validateEvent(event: JsonObject, prefix: string, errors: string[]): void {
+  const props = Object.keys(event)
+  const has = (k: string) => props.includes(k)
+
+  for (const p of props) {
+    if (!ALLOWED_EVENT_FIELDS.includes(p)) errors.push(`${prefix}：${shownKey(event, p)} 不是允許的欄位`)
+  }
+
+  if (!has("name")) {
+    errors.push(`${prefix}：name 必填`)
+  } else if (typeof event.name !== "string" || isBlank(event.name)) {
+    errors.push(`${prefix}：name 必須是非空字串`)
+  } else if (CONTROL_CHARS.test(event.name)) {
+    errors.push(`${prefix}：name 不可包含控制字元（換行、tab 等）`)
+  }
+
+  if (!has("time")) {
+    errors.push(`${prefix}：time 必填`)
+  } else if (typeof event.time !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(event.time)) {
+    errors.push(`${prefix}：time 格式必須是 HH:mm（24 小時制）`)
+  }
+
+  if (!has("dates")) {
+    errors.push(`${prefix}：dates 必填`)
+    return
+  }
+  const dates = event.dates
+  if (!isObject(dates)) {
+    errors.push(`${prefix}：dates 必須是物件，例如 {"2026-12-13": "內容"}`)
+    return
+  }
+  const keys = Object.keys(dates)
+  if (keys.length === 0) {
+    errors.push(`${prefix}：dates 至少要有一個日期`)
+    return
+  }
+  for (const key of keys) {
+    if (parseDate(key) === null) errors.push(`${prefix}：dates 的 ${key} 不是 yyyy-MM-dd 日期`)
+    const text = dates[key]
+    if (typeof text !== "string") {
+      errors.push(`${prefix}：${key} 的內容必須是字串`)
+    } else if (CONTROL_CHARS.test(text)) {
+      errors.push(`${prefix}：${key} 的內容不可包含控制字元（換行、tab 等）`)
+    }
+  }
+}
+
 const WEBHOOK_URL =
   /^(https:\/\/((ptb|canary)\.)?(discord|discordapp)\.com\/api\/(v[0-9]+\/)?webhooks\/[0-9]+\/[A-Za-z0-9_-]+|http:\/\/127\.0\.0\.1:[0-9]+\/[^\s]*)$/
 
@@ -356,7 +411,7 @@ export function validateConfig(config: unknown): string[] {
     }
     const props = Object.keys(group)
     for (const p of props) {
-      if (p !== "name" && p !== "items" && p !== "role") errors.push(`${gp}：${shownKey(group, p)} 不是允許的欄位`)
+      if (p !== "name" && p !== "items" && p !== "role" && p !== "events") errors.push(`${gp}：${shownKey(group, p)} 不是允許的欄位`)
     }
 
     let itemPrefix = gp
@@ -385,31 +440,54 @@ export function validateConfig(config: unknown): string[] {
       }
     }
 
+    const seenItems = new Map<string, number>()
     if (!props.includes("items")) {
       errors.push(`${gp}：items 必填`)
-      return
-    }
-    const items = group.items
-    if (!Array.isArray(items)) {
+    } else if (!Array.isArray(group.items)) {
       errors.push(`${gp}：items 必須是陣列`)
-      return
+    } else {
+      group.items.forEach((item, j) => {
+        const m = j + 1
+        const ip = `${itemPrefix} 第 ${m} 項`
+        if (!isObject(item)) {
+          errors.push(`${ip}：必須是物件`)
+          return
+        }
+        validateItem(item, ip, errors)
+        if (typeof item.name === "string" && !isBlank(item.name)) {
+          const seen = seenItems.get(item.name)
+          if (seen !== undefined) {
+            errors.push(`${ip}：name 與第 ${seen} 項重複`)
+          } else {
+            seenItems.set(item.name, m)
+          }
+        }
+      })
     }
 
-    const seenItems = new Map<string, number>()
-    items.forEach((item, j) => {
-      const m = j + 1
-      const ip = `${itemPrefix} 第 ${m} 項`
-      if (!isObject(item)) {
-        errors.push(`${ip}：必須是物件`)
+    if (!props.includes("events")) return
+    const events = group.events
+    if (!Array.isArray(events)) {
+      errors.push(`${gp}：events 必須是陣列`)
+      return
+    }
+    const seenEvents = new Map<string, number>()
+    events.forEach((event, k) => {
+      const q = k + 1
+      const ep = `${itemPrefix} 第 ${q} 個活動`
+      if (!isObject(event)) {
+        errors.push(`${ep}：必須是物件`)
         return
       }
-      validateItem(item, ip, errors)
-      if (typeof item.name === "string" && !isBlank(item.name)) {
-        const seen = seenItems.get(item.name)
+      validateEvent(event, ep, errors)
+      if (typeof event.name === "string" && !isBlank(event.name)) {
+        const seen = seenEvents.get(event.name)
+        const seenItem = seenItems.get(event.name)
         if (seen !== undefined) {
-          errors.push(`${ip}：name 與第 ${seen} 項重複`)
+          errors.push(`${ep}：name 與第 ${seen} 個活動重複`)
         } else {
-          seenItems.set(item.name, m)
+          if (seenItem !== undefined) errors.push(`${ep}：name 與第 ${seenItem} 項提醒重複`)
+          seenEvents.set(event.name, q)
         }
       }
     })

@@ -24,7 +24,7 @@ function Test-ReminderItem {
     $inv = [Globalization.CultureInfo]::InvariantCulture
     $none = [Globalization.DateTimeStyles]::None
 
-    $props = @($Item.PSObject.Properties.Name)
+    $props = @($Item.PSObject.Properties | ForEach-Object { $_.Name })
     foreach ($p in $props) {
         if ($allowed -notcontains $p) { $Errors.Add("${Prefix}：$p 不是允許的欄位") }
     }
@@ -111,7 +111,59 @@ function Test-ReminderItem {
     }
 }
 
-$script:WebhookUrlPattern = '^(https://((ptb|canary)\.)?(discord|discordapp)\.com/api/(v[0-9]+/)?webhooks/[0-9]+/[A-Za-z0-9_-]+|http://127\.0\.0\.1:[0-9]+/[^\s]*)\z'
+function Test-ReminderEvent {
+    param([Parameter(Mandatory)]$Event, [Parameter(Mandatory)][string]$Prefix, [Parameter(Mandatory)]$Errors)
+    $inv = [Globalization.CultureInfo]::InvariantCulture
+    $none = [Globalization.DateTimeStyles]::None
+
+    $props = @($Event.PSObject.Properties | ForEach-Object { $_.Name })
+    foreach ($p in $props) {
+        if ('name', 'time', 'dates' -notcontains $p) { $Errors.Add("${Prefix}：$p 不是允許的欄位") }
+    }
+
+    if ($props -notcontains 'name') {
+        $Errors.Add("${Prefix}：name 必填")
+    } elseif ($Event.name -isnot [string] -or [string]::IsNullOrWhiteSpace($Event.name)) {
+        $Errors.Add("${Prefix}：name 必須是非空字串")
+    } elseif ($Event.name -match '[\x00-\x1F]') {
+        $Errors.Add("${Prefix}：name 不可包含控制字元（換行、tab 等）")
+    }
+
+    if ($props -notcontains 'time') {
+        $Errors.Add("${Prefix}：time 必填")
+    } elseif ($Event.time -isnot [string] -or $Event.time -cnotmatch '^([01][0-9]|2[0-3]):[0-5][0-9]\z') {
+        $Errors.Add("${Prefix}：time 格式必須是 HH:mm（24 小時制）")
+    }
+
+    if ($props -notcontains 'dates') {
+        $Errors.Add("${Prefix}：dates 必填")
+        return
+    }
+    $dates = $Event.dates
+    if ($dates -isnot [System.Management.Automation.PSCustomObject]) {
+        $Errors.Add("${Prefix}：dates 必須是物件，例如 {`"2026-12-13`": `"內容`"}")
+        return
+    }
+    $keys = @($dates.PSObject.Properties | ForEach-Object { $_.Name })
+    if ($keys.Count -eq 0) {
+        $Errors.Add("${Prefix}：dates 至少要有一個日期")
+        return
+    }
+    foreach ($key in $keys) {
+        $parsed = [datetime]::MinValue
+        if (-not [datetime]::TryParseExact($key, 'yyyy-MM-dd', $inv, $none, [ref]$parsed)) {
+            $Errors.Add("${Prefix}：dates 的 $key 不是 yyyy-MM-dd 日期")
+        }
+        $text = $dates.$key
+        if ($text -isnot [string]) {
+            $Errors.Add("${Prefix}：$key 的內容必須是字串")
+        } elseif ($text -match '[\x00-\x1F]') {
+            $Errors.Add("${Prefix}：$key 的內容不可包含控制字元（換行、tab 等）")
+        }
+    }
+}
+
+$script:WebhookUrlPattern ='^(https://((ptb|canary)\.)?(discord|discordapp)\.com/api/(v[0-9]+/)?webhooks/[0-9]+/[A-Za-z0-9_-]+|http://127\.0\.0\.1:[0-9]+/[^\s]*)\z'
 
 function Test-WebhookUrl {
     param([AllowNull()]$Value)
@@ -170,9 +222,9 @@ function Test-ReminderConfig {
             $errors.Add("${gp}：必須是物件")
             continue
         }
-        $props = @($group.PSObject.Properties.Name)
+        $props = @($group.PSObject.Properties | ForEach-Object { $_.Name })
         foreach ($p in $props) {
-            if ('name', 'items', 'role' -notcontains $p) { $errors.Add("${gp}：$p 不是允許的欄位") }
+            if ('name', 'items', 'role', 'events' -notcontains $p) { $errors.Add("${gp}：$p 不是允許的欄位") }
         }
 
         $itemPrefix = $gp
@@ -200,31 +252,56 @@ function Test-ReminderConfig {
             }
         }
 
+        $seenItems = New-Object 'System.Collections.Generic.Dictionary[string,int]'
         if ($props -notcontains 'items') {
             $errors.Add("${gp}：items 必填")
-            continue
-        }
-        $items = $group.items
-        if ($items -isnot [array]) {
+        } elseif ($group.items -isnot [array]) {
             $errors.Add("${gp}：items 必須是陣列")
-            continue
+        } else {
+            $items = $group.items
+            for ($j = 0; $j -lt $items.Count; $j++) {
+                $m = $j + 1
+                $item = $items[$j]
+                $ip = "$itemPrefix 第 $m 項"
+                if ($null -eq $item -or $item -isnot [System.Management.Automation.PSCustomObject]) {
+                    $errors.Add("${ip}：必須是物件")
+                    continue
+                }
+                Test-ReminderItem -Item $item -Prefix $ip -Errors $errors
+                if ($item.name -is [string] -and -not [string]::IsNullOrWhiteSpace($item.name)) {
+                    if ($seenItems.ContainsKey($item.name)) {
+                        $errors.Add("${ip}：name 與第 $($seenItems[$item.name]) 項重複")
+                    } else {
+                        $seenItems[$item.name] = $m
+                    }
+                }
+            }
         }
 
-        $seenItems = New-Object 'System.Collections.Generic.Dictionary[string,int]'
-        for ($j = 0; $j -lt $items.Count; $j++) {
-            $m = $j + 1
-            $item = $items[$j]
-            $ip = "$itemPrefix 第 $m 項"
-            if ($null -eq $item -or $item -isnot [System.Management.Automation.PSCustomObject]) {
-                $errors.Add("${ip}：必須是物件")
+        if ($props -notcontains 'events') { continue }
+        $events = $group.events
+        if ($events -isnot [array]) {
+            $errors.Add("${gp}：events 必須是陣列")
+            continue
+        }
+        $seenEvents = New-Object 'System.Collections.Generic.Dictionary[string,int]'
+        for ($k = 0; $k -lt $events.Count; $k++) {
+            $q = $k + 1
+            $event = $events[$k]
+            $ep = "$itemPrefix 第 $q 個活動"
+            if ($null -eq $event -or $event -isnot [System.Management.Automation.PSCustomObject]) {
+                $errors.Add("${ep}：必須是物件")
                 continue
             }
-            Test-ReminderItem -Item $item -Prefix $ip -Errors $errors
-            if ($item.name -is [string] -and -not [string]::IsNullOrWhiteSpace($item.name)) {
-                if ($seenItems.ContainsKey($item.name)) {
-                    $errors.Add("${ip}：name 與第 $($seenItems[$item.name]) 項重複")
+            Test-ReminderEvent -Event $event -Prefix $ep -Errors $errors
+            if ($event.name -is [string] -and -not [string]::IsNullOrWhiteSpace($event.name)) {
+                if ($seenEvents.ContainsKey($event.name)) {
+                    $errors.Add("${ep}：name 與第 $($seenEvents[$event.name]) 個活動重複")
+                } elseif ($seenItems.ContainsKey($event.name)) {
+                    $errors.Add("${ep}：name 與第 $($seenItems[$event.name]) 項提醒重複")
+                    $seenEvents[$event.name] = $q
                 } else {
-                    $seenItems[$item.name] = $m
+                    $seenEvents[$event.name] = $q
                 }
             }
         }
