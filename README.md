@@ -65,6 +65,33 @@ Windows 10/11。不用裝任何東西，只用內建的 Windows PowerShell，不
 }
 ```
 
+### 活動：`events`
+
+群組可以再加一個選填的 `events` 陣列，用來放「只在指定日期發」的活動，例如每週日的限定活動。每個活動有三個欄位，都必填：
+
+| 欄位 | 說明 |
+|---|---|
+| `name` | 活動名稱，同一個群組裡不能跟其他活動或提醒重複 |
+| `time` | `HH:mm`，24 小時制，本機時間 |
+| `dates` | 物件：key 是 `yyyy-MM-dd`，value 是那天的內容（一行文字，可以是空字串，不能有換行或 tab） |
+
+```json
+"events": [
+  {
+    "name": "星期天楓之谷",
+    "time": "00:00",
+    "dates": {
+      "2026-12-13": "寶藏獵人經驗值3倍、菁英怪物召喚3倍",
+      "2026-12-20": "星力強化費用30%折扣"
+    }
+  }
+]
+```
+
+- 活動只在 `dates` 列出的日子的 `time` 發。最後一個日期過了以後，`install.ps1` 印出 `已過期`，不會為它建排程。
+- 訊息格式是 `【群組】名稱：內容`，內容是空的就只有 `【群組】名稱`。群組的 `role` 對活動也有效。
+- 網頁每個群組有「新增活動」。活動展開後可以改名稱、時間、日期，也可以按「貼上公告」：把官方公告整段貼進去，每個日期（例如 `12/13`）單獨一行，後面的行是那天的內容。預覽沒問題按「套用」，會取代目前的日期清單。同一天有好幾行會用「、」接起來；年份自動判斷（取離今天最近的，跨年會往後算）。
+
 完整範例見 `reminders.example.json`。
 
 ## 使用
@@ -93,6 +120,7 @@ powershell -ExecutionPolicy Bypass -File uninstall.ps1          # 刪除所有�
 - **要登入 Windows 才會發**。沒登入、關機或睡眠時不會發，**錯過的提醒不補發**。
 - **用過舊版的人**：這個工具原本放在 [game-macros](https://github.com/haohow123/game-macros) 的 `reminders/`，排程資料夾叫 `\game-macros-reminders\`。在新資料夾先執行一次 `powershell -ExecutionPolicy Bypass -File uninstall.ps1 -TaskFolder '\game-macros-reminders\'` 清掉舊排程，再跑 `install.ps1`。
 - **從 `.env` 升級的人**：Discord Webhook 網址不再放在 `.env`，改成 `reminders.json` 最上層的 `"webhook": "網址"`。把 `.env` 裡的網址搬進去再跑 `install.ps1`，`.env` 就可以刪掉。沒有 `webhook` 的話，`install.ps1` 會報錯、排程不動。
+- 同一則訊息裡，活動排在提醒前面（依群組順序，再依活動順序）；有 `role` 的話 tag 那一行還是在最上面。
 - 有設 `role` 的群組，訊息第一行會是 `<@&身分組ID>`，好幾個身分組時用空格隔開。`send.ps1 -Test` 會 tag 已安裝的設定（上次執行 `install.ps1` 時的內容）裡所有的身分組。改了 `role` 要先重跑 `install.ps1`。
 - 沒有人被通知的話，先確認 `role` 填的是身分組的 ID（不是個人或頻道的 ID）。還是沒有的話，到伺服器設定 → 身分組 → 打開「允許任何人 @提及此身分組」再試一次。
 - 提醒或群組名稱裡的 `@everyone`、`@here` 只是文字，不會通知任何人。只有 `role` 設的身分組會被 tag。
