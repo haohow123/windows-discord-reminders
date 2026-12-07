@@ -36,6 +36,7 @@ function PasteAnnouncement({ now, onApply }: { now: LocalNow; onApply: (dates: {
   const [text, setText] = useState("")
   const result = text.trim() === "" ? null : parseAnnouncement(text, now)
   const dates = result && "dates" in result ? result.dates : null
+  const errorId = useId()
 
   return (
     <>
@@ -63,9 +64,10 @@ function PasteAnnouncement({ now, onApply }: { now: LocalNow; onApply: (dates: {
             value={text}
             onChange={(e) => setText(e.target.value)}
             aria-invalid={(result !== null && "error" in result) || undefined}
+            aria-describedby={result && "error" in result ? errorId : undefined}
           />
           {result && "error" in result ? (
-            <p role="alert" className="text-sm text-destructive">
+            <p id={errorId} role="alert" className="text-sm text-destructive">
               {result.error}
             </p>
           ) : null}
@@ -114,6 +116,14 @@ export function EventEditor({ group, event, now, onChange, onDelete, focusName }
 
   const changeDate = (id: string, patch: Partial<DraftEventDate>) =>
     onChange({ dates: event.dates.map((d) => (d.id === id ? { ...d, ...patch } : d)) })
+
+  const removeDate = (id: string) => {
+    const index = event.dates.findIndex((d) => d.id === id)
+    const neighbor = event.dates[index + 1] ?? event.dates[index - 1]
+    onChange({ dates: event.dates.filter((d) => d.id !== id) })
+    const selector = neighbor ? `[data-date-input="${neighbor.id}"]` : `[data-add-date="${event.id}"]`
+    requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector<HTMLElement>(selector)?.focus()))
+  }
 
   const addDate = () => {
     const last = event.dates.length > 0 ? parseDate(event.dates[event.dates.length - 1]!.date) : null
@@ -169,6 +179,7 @@ export function EventEditor({ group, event, now, onChange, onDelete, focusName }
             <Input
               type="date"
               aria-label={`第 ${i + 1} 天的日期`}
+              data-date-input={d.id}
               required
               value={d.date}
               onChange={(e) => changeDate(d.id, { date: e.target.value })}
@@ -191,14 +202,14 @@ export function EventEditor({ group, event, now, onChange, onDelete, focusName }
               variant="ghost"
               size="icon-sm"
               aria-label={`刪除 ${d.date || "空白"} 這一天`}
-              onClick={() => onChange({ dates: event.dates.filter((x) => x.id !== d.id) })}
+              onClick={() => removeDate(d.id)}
             >
               <X />
             </Button>
           </div>
         ))}
         <div className="flex flex-wrap gap-2">
-          <Button variant="outline" size="sm" onClick={addDate}>
+          <Button variant="outline" size="sm" data-add-date={event.id} onClick={addDate}>
             <Plus data-icon="inline-start" />
             新增日期
           </Button>

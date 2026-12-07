@@ -109,7 +109,7 @@ export function FlowBar({ draft, onImport, onReset, onChangeWebhook }: Props) {
   const broken = draft.groups.reduce((n, g) => n + g.items.filter((i) => hasErrors(fieldErrors(i, g.items))).length, 0)
 
   const brokenEvents = draft.groups.reduce((n, g) => n + g.events.filter((e) => hasErrors(eventErrors(e, g))).length, 0)
-  const brokenGroups =draft.groups.filter((g) => roleError(g.role)).length
+  const brokenGroups = draft.groups.filter((g) => roleError(g.role)).length
 
   async function readFile(file: File) {
     setImportStatus("")

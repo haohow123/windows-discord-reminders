@@ -907,6 +907,11 @@ test("活動日期空白或重複：欄位旁說明、不能下載，步驟 3 �
   await eventEditor(page).getByLabel("第 2 天的日期").fill("2026-12-08")
   await expect(eventEditor(page).getByRole("alert")).toHaveCount(0)
   await expect(downloadButton(page)).toBeEnabled()
+
+  await eventEditor(page).getByRole("button", { name: "刪除 2026-12-01 這一天" }).click()
+  await expect(eventEditor(page).getByLabel("第 1 天的日期")).toBeFocused()
+  await eventEditor(page).getByRole("button", { name: "刪除 2026-12-08 這一天" }).click()
+  await expect(eventEditor(page).getByRole("button", { name: "新增日期" })).toBeFocused()
 })
 
 test("下載的 reminders.json：活動寫在 events，dates 依日期排序", async ({ page }) => {
@@ -993,5 +998,6 @@ test("貼上公告：沒有日期時顯示說明、不能套用", async ({ page 
   const dialog = page.getByRole("dialog", { name: "貼上活動公告" })
   await dialog.getByRole("textbox").fill("沒有日期的文字")
   await expect(dialog.getByRole("alert")).toContainText("沒有找到日期")
+  await expect(dialog.getByRole("textbox")).toHaveAttribute("aria-describedby", await dialog.getByRole("alert").getAttribute("id") as string)
   await expect(dialog.getByRole("button", { name: "套用" })).toBeDisabled()
 })
