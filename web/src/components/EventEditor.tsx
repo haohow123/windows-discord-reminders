@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentProps } from "react"
+import { useEffect, useId, useState, type ComponentProps } from "react"
 import { ClipboardPaste, Plus, Trash2, X } from "lucide-react"
 import { cn } from "cn"
 import {
@@ -19,6 +19,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { eventErrors, newId, parseAnnouncement, shortDate, type DraftEvent, type DraftEventDate, type DraftGroup } from "@/lib/model"
 import { formatDate, parseDate, type LocalNow } from "@/lib/reminders"
 import { TimeSelect } from "./Editor"
+import { blockEnter, joinLines, useAutoHeight } from "./oneLine"
 
 interface Props {
   group: DraftGroup
@@ -102,13 +103,7 @@ function PasteAnnouncement({ now, onApply }: { now: LocalNow; onApply: (dates: {
 }
 
 function NoteField({ value, onValueChange, ...props }: Omit<ComponentProps<"textarea">, "value" | "onChange"> & { value: string; onValueChange: (v: string) => void }) {
-  const ref = useRef<HTMLTextAreaElement>(null)
-  useLayoutEffect(() => {
-    const el = ref.current
-    if (!el) return
-    el.style.height = "auto"
-    el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`
-  }, [value])
+  const ref = useAutoHeight(value)
   return (
     <Textarea
       {...props}
@@ -119,11 +114,8 @@ function NoteField({ value, onValueChange, ...props }: Omit<ComponentProps<"text
       enterKeyHint="done"
       placeholder="這天的內容（選填）"
       value={value}
-      onChange={(e) => onValueChange(e.target.value.replace(/[\r\n]+/g, "、"))}
-      onKeyDown={(e) => {
-        // 內容存成一行；注音、倉頡選字時的 Enter 不能擋（Safari 要靠 keyCode 229 判斷）
-        if (e.key === "Enter" && !e.nativeEvent.isComposing && e.keyCode !== 229) e.preventDefault()
-      }}
+      onChange={(e) => onValueChange(joinLines(e.target.value, "、"))}
+      onKeyDown={blockEnter}
       className="min-h-9 min-w-40 flex-1 resize-none py-1.5 md:text-sm"
     />
   )
@@ -131,7 +123,7 @@ function NoteField({ value, onValueChange, ...props }: Omit<ComponentProps<"text
 
 export function EventEditor({ group, event, now, onChange, onDelete, focusName }: Props) {
   const nameId = useId()
-  const nameRef = useRef<HTMLInputElement>(null)
+  const nameRef = useAutoHeight(event.name)
   useEffect(() => {
     if (focusName) nameRef.current?.select()
   }, [])
@@ -168,18 +160,21 @@ export function EventEditor({ group, event, now, onChange, onDelete, focusName }
           <span className="max-w-[45%] min-w-0 shrink-0 truncate text-gold" aria-hidden>
             【{group.name || "群組"}】
           </span>
-          <input
+          <textarea
             id={nameId}
             ref={nameRef}
+            rows={1}
+            enterKeyHint="done"
             value={event.name}
-            onChange={(e) => onChange({ name: e.target.value })}
+            onChange={(e) => onChange({ name: joinLines(e.target.value, " ") })}
+            onKeyDown={blockEnter}
             aria-invalid={Boolean(errors.name) || undefined}
             aria-describedby={describedBy("name")}
             name="event-name"
             autoComplete="off"
             spellCheck={false}
             placeholder="例如 星期天楓之谷…"
-            className="min-w-0 flex-1 border-b-2 border-dashed border-rim-bright bg-transparent pb-0.5 outline-none placeholder:text-text-dim focus:border-gold aria-invalid:border-destructive"
+            className="min-w-0 flex-1 resize-none overflow-hidden border-b-2 border-dashed border-rim-bright bg-transparent pb-0.5 outline-none placeholder:text-text-dim focus:border-gold aria-invalid:border-destructive"
           />
         </div>
       </div>

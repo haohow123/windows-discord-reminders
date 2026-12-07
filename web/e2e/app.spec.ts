@@ -1026,6 +1026,23 @@ test("活動內容會換行顯示全文，不能輸入換行", async ({ page }, 
   await expect(short).toHaveValue("A、B、C")
 })
 
+test("提醒名稱太長時換行顯示全文，不能輸入換行", async ({ page }) => {
+  await open(page, /週王/)
+  const name = editor(page).getByRole("textbox", { name: "提醒名稱" })
+  const oneLine = (await name.boundingBox())!.height
+  const long = "很長的提醒名稱".repeat(8)
+  await name.fill(long)
+  await expect(name).toHaveValue(long)
+  expect((await name.boundingBox())!.height).toBeGreaterThan(oneLine * 1.5)
+  const box = await name.evaluate((el: HTMLTextAreaElement) => ({ scroll: el.scrollHeight, client: el.clientHeight }))
+  expect(box.scroll).toBeLessThanOrEqual(box.client + 1)
+  await name.press("End")
+  await name.press("Enter")
+  await expect(name).toHaveValue(long)
+  await name.fill(["A", "B"].join(String.fromCharCode(10)))
+  await expect(name).toHaveValue("A B")
+})
+
 test("貼上公告：沒有日期時顯示說明、不能套用", async ({ page }) => {
   await addEvent(page)
   await eventEditor(page).getByRole("button", { name: "貼上公告" }).click()
