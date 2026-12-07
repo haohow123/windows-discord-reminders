@@ -569,15 +569,26 @@ export interface DueReminder {
   group: string
   name: string
   role?: string
+  note?: string
 }
 
 export function dueReminders(config: ReminderConfig, day: number, time: string): DueReminder[] {
+  const dayText = formatDate(day)
   const result: DueReminder[] = []
+  const withRole = (group: ReminderGroup, name: string, note?: string): DueReminder => ({
+    group: group.name,
+    name,
+    ...(group.role === undefined ? {} : { role: group.role }),
+    ...(note === undefined ? {} : { note }),
+  })
+  for (const group of config.groups) {
+    for (const event of group.events ?? []) {
+      if (event.time === time && Object.hasOwn(event.dates, dayText)) result.push(withRole(group, event.name, event.dates[dayText]))
+    }
+  }
   for (const group of config.groups) {
     for (const item of group.items) {
-      if (item.time === time && isDue(item, day)) {
-        result.push(group.role === undefined ? { group: group.name, name: item.name } : { group: group.name, name: item.name, role: group.role })
-      }
+      if (item.time === time && isDue(item, day)) result.push(withRole(group, item.name))
     }
   }
   return result
@@ -588,7 +599,7 @@ export function reminderRoles(reminders: DueReminder[]): string[] {
 }
 
 export function formatBatch(reminders: DueReminder[]): string {
-  const lines = reminders.map((r) => `【${r.group}】${r.name}`)
+  const lines = reminders.map((r) => `【${r.group}】${r.name}${r.note ? `：${r.note}` : ""}`)
   const roles = reminderRoles(reminders)
   if (roles.length > 0) lines.unshift(roles.map((id) => `<@&${id}>`).join(" "))
   return lines.join("\n")

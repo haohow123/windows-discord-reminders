@@ -43,5 +43,15 @@
     ],
     "roles": ["123456789012345678"],
     "message": "<@&123456789012345678>\n【楓之谷】A\n【原神】B"
+  },
+  {
+    "label": "a note follows the name after a full-width colon, an empty note does not",
+    "reminders": [
+      { "group": "楓之谷", "name": "活動", "note": "經驗值3倍" },
+      { "group": "楓之谷", "name": "空內容", "note": "" },
+      { "group": "楓之谷", "name": "提醒" }
+    ],
+    "roles": [],
+    "message": "【楓之谷】活動：經驗值3倍\n【楓之谷】空內容\n【楓之谷】提醒"
   }
 ]

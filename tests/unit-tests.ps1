@@ -220,11 +220,21 @@ try {
         Assert-True (@($cases).Count -ge 5) 'no cases'
         foreach ($c in $cases) {
             $r = @($c.reminders | ForEach-Object {
-                [pscustomobject]@{ Group = $_.group; Name = $_.name; Role = $(if ($_.PSObject.Properties.Name -contains 'role') { $_.role } else { $null }) }
+                [pscustomobject]@{ Group = $_.group; Name = $_.name; Role = $(if ($_.PSObject.Properties.Name -contains 'role') { $_.role } else { $null }); Note = $(if ($_.PSObject.Properties.Name -contains 'note') { $_.note } else { $null }) }
             })
             $roles = (@(Get-ReminderRoles -Reminders $r) -join ',')
             if ($roles -cne (@($c.roles) -join ',')) { throw "$($c.label): roles expected [$(@($c.roles) -join ',')] but got [$roles]" }
             $msg = Format-ReminderBatch -Reminders $r
+            if ($msg -cne $c.message) { throw "$($c.label): message expected [$($c.message)] but got [$msg]" }
+        }
+    }
+    Test-Case 'batch cases' {
+        $cases = Get-Content -LiteralPath (Join-Path $here 'batch-cases.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+        Assert-True (@($cases).Count -gt 0) 'no cases'
+        foreach ($c in $cases) {
+            $d = [datetime]::ParseExact($c.date, 'yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
+            $r = @(Get-DueReminders -Config $c.config -Date $d -Time $c.time)
+            $msg = if ($r.Count -gt 0) { Format-ReminderBatch -Reminders $r } else { '' }
             if ($msg -cne $c.message) { throw "$($c.label): message expected [$($c.message)] but got [$msg]" }
         }
     }

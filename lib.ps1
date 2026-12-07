@@ -163,7 +163,7 @@ function Test-ReminderEvent {
     }
 }
 
-$script:WebhookUrlPattern ='^(https://((ptb|canary)\.)?(discord|discordapp)\.com/api/(v[0-9]+/)?webhooks/[0-9]+/[A-Za-z0-9_-]+|http://127\.0\.0\.1:[0-9]+/[^\s]*)\z'
+$script:WebhookUrlPattern = '^(https://((ptb|canary)\.)?(discord|discordapp)\.com/api/(v[0-9]+/)?webhooks/[0-9]+/[A-Za-z0-9_-]+|http://127\.0\.0\.1:[0-9]+/[^\s]*)\z'
 
 function Test-WebhookUrl {
     param([AllowNull()]$Value)
@@ -379,10 +379,19 @@ function Get-ReminderStartDay {
 
 function Get-DueReminders {
     param([Parameter(Mandatory)]$Config, [Parameter(Mandatory)][datetime]$Date, [Parameter(Mandatory)][string]$Time)
+    $dayText = $Date.ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
+    foreach ($group in @($Config.groups)) {
+        foreach ($event in $group.events) {
+            $entry = $event.dates.PSObject.Properties[$dayText]
+            if ($event.time -ceq $Time -and $entry) {
+                [pscustomobject]@{ Group = $group.name; Name = $event.name; Role = $group.role; Note = $entry.Value }
+            }
+        }
+    }
     foreach ($group in @($Config.groups)) {
         foreach ($item in @($group.items)) {
             if ($item.time -ceq $Time -and (Test-ReminderDue -Item $item -Date $Date)) {
-                [pscustomobject]@{ Group = $group.name; Name = $item.name; Role = $group.role }
+                [pscustomobject]@{ Group = $group.name; Name = $item.name; Role = $group.role; Note = $null }
             }
         }
     }
@@ -415,7 +424,7 @@ function Format-RoleTags {
 
 function Format-ReminderBatch {
     param([Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Reminders)
-    $lines = @($Reminders | ForEach-Object { "【$($_.Group)】$($_.Name)" })
+    $lines = @($Reminders | ForEach-Object { "【$($_.Group)】$($_.Name)" + $(if ($_.Note) { "：$($_.Note)" } else { '' }) })
     $tags = Format-RoleTags -Roles (Get-ReminderRoles -Reminders $Reminders)
     if ($tags) { $lines = @($tags) + $lines }
     return ($lines -join "`n")
