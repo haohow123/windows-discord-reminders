@@ -113,7 +113,7 @@ export function blankItem(now: LocalNow, overrides: Partial<DraftItem> = {}): Dr
 }
 
 export function blankEvent(now: LocalNow, name: string): DraftEvent {
-  return { id: newId(), name, time: "00:00", dates: [{ id: newId(), date: formatDate(now.day), note: "" }] }
+  return { id: newId(), name, time: "00:00", dates: [{ id: newId(), date: formatDate(now.day + 1), note: "" }] }
 }
 
 export const presetConfig = preset as ReminderConfig
@@ -261,9 +261,9 @@ export function eventErrors(e: DraftEvent, group: DraftGroup): Record<string, st
 export function parseAnnouncement(text: string, now: LocalNow): { dates: { date: string; note: string }[] } | { error: string } {
   const entries: { month: number; day: number; lines: string[] }[] = []
   for (const raw of text.split(/\r\n|\r|\n/)) {
-    const line = trimName(raw)
+    const line = trimName(raw.replace(/[\x00-\x1F]+/g, " "))
     if (line === "") continue
-    const m = /^(\d{1,2})\/(\d{1,2})$/.exec(line)
+    const m = /^(\d{1,2})\/(\d{1,2})\s*(?:[（(][^）)]*[）)])?$/.exec(line)
     if (m) entries.push({ month: Number(m[1]), day: Number(m[2]), lines: [] })
     else entries.at(-1)?.lines.push(line)
   }

@@ -73,8 +73,8 @@ function PasteAnnouncement({ now, onApply }: { now: LocalNow; onApply: (dates: {
           ) : null}
           {dates ? (
             <ol aria-label="拆好的日期" className="flex max-h-48 flex-col gap-1 overflow-auto text-sm">
-              {dates.map((d) => (
-                <li key={d.date} className="break-words">
+              {dates.map((d, i) => (
+                <li key={i} className="break-words">
                   <span className="font-display font-semibold text-mint tabular-nums">{shortDate(parseDate(d.date)!)}</span> {d.note}
                 </li>
               ))}

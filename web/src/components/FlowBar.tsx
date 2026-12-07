@@ -106,6 +106,7 @@ export function FlowBar({ draft, onImport, onReset, onChangeWebhook }: Props) {
   const json = configToJson(config)
   const errors = exportErrors(draft)
   const count = config.groups.reduce((n, g) => n + g.items.length, 0)
+  const eventCount = config.groups.reduce((n, g) => n + (g.events?.length ?? 0), 0)
   const broken = draft.groups.reduce((n, g) => n + g.items.filter((i) => hasErrors(fieldErrors(i, g.items))).length, 0)
 
   const brokenEvents = draft.groups.reduce((n, g) => n + g.events.filter((e) => hasErrors(eventErrors(e, g))).length, 0)
@@ -208,9 +209,10 @@ export function FlowBar({ draft, onImport, onReset, onChangeWebhook }: Props) {
         <Step n={2} title="修改">
           <p className="mt-1 text-sm text-text-dim">在下面的清單新增、修改或刪除提醒。</p>
           <p className="mt-3 text-sm">
-            會寫進 reminders.json：<span className="font-display text-lg font-semibold text-gold tabular-nums">{count}</span> 個提醒
+            會寫進 reminders.json：<span className="font-display text-lg font-semibold text-gold tabular-nums">{count}</span> 個提醒{eventCount > 0 ? `、${eventCount} 個活動` : ""}
           </p>
           {broken > 0 ? <p className="mt-1 text-sm font-medium text-destructive">有 {broken} 個提醒要修正</p> : null}
+          {brokenEvents > 0 ? <p className="mt-1 text-sm font-medium text-destructive">有 {brokenEvents} 個活動要修正</p> : null}
         </Step>
 
         <Step n={3} title="下載並安裝">

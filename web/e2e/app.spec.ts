@@ -900,7 +900,7 @@ test("活動日期空白或重複：欄位旁說明、不能下載，步驟 3 �
   await expect(downloadButton(page)).toBeDisabled()
   await expect(flow(page)).toContainText("還有 1 個活動要修正")
 
-  await eventEditor(page).getByLabel("第 2 天的日期").fill("2026-12-01")
+  await eventEditor(page).getByLabel("第 2 天的日期").fill("2026-12-02")
   await expect(eventEditor(page).getByRole("alert")).toContainText("這個日期重複了")
   await expect(flow(page)).toContainText("還有 1 個活動要修正")
 
@@ -908,7 +908,7 @@ test("活動日期空白或重複：欄位旁說明、不能下載，步驟 3 �
   await expect(eventEditor(page).getByRole("alert")).toHaveCount(0)
   await expect(downloadButton(page)).toBeEnabled()
 
-  await eventEditor(page).getByRole("button", { name: "刪除 2026-12-01 這一天" }).click()
+  await eventEditor(page).getByRole("button", { name: "刪除 2026-12-02 這一天" }).click()
   await expect(eventEditor(page).getByLabel("第 1 天的日期")).toBeFocused()
   await eventEditor(page).getByRole("button", { name: "刪除 2026-12-08 這一天" }).click()
   await expect(eventEditor(page).getByRole("button", { name: "新增日期" })).toBeFocused()
@@ -933,6 +933,8 @@ test("匯入有 events 的檔案：活動列出現，內容保留", async ({ pag
   await expect(eventRows(page)).toHaveCount(1)
   await expect(eventRows(page)).toContainText("星期天楓之谷")
   await expect(eventRows(page)).toContainText("活動 22:00 · 2 天")
+  await expect(list(page)).toContainText("、1 個活動")
+  await expect(flow(page)).toContainText("個提醒、1 個活動")
   await list(page).getByRole("button", { name: /^星期天楓之谷/ }).click()
   await expect(eventEditor(page).getByLabel("第 1 天的內容")).toHaveValue("經驗值3倍")
   await expect(eventEditor(page).getByLabel("第 2 天的內容")).toHaveValue("掉寶2倍")

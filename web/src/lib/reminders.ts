@@ -348,12 +348,13 @@ export function validateEvent(event: JsonObject, prefix: string, errors: string[
     return
   }
   for (const key of keys) {
-    if (parseDate(key) === null) errors.push(`${prefix}：dates 的 ${key} 不是 yyyy-MM-dd 日期`)
+    const shown = shownKey(dates, key)
+    if (parseDate(key) === null) errors.push(`${prefix}：dates 的 ${shown} 不是 yyyy-MM-dd 日期`)
     const text = dates[key]
     if (typeof text !== "string") {
-      errors.push(`${prefix}：${key} 的內容必須是字串`)
+      errors.push(`${prefix}：${shown} 的內容必須是字串`)
     } else if (CONTROL_CHARS.test(text)) {
-      errors.push(`${prefix}：${key} 的內容不可包含控制字元（換行、tab 等）`)
+      errors.push(`${prefix}：${shown} 的內容不可包含控制字元（換行、tab 等）`)
     }
   }
 }

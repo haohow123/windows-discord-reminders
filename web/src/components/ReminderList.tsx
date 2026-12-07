@@ -212,6 +212,7 @@ function RowLabel({ item, broken }: { item: DraftItem; broken: boolean }) {
 export function ReminderList(props: Props) {
   const { draft, selected, now } = props
   const total = draft.groups.reduce((n, g) => n + g.items.length, 0)
+  const eventTotal = draft.groups.reduce((n, g) => n + g.events.length, 0)
   const listRef = useRef<HTMLDivElement>(null)
   const focusLater = (selector: string) =>
     requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector<HTMLElement>(selector)?.focus()))
@@ -229,7 +230,7 @@ export function ReminderList(props: Props) {
       icon={ScrollText}
       actions={
         <span className="font-display text-sm text-text-dim tabular-nums">
-          共 {total} 個提醒
+          共 {total} 個提醒{eventTotal > 0 ? `、${eventTotal} 個活動` : ""}
         </span>
       }
     >

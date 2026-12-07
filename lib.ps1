@@ -112,26 +112,26 @@ function Test-ReminderItem {
 }
 
 function Test-ReminderEvent {
-    param([Parameter(Mandatory)]$Event, [Parameter(Mandatory)][string]$Prefix, [Parameter(Mandatory)]$Errors)
+    param([Parameter(Mandatory)]$Evt, [Parameter(Mandatory)][string]$Prefix, [Parameter(Mandatory)]$Errors)
     $inv = [Globalization.CultureInfo]::InvariantCulture
     $none = [Globalization.DateTimeStyles]::None
 
-    $props = @($Event.PSObject.Properties | ForEach-Object { $_.Name })
+    $props = @($Evt.PSObject.Properties | ForEach-Object { $_.Name })
     foreach ($p in $props) {
         if ('name', 'time', 'dates' -notcontains $p) { $Errors.Add("${Prefix}：$p 不是允許的欄位") }
     }
 
     if ($props -notcontains 'name') {
         $Errors.Add("${Prefix}：name 必填")
-    } elseif ($Event.name -isnot [string] -or [string]::IsNullOrWhiteSpace($Event.name)) {
+    } elseif ($Evt.name -isnot [string] -or [string]::IsNullOrWhiteSpace($Evt.name)) {
         $Errors.Add("${Prefix}：name 必須是非空字串")
-    } elseif ($Event.name -match '[\x00-\x1F]') {
+    } elseif ($Evt.name -match '[\x00-\x1F]') {
         $Errors.Add("${Prefix}：name 不可包含控制字元（換行、tab 等）")
     }
 
     if ($props -notcontains 'time') {
         $Errors.Add("${Prefix}：time 必填")
-    } elseif ($Event.time -isnot [string] -or $Event.time -cnotmatch '^([01][0-9]|2[0-3]):[0-5][0-9]\z') {
+    } elseif ($Evt.time -isnot [string] -or $Evt.time -cnotmatch '^([01][0-9]|2[0-3]):[0-5][0-9]\z') {
         $Errors.Add("${Prefix}：time 格式必須是 HH:mm（24 小時制）")
     }
 
@@ -139,7 +139,7 @@ function Test-ReminderEvent {
         $Errors.Add("${Prefix}：dates 必填")
         return
     }
-    $dates = $Event.dates
+    $dates = $Evt.dates
     if ($dates -isnot [System.Management.Automation.PSCustomObject]) {
         $Errors.Add("${Prefix}：dates 必須是物件，例如 {`"2026-12-13`": `"內容`"}")
         return
@@ -287,21 +287,21 @@ function Test-ReminderConfig {
         $seenEvents = New-Object 'System.Collections.Generic.Dictionary[string,int]'
         for ($k = 0; $k -lt $events.Count; $k++) {
             $q = $k + 1
-            $event = $events[$k]
+            $ev = $events[$k]
             $ep = "$itemPrefix 第 $q 個活動"
-            if ($null -eq $event -or $event -isnot [System.Management.Automation.PSCustomObject]) {
+            if ($null -eq $ev -or $ev -isnot [System.Management.Automation.PSCustomObject]) {
                 $errors.Add("${ep}：必須是物件")
                 continue
             }
-            Test-ReminderEvent -Event $event -Prefix $ep -Errors $errors
-            if ($event.name -is [string] -and -not [string]::IsNullOrWhiteSpace($event.name)) {
-                if ($seenEvents.ContainsKey($event.name)) {
-                    $errors.Add("${ep}：name 與第 $($seenEvents[$event.name]) 個活動重複")
-                } elseif ($seenItems.ContainsKey($event.name)) {
-                    $errors.Add("${ep}：name 與第 $($seenItems[$event.name]) 項提醒重複")
-                    $seenEvents[$event.name] = $q
+            Test-ReminderEvent -Evt $ev -Prefix $ep -Errors $errors
+            if ($ev.name -is [string] -and -not [string]::IsNullOrWhiteSpace($ev.name)) {
+                if ($seenEvents.ContainsKey($ev.name)) {
+                    $errors.Add("${ep}：name 與第 $($seenEvents[$ev.name]) 個活動重複")
+                } elseif ($seenItems.ContainsKey($ev.name)) {
+                    $errors.Add("${ep}：name 與第 $($seenItems[$ev.name]) 項提醒重複")
+                    $seenEvents[$ev.name] = $q
                 } else {
-                    $seenEvents[$event.name] = $q
+                    $seenEvents[$ev.name] = $q
                 }
             }
         }
@@ -381,10 +381,10 @@ function Get-DueReminders {
     param([Parameter(Mandatory)]$Config, [Parameter(Mandatory)][datetime]$Date, [Parameter(Mandatory)][string]$Time)
     $dayText = $Date.ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
     foreach ($group in @($Config.groups)) {
-        foreach ($event in $group.events) {
-            $entry = $event.dates.PSObject.Properties[$dayText]
-            if ($event.time -ceq $Time -and $entry) {
-                [pscustomobject]@{ Group = $group.name; Name = $event.name; Role = $group.role; Note = $entry.Value }
+        foreach ($ev in $group.events) {
+            $entry = $ev.dates.PSObject.Properties[$dayText]
+            if ($ev.time -ceq $Time -and $entry) {
+                [pscustomobject]@{ Group = $group.name; Name = $ev.name; Role = $group.role; Note = $entry.Value }
             }
         }
     }

@@ -414,10 +414,10 @@ describe("活動", () => {
   })
   const draftOf = (g: DraftGroup): Draft => ({ source: { kind: "preset" }, groups: [g] })
 
-  it("blankEvent：00:00、一列今天的日期", () => {
+  it("blankEvent：00:00、一列明天的日期", () => {
     const e = blankEvent(now, "活動")
     expect(e).toMatchObject({ name: "活動", time: "00:00" })
-    expect(e.dates).toMatchObject([{ date: "2026-12-01", note: "" }])
+    expect(e.dates).toMatchObject([{ date: "2026-12-02", note: "" }])
   })
 
   it("toEvent：名稱 trim、日期排序", () => {
@@ -503,6 +503,16 @@ describe("活動", () => {
 
     it("只有 U+00A0 的行跳過", () => {
       expect(parseAnnouncement(`12/13\n${nbsp}\nA\n${nbsp}B${nbsp}`, at1207)).toEqual({ dates: [{ date: "2026-12-13", note: "A、B" }] })
+    })
+
+    it("日期行可以帶星期", () => {
+      for (const d of ["12/13（日）", "12/13 (日)", "12/13(日)"]) {
+        expect(parseAnnouncement(`${d}\nA`, at1207)).toEqual({ dates: [{ date: "2026-12-13", note: "A" }] })
+      }
+    })
+
+    it("內容行的控制字元換成空白", () => {
+      expect(parseAnnouncement("12/13\nA\tB\t\n\tC", at1207)).toEqual({ dates: [{ date: "2026-12-13", note: "A B、C" }] })
     })
 
     it("錯誤", () => {

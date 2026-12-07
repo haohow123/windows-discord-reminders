@@ -672,6 +672,14 @@
   ]
  },
  {
+  "label": "event dates key keeps original case",
+  "json": "{\"groups\":[{\"name\":\"g\",\"items\":[],\"events\":[{\"name\":\"e\",\"time\":\"09:00\",\"dates\":{\"Dec-13\":1}}]}]}",
+  "errors": [
+   "g 第 1 個活動：dates 的 Dec-13 不是 yyyy-MM-dd 日期",
+   "g 第 1 個活動：Dec-13 的內容必須是字串"
+  ]
+ },
+ {
   "label": "event content number",
   "json": "{\"groups\":[{\"name\":\"g\",\"items\":[],\"events\":[{\"name\":\"e\",\"time\":\"09:00\",\"dates\":{\"2026-12-13\":3}}]}]}",
   "errors": [
