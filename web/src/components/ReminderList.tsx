@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input"
 import { describeItem, eventErrors, fieldErrors, hasErrors, roleError, type Draft, type DraftEvent, type DraftItem } from "@/lib/model"
 import { isBlank, MAX_GROUP_NAME, type LocalNow } from "@/lib/reminders"
 import { ItemEditor } from "./Editor"
+import { CharCount } from "./CharCount"
 import { EventEditor } from "./EventEditor"
 import { Panel } from "./Panel"
 
@@ -105,7 +106,7 @@ function GroupName({
             setError(null)
           }}
           aria-invalid={error !== null || undefined}
-          aria-describedby={error ? `${inputId}-error` : undefined}
+          aria-describedby={error ? `${inputId}-count ${inputId}-error` : `${inputId}-count`}
           onBlur={() => {
             if (!cancelled.current) finish(true, false)
           }}
@@ -126,6 +127,7 @@ function GroupName({
         <span className="text-gold" aria-hidden>
           】
         </span>
+        <CharCount id={`${inputId}-count`} count={text.trim().length} max={MAX_GROUP_NAME} />
         {error ? (
           <span id={`${inputId}-error`} role="alert" className="text-xs font-normal text-destructive">
             {error}

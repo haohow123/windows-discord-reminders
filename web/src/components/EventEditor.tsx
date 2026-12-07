@@ -17,7 +17,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { eventErrors, newId, parseAnnouncement, shortDate, type DraftEvent, type DraftEventDate, type DraftGroup } from "@/lib/model"
-import { formatDate, parseDate, type LocalNow } from "@/lib/reminders"
+import { MAX_NAME, MAX_NOTE, formatDate, parseDate, trimName, type LocalNow } from "@/lib/reminders"
+import { CharCount } from "./CharCount"
 import { TimeSelect } from "./Editor"
 
 interface Props {
@@ -108,11 +109,12 @@ export function EventEditor({ group, event, now, onChange, onDelete, focusName }
     if (focusName) nameRef.current?.select()
   }, [])
   const errorsId = useId()
+  const countId = useId()
   const [confirmDelete, setConfirmDelete] = useState(false)
 
   const errors = eventErrors(event, group)
   const errorList = [...new Set(Object.values(errors))]
-  const describedBy = (key: string) => (errors[key] ? errorsId : undefined)
+  const describedBy = (key: string, ...ids: string[]) => [...ids, errors[key] ? errorsId : ""].filter(Boolean).join(" ") || undefined
 
   const changeDate = (id: string, patch: Partial<DraftEventDate>) =>
     onChange({ dates: event.dates.map((d) => (d.id === id ? { ...d, ...patch } : d)) })
@@ -133,9 +135,12 @@ export function EventEditor({ group, event, now, onChange, onDelete, focusName }
   return (
     <section aria-label="編輯活動" className="flex flex-col gap-4 rounded-lg border border-rim bg-ink/60 p-4">
       <div className="flex flex-col gap-1">
-        <label htmlFor={nameId} className="text-sm text-text-dim">
-          活動名稱
-        </label>
+        <div className="flex items-baseline justify-between gap-2">
+          <label htmlFor={nameId} className="text-sm text-text-dim">
+            活動名稱
+          </label>
+          <CharCount id={countId} count={trimName(event.name).length} max={MAX_NAME} />
+        </div>
         <div className="flex min-w-0 flex-1 items-baseline text-lg font-bold">
           <span className="max-w-[45%] min-w-0 shrink-0 truncate text-gold" aria-hidden>
             【{group.name || "群組"}】
@@ -146,7 +151,7 @@ export function EventEditor({ group, event, now, onChange, onDelete, focusName }
             value={event.name}
             onChange={(e) => onChange({ name: e.target.value })}
             aria-invalid={Boolean(errors.name) || undefined}
-            aria-describedby={describedBy("name")}
+            aria-describedby={describedBy("name", countId)}
             name="event-name"
             autoComplete="off"
             spellCheck={false}
@@ -177,17 +182,20 @@ export function EventEditor({ group, event, now, onChange, onDelete, focusName }
               aria-describedby={describedBy(`date:${d.id}`)}
               className={cn(smallSlot, "w-auto")}
             />
-            <Input
-              aria-label={`第 ${i + 1} 天的內容`}
-              autoComplete="off"
-              spellCheck={false}
-              placeholder="這天的內容（選填）"
-              value={d.note}
-              onChange={(e) => changeDate(d.id, { note: e.target.value })}
-              aria-invalid={Boolean(errors[`note:${d.id}`]) || undefined}
-              aria-describedby={describedBy(`note:${d.id}`)}
-              className="h-9 min-w-40 flex-1 md:text-sm"
-            />
+            <div className="flex min-w-40 flex-1 flex-col items-end gap-0.5">
+              <Input
+                aria-label={`第 ${i + 1} 天的內容`}
+                autoComplete="off"
+                spellCheck={false}
+                placeholder="這天的內容（選填）"
+                value={d.note}
+                onChange={(e) => changeDate(d.id, { note: e.target.value })}
+                aria-invalid={Boolean(errors[`note:${d.id}`]) || undefined}
+                aria-describedby={describedBy(`note:${d.id}`, `${countId}-${d.id}`)}
+                className="h-9 md:text-sm"
+              />
+              <CharCount id={`${countId}-${d.id}`} count={d.note.length} max={MAX_NOTE} />
+            </div>
             <Button
               variant="ghost"
               size="icon-sm"
