@@ -3,6 +3,7 @@ import { FlowBar } from "@/components/FlowBar"
 import { ReminderList, type Selection } from "@/components/ReminderList"
 import { UpcomingPanel } from "@/components/UpcomingPanel"
 import {
+  blankEvent,
   blankItem,
   fromConfig,
   keepWebhook,
@@ -14,6 +15,7 @@ import {
   shortDate,
   upcomingBatches,
   type Draft,
+  type DraftEvent,
   type DraftItem,
 } from "@/lib/model"
 import { localNow, type LocalNow } from "@/lib/reminders"
@@ -88,6 +90,24 @@ export function App() {
     setSelected(null)
   }
 
+  const addEvent = (groupId: string) => {
+    const g = draft.groups.find((x) => x.id === groupId)
+    if (!g) return
+    const created = blankEvent(now, uniqueName("新活動", [...g.items, ...g.events].map((x) => x.name)))
+    updateGroups((gs) => gs.map((x) => (x.id === groupId ? { ...x, events: [...x.events, created] } : x)))
+    setSelected({ groupId, itemId: created.id, focusName: true })
+  }
+
+  const updateEvent = (groupId: string, eventId: string, patch: Partial<DraftEvent>) =>
+    updateGroups((gs) =>
+      gs.map((g) => (g.id === groupId ? { ...g, events: g.events.map((e) => (e.id === eventId ? { ...e, ...patch } : e)) } : g)),
+    )
+
+  const deleteEvent = (groupId: string, eventId: string) => {
+    updateGroups((gs) => gs.map((g) => (g.id === groupId ? { ...g, events: g.events.filter((e) => e.id !== eventId) } : g)))
+    setSelected(null)
+  }
+
   const addGroup = () => {
     const name = uniqueName("新群組", draft.groups.map((g) => g.name))
     const created = blankItem(now, { name: "新提醒" })
@@ -142,6 +162,9 @@ export function App() {
           onDuplicateItem={duplicateItem}
           newGroupId={newGroupId}
           onAddItem={addItem}
+          onAddEvent={addEvent}
+          onChangeEvent={updateEvent}
+          onDeleteEvent={deleteEvent}
           onAddGroup={addGroup}
           onRenameGroup={(id, name) => updateGroups((gs) => gs.map((g) => (g.id === id ? { ...g, name } : g)))}
           onDeleteGroup={(id) => updateGroups((gs) => gs.filter((g) => g.id !== id))}

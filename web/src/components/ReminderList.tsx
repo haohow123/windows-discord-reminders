@@ -1,12 +1,13 @@
 import { useEffect, useId, useRef, useState } from "react"
-import { FolderPlus, Pencil, Plus, ScrollText, Trash2 } from "lucide-react"
+import { CalendarPlus, FolderPlus, Pencil, Plus, ScrollText, Trash2 } from "lucide-react"
 import { cn } from "cn"
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { describeItem, fieldErrors, hasErrors, roleError, type Draft, type DraftItem } from "@/lib/model"
+import { describeItem, eventErrors, fieldErrors, hasErrors, roleError, type Draft, type DraftEvent, type DraftItem } from "@/lib/model"
 import { isBlank, type LocalNow } from "@/lib/reminders"
 import { ItemEditor } from "./Editor"
+import { EventEditor } from "./EventEditor"
 import { Panel } from "./Panel"
 
 export interface Selection {
@@ -24,6 +25,9 @@ interface Props {
   onDeleteItem: (groupId: string, itemId: string) => void
   onDuplicateItem: (groupId: string, itemId: string) => void
   onAddItem: (groupId: string) => void
+  onAddEvent: (groupId: string) => void
+  onChangeEvent: (groupId: string, eventId: string, patch: Partial<DraftEvent>) => void
+  onDeleteEvent: (groupId: string, eventId: string) => void
   onAddGroup: () => void
   onRenameGroup: (groupId: string, name: string) => void
   onDeleteGroup: (groupId: string) => void
@@ -214,7 +218,7 @@ export function ReminderList(props: Props) {
 
   useEffect(() => {
     if (!selected) return
-    const row = listRef.current?.querySelector(`[data-item-id="${selected.itemId}"]`)
+    const row = listRef.current?.querySelector(`[data-item-id="${selected.itemId}"], [data-event-id="${selected.itemId}"]`)
     const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches
     row?.scrollIntoView({ block: "nearest", behavior: smooth ? "smooth" : "auto" })
   }, [selected])
@@ -248,7 +252,11 @@ export function ReminderList(props: Props) {
                   <Plus data-icon="inline-start" />
                   新增提醒
                 </Button>
-                {group.items.length === 0 ? (
+                <Button variant="ghost" size="sm" data-add-event={group.id} onClick={() => props.onAddEvent(group.id)}>
+                  <CalendarPlus data-icon="inline-start" />
+                  新增活動
+                </Button>
+                {group.items.length === 0 && group.events.length === 0 ? (
                   <Button
                     variant="ghost"
                     size="icon-sm"
@@ -266,11 +274,13 @@ export function ReminderList(props: Props) {
 
             <GroupRole groupName={group.name} role={group.role ?? ""} onChange={(role) => props.onChangeGroupRole(group.id, role)} />
 
-            {group.items.length === 0 ? (
+            {group.items.length === 0 && group.events.length === 0 ? (
               <p className="rounded-lg border border-dashed border-rim px-3 py-4 text-sm text-text-dim">
                 這個群組還沒有提醒。按「新增提醒」加一個，或刪掉這個群組。
               </p>
-            ) : (
+            ) : null}
+
+            {group.items.length > 0 ? (
               <Accordion
                 className="gap-1"
                 value={selected?.groupId === group.id ? [selected.itemId] : []}
@@ -319,7 +329,69 @@ export function ReminderList(props: Props) {
                   )
                 })}
               </Accordion>
-            )}
+            ) : null}
+
+            {group.events.length > 0 ? (
+              <>
+                <h3 className="mt-2 px-0.5 text-sm font-bold text-text-dim">活動</h3>
+                <Accordion
+                  className="gap-1"
+                  value={selected?.groupId === group.id ? [selected.itemId] : []}
+                  onValueChange={(value) => {
+                    const itemId = value[value.length - 1] as string | undefined
+                    props.onSelect(itemId ? { groupId: group.id, itemId } : null)
+                  }}
+                >
+                  {group.events.map((event) => {
+                    const open = selected?.itemId === event.id
+                    const broken = hasErrors(eventErrors(event, group))
+                    return (
+                      <AccordionItem
+                        key={event.id}
+                        value={event.id}
+                        data-event-id={event.id}
+                        className={cn(
+                          "relative scroll-my-4 rounded-lg border px-3 py-0.5 transition-colors",
+                          open ? "border-gold/70 bg-accent not-last:border-gold/70" : "border-transparent not-last:border-transparent hover:bg-slot",
+                        )}
+                      >
+                        {open ? <span className="absolute top-2 bottom-2 -left-px w-0.5 rounded bg-gold" aria-hidden /> : null}
+                        <AccordionTrigger className="min-w-0 py-1.5 text-base font-normal">
+                          <div className="flex min-w-0 flex-1 items-center gap-3 py-0.5">
+                            <span className="flex min-w-0 flex-1 flex-col items-start gap-0.5">
+                              <span data-row-name className="w-full truncate font-medium">
+                                {event.name || "（未命名）"}
+                              </span>
+                              <span className="font-display text-sm text-text-dim tabular-nums">
+                                活動 {event.time} · {event.dates.length} 天
+                              </span>
+                            </span>
+                            {broken ? <span className="shrink-0 text-xs font-medium text-destructive">要修正</span> : null}
+                          </div>
+                        </AccordionTrigger>
+                        <AccordionContent className="pt-1 pb-2">
+                          <EventEditor
+                            group={group}
+                            event={event}
+                            now={now}
+                            onChange={(patch) => props.onChangeEvent(group.id, event.id, patch)}
+                            onDelete={() => {
+                              const index = group.events.findIndex((e) => e.id === event.id)
+                              const neighbor = group.events[index + 1] ?? group.events[index - 1]
+                              props.onDeleteEvent(group.id, event.id)
+                              focusLater(
+                                neighbor ? `[data-event-id="${neighbor.id}"] [data-slot=accordion-trigger]` : `[data-add-event="${group.id}"]`,
+                              )
+                            }}
+                            focusName={open && selected?.focusName}
+                          />
+                        </AccordionContent>
+                      </AccordionItem>
+                    )
+                  })}
+                </Accordion>
+              </>
+            ) : null}
           </div>
         ))}
       </div>

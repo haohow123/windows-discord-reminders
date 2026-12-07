@@ -13,7 +13,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { ErrorBox } from "@/components/ErrorBox"
-import { checkConfigText, configToJson, describeSource, exportErrors, fieldErrors, hasErrors, roleError, toConfig, webhookError, type Draft, type DraftSource } from "@/lib/model"
+import { checkConfigText, configToJson, describeSource, eventErrors, exportErrors, fieldErrors, hasErrors, roleError, toConfig, webhookError, type Draft, type DraftSource } from "@/lib/model"
 import { decodeConfigBytes, type ReminderConfig } from "@/lib/reminders"
 
 const REPO = "https://github.com/haohow123/windows-discord-reminders"
@@ -108,7 +108,8 @@ export function FlowBar({ draft, onImport, onReset, onChangeWebhook }: Props) {
   const count = config.groups.reduce((n, g) => n + g.items.length, 0)
   const broken = draft.groups.reduce((n, g) => n + g.items.filter((i) => hasErrors(fieldErrors(i, g.items))).length, 0)
 
-  const brokenGroups = draft.groups.filter((g) => roleError(g.role)).length
+  const brokenEvents = draft.groups.reduce((n, g) => n + g.events.filter((e) => hasErrors(eventErrors(e, g))).length, 0)
+  const brokenGroups =draft.groups.filter((g) => roleError(g.role)).length
 
   async function readFile(file: File) {
     setImportStatus("")
@@ -215,14 +216,15 @@ export function FlowBar({ draft, onImport, onReset, onChangeWebhook }: Props) {
         <Step n={3} title="下載並安裝">
           <WebhookField webhook={draft.webhook ?? ""} onChange={onChangeWebhook} />
           <div className="mt-3">
-            <Button size="lg" onClick={download} disabled={errors.length > 0 || webhookError(draft.webhook) !== null}>
+            <Button size="lg" onClick={download} disabled={errors.length > 0 || brokenEvents > 0 || webhookError(draft.webhook) !== null}>
               <FileDown data-icon="inline-start" />
               下載 reminders.json
             </Button>
           </div>
-          {errors.length > 0 && (broken > 0 || brokenGroups > 0) ? (
+          {(errors.length > 0 || brokenEvents > 0) && (broken > 0 || brokenEvents > 0 || brokenGroups > 0) ? (
             <div role="alert" className="mt-3 flex flex-col gap-1 text-sm font-medium text-destructive">
               {broken > 0 ? <p>還有 {broken} 個提醒要修正（清單裡標「要修正」的那幾列），改好才能下載。</p> : null}
+              {brokenEvents > 0 ? <p>還有 {brokenEvents} 個活動要修正（清單裡標「要修正」的那幾列），改好才能下載。</p> : null}
               {brokenGroups > 0 ? <p>還有 {brokenGroups} 個群組的身分組 ID 要修正（群組名稱下面標紅的欄位），改好才能下載。</p> : null}
             </div>
           ) : errors.length > 0 ? (

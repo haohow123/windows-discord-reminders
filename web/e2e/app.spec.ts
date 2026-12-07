@@ -846,3 +846,152 @@ test("手機寬 320：Webhook 欄位和說明不會撐破頁面", async ({ page 
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
   await flow(page).screenshot({ path: info.outputPath("webhook-320.png") })
 })
+
+const announcementPath = fileURLToPath(new URL("../src/lib/fixtures/sunday-maple-2026-12.txt", import.meta.url))
+const eventRows = (page: Page) => list(page).locator("[data-event-id]")
+const eventEditor = (page: Page) => page.locator("[data-event-id][data-open]").getByRole("region", { name: "編輯活動" })
+const addEvent = async (page: Page) => {
+  await list(page).getByRole("button", { name: "新增活動" }).click()
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"))
+}
+const eventConfig = {
+  groups: [
+    {
+      name: "楓之谷",
+      items: [{ name: "每日任務", interval: 1, every: "day", time: "22:00" }],
+      events: [{ name: "星期天楓之谷", time: "22:00", dates: { "2026-12-13": "經驗值3倍", "2026-12-06": "掉寶2倍" } }],
+    },
+  ],
+}
+const downloaded = async (page: Page) => {
+  await fillWebhook(page)
+  const promise = page.waitForEvent("download")
+  await downloadButton(page).click()
+  return JSON.parse(readFileSync(await (await promise).path(), "utf8"))
+}
+
+test("新增活動：填名稱、時間、兩個日期和內容，預覽在同一時間排第一並顯示內容", async ({ page }, info) => {
+  await addEvent(page)
+  await eventEditor(page).getByRole("textbox", { name: "活動名稱" }).fill("星期天楓之谷")
+  await eventEditor(page).getByLabel("活動時間").fill("22:00")
+  await eventEditor(page).getByLabel("第 1 天的日期").fill("2026-12-02")
+  await eventEditor(page).getByLabel("第 1 天的內容").fill("經驗值3倍")
+  await eventEditor(page).getByRole("button", { name: "新增日期" }).click()
+  await expect(eventEditor(page).getByLabel("第 2 天的日期")).toHaveValue("2026-12-09")
+  await eventEditor(page).getByLabel("第 2 天的內容").fill("掉寶2倍")
+
+  await expect(eventRows(page)).toHaveCount(1)
+  await expect(eventRows(page)).toContainText("活動 22:00 · 2 天")
+  const batch = upcoming(page).getByRole("listitem").filter({ hasText: "明天 12/02（三） 22:00" })
+  await expect(batch.locator("div > p").first()).toHaveText("【楓之谷】星期天楓之谷：經驗值3倍")
+  await expect(list(page).locator("[data-item-id]")).toHaveCount(presetCount)
+
+  await page.screenshot({ path: info.outputPath("event-home.png"), fullPage: true })
+})
+
+test("活動日期空白或重複：欄位旁說明、不能下載，步驟 3 寫還有 1 個活動要修正", async ({ page }) => {
+  await fillWebhook(page)
+  await addEvent(page)
+  await eventEditor(page).getByRole("button", { name: "新增日期" }).click()
+  await eventEditor(page).getByLabel("第 2 天的日期").fill("")
+  await expect(eventEditor(page).getByLabel("第 2 天的日期")).toHaveAttribute("aria-invalid", "true")
+  await expect(eventEditor(page).getByRole("alert")).toContainText("選一個日期")
+  await expect(eventRows(page)).toContainText("要修正")
+  await expect(downloadButton(page)).toBeDisabled()
+  await expect(flow(page)).toContainText("還有 1 個活動要修正")
+
+  await eventEditor(page).getByLabel("第 2 天的日期").fill("2026-12-01")
+  await expect(eventEditor(page).getByRole("alert")).toContainText("這個日期重複了")
+  await expect(flow(page)).toContainText("還有 1 個活動要修正")
+
+  await eventEditor(page).getByLabel("第 2 天的日期").fill("2026-12-08")
+  await expect(eventEditor(page).getByRole("alert")).toHaveCount(0)
+  await expect(downloadButton(page)).toBeEnabled()
+})
+
+test("下載的 reminders.json：活動寫在 events，dates 依日期排序", async ({ page }) => {
+  await addEvent(page)
+  await eventEditor(page).getByRole("textbox", { name: "活動名稱" }).fill("週末活動")
+  await eventEditor(page).getByLabel("活動時間").fill("20:30")
+  await eventEditor(page).getByLabel("第 1 天的日期").fill("2026-12-13")
+  await eventEditor(page).getByLabel("第 1 天的內容").fill("後面")
+  await eventEditor(page).getByRole("button", { name: "新增日期" }).click()
+  await eventEditor(page).getByLabel("第 2 天的日期").fill("2026-12-06")
+  await eventEditor(page).getByLabel("第 2 天的內容").fill("前面")
+  const json = await downloaded(page)
+  expect(json.groups[0].events).toEqual([{ name: "週末活動", time: "20:30", dates: { "2026-12-06": "前面", "2026-12-13": "後面" } }])
+  expect(Object.keys(json.groups[0].events[0].dates)).toEqual(["2026-12-06", "2026-12-13"])
+})
+
+test("匯入有 events 的檔案：活動列出現，內容保留", async ({ page }) => {
+  await importConfig(page, "events.json", eventConfig)
+  await expect(eventRows(page)).toHaveCount(1)
+  await expect(eventRows(page)).toContainText("星期天楓之谷")
+  await expect(eventRows(page)).toContainText("活動 22:00 · 2 天")
+  await list(page).getByRole("button", { name: /^星期天楓之谷/ }).click()
+  await expect(eventEditor(page).getByLabel("第 1 天的內容")).toHaveValue("經驗值3倍")
+  await expect(eventEditor(page).getByLabel("第 2 天的內容")).toHaveValue("掉寶2倍")
+  expect((await downloaded(page)).groups[0].events).toEqual(eventConfig.groups[0]!.events)
+})
+
+test("舊的草稿（沒有 events）重新整理後仍然載入", async ({ page }) => {
+  await page.evaluate(() => {
+    const key = "windows-discord-reminders:draft:v1"
+    const draft = JSON.parse(localStorage.getItem(key)!)
+    for (const g of draft.groups) delete g.events
+    localStorage.setItem(key, JSON.stringify(draft))
+  })
+  await page.reload()
+  await expect(items(page)).toHaveCount(presetCount)
+  await expect(eventRows(page)).toHaveCount(0)
+  await addEvent(page)
+  await expect(eventRows(page)).toHaveCount(1)
+})
+
+test("群組只有活動時不顯示刪除群組鈕", async ({ page }) => {
+  await page.evaluate(() => {
+    const key = "windows-discord-reminders:draft:v1"
+    const draft = JSON.parse(localStorage.getItem(key)!)
+    const g = draft.groups[0]
+    g.items = []
+    g.events = [{ id: "e1", name: "只有活動", time: "22:00", dates: [{ id: "d1", date: "2026-12-02", note: "" }] }]
+    localStorage.setItem(key, JSON.stringify(draft))
+  })
+  await page.reload()
+  await expect(eventRows(page)).toHaveCount(1)
+  await expect(list(page).getByRole("button", { name: /^刪除群組/ })).toHaveCount(0)
+})
+
+test("貼上公告：貼官方那頁，先看到拆好的 5 天，按套用才取代日期列表", async ({ page }) => {
+  await addEvent(page)
+  const text = readFileSync(announcementPath, "utf8")
+  await eventEditor(page).getByRole("button", { name: "貼上公告" }).click()
+  const dialog = page.getByRole("dialog", { name: "貼上活動公告" })
+  await expect(dialog).toContainText("日期要單獨一行，例如 12/13；下面幾行是那天的內容。")
+  await expect(dialog.getByRole("button", { name: "套用" })).toBeDisabled()
+  await dialog.getByRole("textbox").fill(text)
+  await expect(dialog.getByRole("listitem")).toHaveCount(5)
+  await expect(dialog.getByRole("listitem").first()).toContainText("12/13（日）")
+  await expect(eventEditor(page).getByLabel("第 2 天的日期")).toHaveCount(0)
+
+  await dialog.getByRole("button", { name: "取消" }).click()
+  await expect(eventEditor(page).getByLabel(/^第 \d+ 天的日期$/)).toHaveCount(1)
+
+  await eventEditor(page).getByRole("button", { name: "貼上公告" }).click()
+  await page.getByRole("dialog", { name: "貼上活動公告" }).getByRole("textbox").fill(text)
+  await page.getByRole("dialog", { name: "貼上活動公告" }).getByRole("button", { name: "套用" }).click()
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+  await expect(eventEditor(page).getByLabel(/^第 \d+ 天的日期$/)).toHaveCount(5)
+  await expect(eventRows(page)).toContainText("5 天")
+  const json = await downloaded(page)
+  expect(Object.keys(json.groups[0].events[0].dates)).toContain("2027-01-10")
+})
+
+test("貼上公告：沒有日期時顯示說明、不能套用", async ({ page }) => {
+  await addEvent(page)
+  await eventEditor(page).getByRole("button", { name: "貼上公告" }).click()
+  const dialog = page.getByRole("dialog", { name: "貼上活動公告" })
+  await dialog.getByRole("textbox").fill("沒有日期的文字")
+  await expect(dialog.getByRole("alert")).toContainText("沒有找到日期")
+  await expect(dialog.getByRole("button", { name: "套用" })).toBeDisabled()
+})
