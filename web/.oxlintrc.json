@@ -1,0 +1,46 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["eslint", "typescript", "unicorn", "oxc", "react", "jsx-a11y"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "error"
+  },
+  "options": {
+    "typeAware": true,
+    "reportUnusedDisableDirectives": "error"
+  },
+  "jsPlugins": ["./oxlint-plugin.js"],
+  "ignorePatterns": ["dist", "test-results", "playwright-report"],
+  "rules": {
+    "repo/no-iife": "error",
+    "react/react-in-jsx-scope": "off",
+    "typescript/no-deprecated": "error",
+    "typescript/no-unsafe-type-assertion": "warn",
+    "react-hooks/exhaustive-deps": "off",
+    "jsx-a11y/label-has-associated-control": ["error", { "controlComponents": ["Checkbox"] }],
+    "unicorn/consistent-function-scoping": "off"
+  },
+  "overrides": [
+    {
+      "files": ["src/App.tsx"],
+      "rules": {
+        "react/set-state-in-effect": "warn",
+        "react/immutability": "warn",
+        "react/exhaustive-effect-dependencies": "warn"
+      }
+    },
+    {
+      "files": ["src/**/*.test.ts"],
+      "plugins": ["vitest"],
+      "rules": {
+        "vitest/expect-expect": ["error", { "assertFunctionNames": ["expect", "expectMatch"] }]
+      }
+    },
+    {
+      "files": ["src/**/*.test.ts", "e2e/**"],
+      "rules": {
+        "typescript/no-unsafe-type-assertion": "off"
+      }
+    }
+  ]
+}

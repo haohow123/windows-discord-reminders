@@ -441,7 +441,7 @@ describe("活動", () => {
     const only = toConfig(draftOf(group([ev()], [])))
     expect(only.groups).toHaveLength(1)
     expect(Object.keys(only.groups[0]!)).toEqual(["name", "items", "events"])
-    expect(Object.keys(toConfig(draftOf(group([ev()], [], "12345678901234567")))!.groups[0]!)).toEqual(["name", "role", "items", "events"])
+    expect(Object.keys(toConfig(draftOf(group([ev()], [], "12345678901234567"))).groups[0]!)).toEqual(["name", "role", "items", "events"])
     expect(Object.keys(toConfig(draftOf(group([]))).groups[0]!)).toEqual(["name", "items"])
   })
 

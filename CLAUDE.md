@@ -16,6 +16,7 @@
 - 語言：變數、函式、commit 訊息、PR 說明用英文；畫面文字、錯誤訊息、測試名稱用繁體中文。（無自動檢查）
 - 格式：TypeScript 不加分號、用雙引號、縮排 2 格；PowerShell 縮排 4 格。（無自動檢查）
 - 程式碼裡不要打 `\u` 轉義。看不見的字元用 `String.fromCharCode` 產生，不然編輯工具可能把它變成真的字元。（無自動檢查）
+- lint 的特例用 `oxlint-disable-next-line 規則 -- 原因` 跳過單行，不要整條關掉。（無自動檢查）
 - 不輕易加新套件，優先用專案裡已有的 shadcn/base-ui 元件。`web/src/lib/` 放純邏輯，`web/src/components/` 放畫面。（無自動檢查）
 - `web/src/lib/reminders.ts` 是 `lib.ps1` 規則的 TypeScript 版，錯誤訊息一字不差。改其中一邊的規則時，兩邊要一起改，並在 `tests/` 的 `*-cases.json` 加案例。（兩邊共用這些案例跑測試）
 
@@ -47,4 +48,4 @@ main 有分支保護，所有修改都透過 PR。
 - 單元測試：`powershell -NoProfile -ExecutionPolicy Bypass -File tests\unit-tests.ps1`
 - 整合測試：`powershell -NoProfile -ExecutionPolicy Bypass -File tests\integration-tests.ps1`。會在工作排程器建立再刪除 `\windows-discord-reminders-test\`；跑完要確認這個資料夾已經不在了。
 - 測試只能用假的 webhook（`http://127.0.0.1:9/`）和暫存的設定、log、快照路徑，不能讀本機的 reminders.json 和 reminders.installed.json。
-- 網頁（`web/`）：`npm run typecheck`、`npm test`（vitest）、`npm run test:e2e`（Playwright，用自己下載的 Chromium，不要用使用者正在用的瀏覽器）。
+- 網頁（`web/`）：`npm run typecheck`、`npm run lint`（oxlint，設定在 `web/.oxlintrc.json`）、`npm test`（vitest）、`npm run test:e2e`（Playwright，用自己下載的 Chromium，不要用使用者正在用的瀏覽器）。

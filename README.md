@@ -151,6 +151,7 @@ cd web
 npm ci
 npm run dev                         # 本機開發
 npm run typecheck                   # 型別檢查
+npm run lint                        # 程式碼檢查（oxlint）
 npm test                            # 規則測試（vitest）
 npx playwright install chromium     # 第一次跑瀏覽器測試前，下載測試用的 Chromium
 npm run test:e2e                    # 瀏覽器測試（Playwright）

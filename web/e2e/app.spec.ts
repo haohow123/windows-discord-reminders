@@ -347,11 +347,11 @@ test("群組改名：用注音選字時按的 Enter 不會儲存", async ({ page
 test("展開和收起有高度動畫，收起後才移除", async ({ page }) => {
   // 在頁面裡點擊後等一個畫格就檢查，避免 Playwright 來回的時間差讓動畫已經播完
   const clickAndPeek = (expanded: boolean) =>
-    list(page).evaluate(async (root, expanded) => {
+    list(page).evaluate(async (root, wantExpanded) => {
       const trigger = [...root.querySelectorAll<HTMLButtonElement>("[data-slot=accordion-trigger]")].find((b) =>
         b.textContent?.startsWith("週王"),
       )!
-      if ((trigger.getAttribute("aria-expanded") === "true") !== expanded) throw new Error("unexpected state")
+      if ((trigger.getAttribute("aria-expanded") === "true") !== wantExpanded) throw new Error("unexpected state")
       trigger.click()
       await new Promise((r) => requestAnimationFrame(r))
       const panel = root.querySelector("[data-slot=accordion-content]")

@@ -127,7 +127,7 @@ export function EventEditor({ group, event, now, onChange, onDelete, focusName }
   const nameRef = useAutoHeight(event.name)
   useEffect(() => {
     if (focusName) nameRef.current?.select()
-  }, [])
+  }, [focusName, nameRef])
   const errorsId = useId()
   const countId = useId()
   const [confirmDelete, setConfirmDelete] = useState(false)

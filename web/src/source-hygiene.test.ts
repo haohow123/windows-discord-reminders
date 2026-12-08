@@ -18,6 +18,7 @@ describe("原始碼裡沒有看不見的字元", () => {
   it("有掃到檔案", () => expect(files.length).toBeGreaterThan(10))
   it.each(files.map((f) => [f.slice(root.length), f]))("%s", (_, file) => {
     const text = readFileSync(file, "utf8")
+    // oxlint-disable-next-line typescript/no-misused-spread -- 要逐個字碼找看不見的字元
     const bad = [...text]
       .map((ch, i) => ({ code: ch.codePointAt(0)!, i }))
       .filter(({ code }) => (code < 0x20 && code !== 0x09 && code !== 0x0a && code !== 0x0d) || [0x2028, 0x2029, 0xfeff].includes(code))

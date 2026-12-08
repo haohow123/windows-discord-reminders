@@ -5,7 +5,7 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { describeItem, eventErrors, fieldErrors, hasErrors, roleError, type Draft, type DraftEvent, type DraftItem } from "@/lib/model"
-import { isBlank, MAX_GROUP_NAME, type LocalNow } from "@/lib/reminders"
+import { CONTROL_CHARS, isBlank, MAX_GROUP_NAME, type LocalNow } from "@/lib/reminders"
 import { ItemEditor } from "./Editor"
 import { CharCount } from "./CharCount"
 import { EventEditor } from "./EventEditor"
@@ -67,7 +67,7 @@ function GroupName({
   const problem = (value: string) => {
     if (value !== "" && isBlank(value)) return "名稱不能只有空白。"
     if (value !== name && takenNames.includes(value)) return `已經有叫「${value}」的群組，換一個名字。`
-    if (/[\x00-\x1F]/.test(value)) return "名稱不能有換行或 tab。"
+    if (CONTROL_CHARS.test(value)) return "名稱不能有換行或 tab。"
     if (value.length > MAX_GROUP_NAME) return `名稱不能超過 ${MAX_GROUP_NAME} 個字。`
     return null
   }
@@ -113,7 +113,7 @@ function GroupName({
           onKeyDown={(e) => {
             if (e.key === "Enter") {
               e.preventDefault()
-              // 注音、倉頡選字時的 Enter 不算儲存（Safari 要靠 keyCode 229 判斷）
+              // oxlint-disable-next-line typescript/no-deprecated -- 注音、倉頡選字時的 Enter 不算儲存（Safari 要靠 keyCode 229 判斷）
               if (e.nativeEvent.isComposing || e.keyCode === 229) return
               finish(true, true)
             } else if (e.key === "Escape") {
