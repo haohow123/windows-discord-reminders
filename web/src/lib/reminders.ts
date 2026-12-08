@@ -111,6 +111,7 @@ type Json = null | boolean | number | string | Json[] | { [key: string]: Json }
 type JsonObject = { [key: string]: Json }
 
 const isObject = (v: unknown): v is JsonObject =>
+  // oxlint-disable-next-line unicorn/no-instanceof-builtins -- parseConfigText 把 2.0、1e1 包成 Number 物件，模仿 PS 5.1 讀成小數
   typeof v === "object" && v !== null && !Array.isArray(v) && !(v instanceof Number)
 const isInteger = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v)
 
@@ -119,8 +120,10 @@ const DOTNET_WHITESPACE = new Set([
   0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x20, 0x85, 0xa0, 0x1680, 0x2000, 0x2001, 0x2002, 0x2003, 0x2004, 0x2005, 0x2006,
   0x2007, 0x2008, 0x2009, 0x200a, 0x2028, 0x2029, 0x202f, 0x205f, 0x3000,
 ])
+// oxlint-disable-next-line typescript/no-misused-spread -- 逐字檢查是不是 .NET 空白，emoji 拆開也不會被當成空白
 export const isBlank = (s: string) => [...s].every((ch) => DOTNET_WHITESPACE.has(ch.codePointAt(0) ?? 0))
 export function trimName(s: string): string {
+  // oxlint-disable-next-line typescript/no-misused-spread -- 只去掉頭尾的 .NET 空白，中間原樣接回，emoji 不會被拆壞
   const chars = [...s]
   const isSpace = (ch: string | undefined) => ch !== undefined && DOTNET_WHITESPACE.has(ch.codePointAt(0) ?? 0)
   let start = 0
@@ -129,7 +132,8 @@ export function trimName(s: string): string {
   while (end > start && isSpace(chars[end - 1])) end--
   return chars.slice(start, end).join("")
 }
-const CONTROL_CHARS = /[\x00-\x1F]/
+// oxlint-disable-next-line no-control-regex -- 跟 lib.ps1 的 [\x00-\x1F] 一樣，擋換行和 tab
+export const CONTROL_CHARS = /[\x00-\x1F]/
 // 和 lib.ps1 一樣用 UTF-16 長度（PowerShell 的 .Length），兩邊才會算出同樣的字數
 export const MAX_NAME = 50
 export const MAX_GROUP_NAME = 20
@@ -158,14 +162,15 @@ export function normalizeKeys(value: unknown): unknown {
 
 const DECIMAL_MARK = "__windows_discord_reminders_decimal__"
 
-const sourceTextSupported = (() => {
+function supportsSourceText(): boolean {
   let supported = false
   JSON.parse("1", (_key, value: unknown, context?: { source?: string }) => {
     supported = context?.source === "1"
     return value
   })
   return supported
-})()
+}
+const sourceTextSupported = supportsSourceText()
 
 function markDecimals(text: string): string {
   let out = ""
@@ -293,11 +298,11 @@ export function validateItem(item: JsonObject, prefix: string, errors: string[])
     }
   }
 
-  let startDay: number | null = null
+  let firstDay: number | null = null
   if (has("start")) {
     const parsed = every === "month" ? parseMonth(item.start) : parseDate(item.start)
     if (parsed !== null) {
-      startDay = parsed
+      firstDay = parsed
     } else if (every === "month") {
       errors.push(`${prefix}：start 格式必須是 yyyy-MM（例如 2026-12）`)
     } else {
@@ -311,7 +316,7 @@ export function validateItem(item: JsonObject, prefix: string, errors: string[])
     const parsed = parseDate(item.end)
     if (parsed === null) {
       errors.push(`${prefix}：end 格式必須是 yyyy-MM-dd，且是真正存在的日期`)
-    } else if (startDay !== null && parsed < startDay) {
+    } else if (firstDay !== null && parsed < firstDay) {
       errors.push(`${prefix}：end 不可早於 start`)
     }
   }
@@ -446,6 +451,7 @@ export function validateConfig(config: unknown): string[] {
 
     if (props.includes("role")) {
       const role: unknown = group.role
+      // oxlint-disable-next-line unicorn/no-instanceof-builtins -- 寫成 9.78e17 的 role 會被包成 Number 物件，要跟一般數字一樣提醒
       if (typeof role === "number" || role instanceof Number) {
         errors.push(`${gp}：role 要加引號寫成字串，例如 "111111111111111111"（數字太大，不加引號會讀錯）`)
       } else if (!isRoleId(role)) {

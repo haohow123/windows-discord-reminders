@@ -151,9 +151,9 @@ export function FlowBar({ draft, onImport, onReset, onChangeWebhook }: Props) {
     openDialog({ kind: "import", config: result.config, fileName: file.name })
   }
 
-  function importPasted(config: ReminderConfig) {
+  function importPasted(pasted: ReminderConfig) {
     setImportErrors(null)
-    onImport(config, { kind: "paste" })
+    onImport(pasted, { kind: "paste" })
     setPasteOpen(false)
     announce(setImportStatus, "已匯入貼上的 JSON。")
   }

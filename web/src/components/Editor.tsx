@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react"
+import { useEffect, useId, useRef, useState } from "react"
 import { Copy, Trash2 } from "lucide-react"
 import { cn } from "cn"
 import {
@@ -31,7 +31,7 @@ import {
 } from "@/lib/model"
 import { MAX_NAME, WEEKDAYS, fromDayNumber, parseMonth, trimName, type Every, type LocalNow, type Weekday } from "@/lib/reminders"
 import { CharCount } from "./CharCount"
-import { blockEnter, joinLines, useAutoHeight } from "./oneLine"
+import { blockEnter, joinLines } from "./oneLine"
 
 interface Props {
   draft: Draft
@@ -106,13 +106,13 @@ const MINUTE_ITEMS = Array.from({ length: 60 }, (_, m) => ({ value: twoDigits(m)
 export function TimeSelect({ label, value, onChange }: { label: string; value: string; onChange: (time: string) => void }) {
   const [hour = "", minute = ""] = /^\d{2}:\d{2}$/.test(value) ? value.split(":") : []
   return (
-    <span role="group" aria-label={label} className="flex items-center gap-1">
+    <fieldset aria-label={label} className="flex min-w-0 items-center gap-1">
       <SlotSelect label={`${label}（時）`} value={hour} items={HOUR_ITEMS} onChange={(h) => onChange(`${h}:${minute || "00"}`)} />
       <span aria-hidden className="font-display text-lg font-semibold">
         :
       </span>
       <SlotSelect label={`${label}（分）`} value={minute} items={MINUTE_ITEMS} onChange={(m) => onChange(`${hour || "00"}:${m}`)} />
-    </span>
+    </fieldset>
   )
 }
 
@@ -120,10 +120,10 @@ const companionText = (o: Occurrence) => o.companions.map((c) => `【${c.group}�
 
 export function ItemEditor({ draft, group, item, now, onChange, onDelete, onDuplicate, focusName }: Props) {
   const nameId = useId()
-  const nameRef = useAutoHeight(item.name)
+  const nameRef = useRef<HTMLTextAreaElement>(null)
   useEffect(() => {
     if (focusName) nameRef.current?.select()
-  }, [])
+  }, [focusName, nameRef])
   const errorsId = useId()
   const countId = useId()
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -160,7 +160,7 @@ export function ItemEditor({ draft, group, item, now, onChange, onDelete, onDupl
             autoComplete="off"
             spellCheck={false}
             placeholder="例如 每週 BOSS…"
-            className="min-w-0 flex-1 resize-none overflow-hidden border-b-2 border-dashed border-rim-bright bg-transparent pb-0.5 outline-none placeholder:text-text-dim focus:border-gold aria-invalid:border-destructive"
+            className="min-w-0 flex-1 resize-none overflow-hidden [field-sizing:content] border-b-2 border-dashed border-rim-bright bg-transparent pb-0.5 outline-none placeholder:text-text-dim focus:border-gold aria-invalid:border-destructive"
           />
         </div>
       </div>

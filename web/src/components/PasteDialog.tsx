@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react"
+import { useId, useRef, useState, type RefObject } from "react"
 import { Button } from "@/components/ui/button"
 import { ClipboardPaste } from "lucide-react"
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
@@ -14,26 +14,26 @@ interface Props {
 }
 
 export function PasteDialog({ open, onOpenChange, onImport }: Props) {
+  const textRef = useRef<HTMLTextAreaElement>(null)
   return (
     <Dialog open={open} onOpenChange={onOpenChange} disablePointerDismissal>
       <DialogTrigger render={<Button size="lg" variant="outline" />}>
         <ClipboardPaste data-icon="inline-start" />
         貼上 JSON
       </DialogTrigger>
-      <DialogContent showCloseButton={false} className="sm:max-w-lg">
-        <PasteForm onImport={onImport} />
+      <DialogContent showCloseButton={false} initialFocus={textRef} className="sm:max-w-lg">
+        <PasteForm textRef={textRef} onImport={onImport} />
       </DialogContent>
     </Dialog>
   )
 }
 
-function PasteForm({ onImport }: { onImport: (config: ReminderConfig) => void }) {
+function PasteForm({ textRef, onImport }: { textRef: RefObject<HTMLTextAreaElement | null>; onImport: (config: ReminderConfig) => void }) {
   const id = useId()
-  const textRef = useRef<HTMLTextAreaElement>(null)
   const [text, setText] = useState("")
   const [problem, setProblem] = useState<{ title: string; errors: string[] } | null>(null)
 
-  function submit(e: React.FormEvent) {
+  function submit(e: React.SubmitEvent<HTMLFormElement>) {
     e.preventDefault()
     const result = text.trim() === "" ? null : checkConfigText(text)
     if (result?.ok) {
@@ -65,7 +65,6 @@ function PasteForm({ onImport }: { onImport: (config: ReminderConfig) => void })
         <Textarea
           ref={textRef}
           id={`${id}-text`}
-          autoFocus
           value={text}
           onChange={(e) => {
             setText(e.target.value)

@@ -16,6 +16,7 @@ import {
   startDay,
   trimName,
   validateConfig,
+  CONTROL_CHARS,
   type DueReminder,
   type Every,
   type LocalNow,
@@ -125,7 +126,7 @@ export function presetDraft(now: LocalNow): Draft {
 }
 
 export function usesStart(d: DraftItem): boolean {
-  return Number(d.interval) > 1 || Boolean(d.startSet)
+  return Number(d.interval) > 1 || d.startSet
 }
 
 export function toItem(d: DraftItem): ReminderItem {
@@ -144,7 +145,7 @@ const webhookEntry = (webhook: string | undefined) => (webhook ? { webhook } : {
 
 export function toEvent(e: DraftEvent): ReminderEvent {
   const dates: Record<string, string> = {}
-  for (const row of [...e.dates].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))) dates[row.date] = row.note
+  for (const row of e.dates.toSorted((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))) dates[row.date] = row.note
   return { name: trimName(e.name), time: e.time, dates }
 }
 
@@ -216,7 +217,7 @@ export interface FieldErrors {
 export function fieldErrors(d: DraftItem, siblings: DraftItem[]): FieldErrors {
   const e: FieldErrors = {}
   if (isBlank(d.name)) e.name = "名稱不能空白。"
-  else if (/[\x00-\x1F]/.test(d.name)) e.name = "名稱不能有換行或 tab。"
+  else if (CONTROL_CHARS.test(d.name)) e.name = "名稱不能有換行或 tab。"
   else if (trimName(d.name).length > MAX_NAME) e.name = `名稱不能超過 ${MAX_NAME} 個字。`
   else if (siblings.some((s) => s.id !== d.id && trimName(s.name) === trimName(d.name))) e.name = "同一個群組裡已經有這個名稱，換一個。"
 
@@ -242,7 +243,7 @@ export function eventErrors(e: DraftEvent, group: DraftGroup): Record<string, st
   const out: Record<string, string> = {}
   const name = trimName(e.name)
   if (isBlank(e.name)) out.name = "名稱不能空白。"
-  else if (/[\x00-\x1F]/.test(e.name)) out.name = "名稱不能有換行或 tab。"
+  else if (CONTROL_CHARS.test(e.name)) out.name = "名稱不能有換行或 tab。"
   else if (name.length > MAX_NAME) out.name = `名稱不能超過 ${MAX_NAME} 個字。`
   else if (group.events.some((o) => o.id !== e.id && trimName(o.name) === name)) out.name = "同一個群組裡已經有這個名稱，換一個。"
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(e.time)) out.time = "請選一個時間。"
@@ -252,7 +253,7 @@ export function eventErrors(e: DraftEvent, group: DraftGroup): Record<string, st
     if (parseDate(row.date) === null) out[`date:${row.id}`] = "選一個日期"
     else if (seen.has(row.date)) out[`date:${row.id}`] = "這個日期重複了"
     else seen.add(row.date)
-    if (/[\x00-\x1F]/.test(row.note)) out[`note:${row.id}`] = "內容不能有換行或 tab。"
+    if (CONTROL_CHARS.test(row.note)) out[`note:${row.id}`] = "內容不能有換行或 tab。"
     else if (row.note.length > MAX_NOTE) out[`note:${row.id}`] = `內容不能超過 ${MAX_NOTE} 個字。`
   }
   return out
@@ -261,6 +262,7 @@ export function eventErrors(e: DraftEvent, group: DraftGroup): Record<string, st
 export function parseAnnouncement(text: string, now: LocalNow): { dates: { date: string; note: string }[] } | { error: string } {
   const entries: { month: number; day: number; lines: string[] }[] = []
   for (const raw of text.split(/\r\n|\r|\n/)) {
+    // oxlint-disable-next-line no-control-regex -- 公告裡的控制字元換成空白，跟 CONTROL_CHARS 擋的範圍一樣
     const line = trimName(raw.replace(/[\x00-\x1F]+/g, " "))
     if (line === "") continue
     const m = /^(\d{1,2})\/(\d{1,2})\s*(?:\([^)]*\))?$/.exec(line.normalize("NFKC"))
@@ -386,7 +388,7 @@ export interface Batch {
 
 export function upcomingBatches(draft: Draft, now: LocalNow, days = 7): Batch[] {
   const config = previewConfig(draft)
-  const times = [...new Set(config.groups.flatMap((g) => [...g.items.map((i) => i.time), ...(g.events ?? []).map((e) => e.time)]))].sort()
+  const times = [...new Set(config.groups.flatMap((g) => [...g.items.map((i) => i.time), ...(g.events ?? []).map((e) => e.time)]))].toSorted()
   const batches: Batch[] = []
   for (let day = now.day; day < now.day + days; day++) {
     for (const time of times) {

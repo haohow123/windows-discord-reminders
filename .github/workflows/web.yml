@@ -44,6 +44,7 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - run: npm ci
       - run: npm run typecheck
+      - run: npm run lint
       - name: 規則測試（vitest，含 tests/due-cases.json、tests/validate-cases.json）
         run: npm test
       - run: npm run build
