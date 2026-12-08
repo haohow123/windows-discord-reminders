@@ -836,10 +836,7 @@ test("重新整理後 Webhook 網址還在", async ({ page }) => {
   await expect(webhookField(page)).toHaveValue(fakeWebhook)
 })
 
-test("沒有「貼上 JSON」和「複製 JSON」；步驟 3 不再提到 .env", async ({ page }) => {
-  await expect(flow(page).getByRole("button", { name: "貼上 JSON" })).toHaveCount(0)
-  await expect(flow(page).getByRole("button", { name: "複製 JSON" })).toHaveCount(0)
-  await expect(flow(page).getByRole("button", { name: "複製安裝指令" })).toBeVisible()
+test("步驟 3 不再提到 .env", async ({ page }) => {
   await expect(flow(page)).not.toContainText(".env")
 })
 
@@ -1078,4 +1075,122 @@ test("名稱和活動內容一直顯示字數，超過上限變紅但不截斷�
   await expect(group).toHaveAccessibleDescription("字數 3 / 20")
   await group.fill("名".repeat(21))
   await expect(group).toHaveAccessibleDescription("字數 21 / 20")
+})
+
+const pasteDialog = (page: Page) => page.getByRole("dialog", { name: "貼上 JSON" })
+const pasteBox = (page: Page) => pasteDialog(page).getByRole("textbox", { name: "reminders.json 的內容" })
+
+test("貼上 JSON：用剪貼簿貼上 reminders.example.json，取代清單，重新整理後還在", async ({ page, context }) => {
+  const example = readFileSync(examplePath, "utf8")
+  await context.grantPermissions(["clipboard-read", "clipboard-write"])
+  await page.evaluate((text) => navigator.clipboard.writeText(text), example)
+
+  const button = flow(page).getByRole("button", { name: "貼上 JSON" })
+  await button.click()
+  await expect(pasteDialog(page)).toContainText("目前的清單會換成貼上的內容")
+  await expect(pasteBox(page)).toBeFocused()
+  await page.keyboard.press("ControlOrMeta+V")
+  await expect(pasteBox(page)).toHaveValue(example.split(String.fromCharCode(13)).join(""))
+  await pasteDialog(page).getByRole("button", { name: "匯入" }).click()
+
+  await expect(pasteDialog(page)).toHaveCount(0)
+  await expect(button).toBeFocused()
+  await expect(items(page)).toHaveCount(5)
+  await expect(flow(page).getByText("已匯入貼上的 JSON。")).toBeVisible()
+  await expect(flow(page)).toContainText("目前是貼上的 JSON。")
+
+  await page.reload()
+  await expect(items(page)).toHaveCount(5)
+  await expect(flow(page)).toContainText("目前是貼上的 JSON。")
+  expect(await downloadedJson(page)).toEqual({ ...JSON.parse(example), webhook: fakeWebhook })
+})
+
+test("貼上看不懂的 JSON：留在對話框說明原因，清單不變；改內容後錯誤消失", async ({ page }) => {
+  await flow(page).getByRole("button", { name: "貼上 JSON" }).click()
+  await pasteBox(page).fill('{"groups": [')
+  await pasteDialog(page).getByRole("button", { name: "匯入" }).click()
+
+  await expect(pasteDialog(page).getByRole("alert")).toContainText("讀不懂貼上的內容")
+  await expect(pasteDialog(page).getByRole("alert")).not.toContainText("install.ps1")
+  await expect(pasteBox(page)).toBeFocused()
+  await expect(pasteBox(page)).toHaveAttribute("aria-invalid", "true")
+  await pasteBox(page).press("End")
+  await pasteBox(page).pressSequentially("]}")
+  await expect(pasteDialog(page).getByRole("alert")).toHaveCount(0)
+  await expect(pasteBox(page)).not.toHaveAttribute("aria-invalid")
+
+  await pasteDialog(page).getByRole("button", { name: "取消" }).click()
+  await expect(pasteDialog(page)).toHaveCount(0)
+  await expect(flow(page).getByRole("button", { name: "貼上 JSON" })).toBeFocused()
+  await expect(items(page)).toHaveCount(presetCount)
+  await expect(flow(page)).toContainText("目前是楓之谷預設清單")
+})
+
+test("貼上 install.ps1 會拒絕的設定：列出一樣的錯誤，不匯入", async ({ page }) => {
+  await flow(page).getByRole("button", { name: "貼上 JSON" }).click()
+  await pasteBox(page).fill('{"reminders":[]}')
+  await pasteDialog(page).getByRole("button", { name: "匯入" }).click()
+  const alert = pasteDialog(page).getByRole("alert")
+  await expect(alert).toContainText("install.ps1 也會拒絕它")
+  await expect(alert).toContainText("設定檔：格式已改成 groups，請參考 reminders.example.json")
+  await page.keyboard.press("Escape")
+  await expect(pasteDialog(page)).toHaveCount(0)
+  await expect(items(page)).toHaveCount(presetCount)
+})
+
+test("貼上少了最外層 groups 的 JSON：說明要包成 {\"groups\": [...]}", async ({ page }) => {
+  const cases = JSON.parse(readFileSync(fileURLToPath(new URL("../../tests/validate-cases.json", import.meta.url)), "utf8")) as { label: string; json: string }[]
+  const userPaste = cases.find((c) => c.label.startsWith("groups array without wrapper, one group"))!
+  await flow(page).getByRole("button", { name: "貼上 JSON" }).click()
+  await pasteBox(page).fill(JSON.stringify(JSON.parse(userPaste.json), null, 2))
+  await pasteDialog(page).getByRole("button", { name: "匯入" }).click()
+  await expect(pasteDialog(page).getByRole("alert")).toContainText('最外層要寫成 {"groups": [...]}')
+  await page.keyboard.press("Escape")
+  await expect(pasteDialog(page)).toHaveCount(0)
+  await expect(items(page)).toHaveCount(presetCount)
+})
+
+const copyButton = (page: Page) => flow(page).getByRole("button", { name: "複製 JSON" })
+const copyWarning = (page: Page) => page.getByRole("alertdialog", { name: "複製的內容包含 Webhook 網址" })
+
+test("複製 JSON：第一次先確認含 Webhook；剪貼簿內容跟下載的檔案一樣", async ({ page, context }, info) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"])
+  await expect(copyButton(page)).toBeDisabled()
+  await fillWebhook(page)
+
+  await copyButton(page).click()
+  await expect(copyWarning(page)).toContainText("不要貼到公開的地方")
+  await page.screenshot({ path: info.outputPath("copy-warning.png") })
+  await copyWarning(page).getByRole("button", { name: "取消" }).click()
+  await expect(copyWarning(page)).toHaveCount(0)
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("")
+
+  await copyButton(page).click()
+  await copyWarning(page).getByRole("button", { name: "複製" }).click()
+  await expect(flow(page)).toContainText("已複製 JSON。")
+  const copied = await page.evaluate(() => navigator.clipboard.readText())
+  expect(JSON.parse(copied).webhook).toBe(fakeWebhook)
+  const downloadPromise = page.waitForEvent("download")
+  await downloadButton(page).click()
+  // Windows 的剪貼簿會把換行存成 CRLF
+  expect(copied.replaceAll(String.fromCharCode(13), "")).toBe(readFileSync(await (await downloadPromise).path(), "utf8"))
+
+  await copyButton(page).click()
+  await expect(copyWarning(page)).toBeVisible()
+})
+
+test("複製 JSON：勾「以後不用再提醒」後，重新整理也直接複製", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"])
+  await fillWebhook(page)
+  await copyButton(page).click()
+  await copyWarning(page).getByRole("checkbox", { name: "以後不用再提醒" }).click()
+  await copyWarning(page).getByRole("button", { name: "複製" }).click()
+  await expect(flow(page)).toContainText("已複製 JSON。")
+
+  await page.reload()
+  await page.evaluate(() => navigator.clipboard.writeText(""))
+  await copyButton(page).click()
+  await expect(flow(page)).toContainText("已複製 JSON。")
+  await expect(copyWarning(page)).toHaveCount(0)
+  expect(JSON.parse(await page.evaluate(() => navigator.clipboard.readText())).webhook).toBe(fakeWebhook)
 })

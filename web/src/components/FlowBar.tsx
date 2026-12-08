@@ -1,6 +1,7 @@
 import { useId, useRef, useState, type ReactNode } from "react"
 import { Copy, ExternalLink, FileDown, FileUp, RotateCcw } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import {
   AlertDialog,
@@ -13,11 +14,21 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { ErrorBox } from "@/components/ErrorBox"
+import { PasteDialog } from "@/components/PasteDialog"
 import { checkConfigText, configToJson, describeSource, eventErrors, exportErrors, fieldErrors, hasErrors, roleError, toConfig, webhookError, type Draft, type DraftSource } from "@/lib/model"
 import { decodeConfigBytes, type ReminderConfig } from "@/lib/reminders"
 
 const REPO = "https://github.com/haohow123/windows-discord-reminders"
 const INSTALL = "powershell -ExecutionPolicy Bypass -File install.ps1"
+const SKIP_COPY_WARNING = "windows-discord-reminders:skip-copy-warning"
+
+function skipsCopyWarning() {
+  try {
+    return localStorage.getItem(SKIP_COPY_WARNING) === "1"
+  } catch {
+    return false
+  }
+}
 
 interface Props {
   draft: Draft
@@ -93,6 +104,9 @@ export function FlowBar({ draft, onImport, onReset, onChangeWebhook }: Props) {
   const [exportStatus, setExportStatus] = useState("")
   const [pending, setPending] = useState<Pending>(null)
   const [dialogOpen, setDialogOpen] = useState(false)
+  const [pasteOpen, setPasteOpen] = useState(false)
+  const [copyWarningOpen, setCopyWarningOpen] = useState(false)
+  const [skipWarning, setSkipWarning] = useState(false)
   const openDialog = (p: NonNullable<Pending>) => {
     setPending(p)
     setDialogOpen(true)
@@ -111,6 +125,7 @@ export function FlowBar({ draft, onImport, onReset, onChangeWebhook }: Props) {
 
   const brokenEvents = draft.groups.reduce((n, g) => n + g.events.filter((e) => hasErrors(eventErrors(e, g))).length, 0)
   const brokenGroups = draft.groups.filter((g) => roleError(g.role)).length
+  const exportBlocked = errors.length > 0 || brokenEvents > 0 || webhookError(draft.webhook) !== null
 
   async function readFile(file: File) {
     setImportStatus("")
@@ -134,6 +149,25 @@ export function FlowBar({ draft, onImport, onReset, onChangeWebhook }: Props) {
     }
     setImportErrors(null)
     openDialog({ kind: "import", config: result.config, fileName: file.name })
+  }
+
+  function importPasted(config: ReminderConfig) {
+    setImportErrors(null)
+    onImport(config, { kind: "paste" })
+    setPasteOpen(false)
+    announce(setImportStatus, "已匯入貼上的 JSON。")
+  }
+
+  const copyJson = () => void copy(json, "已複製 JSON。", "瀏覽器不允許複製，請改用「下載 reminders.json」。")
+
+  function confirmCopy() {
+    if (skipWarning) {
+      try {
+        localStorage.setItem(SKIP_COPY_WARNING, "1")
+      } catch {}
+    }
+    setCopyWarningOpen(false)
+    copyJson()
   }
 
   function confirm() {
@@ -175,7 +209,7 @@ export function FlowBar({ draft, onImport, onReset, onChangeWebhook }: Props) {
       <ol className="grid divide-y divide-rim/60 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,1.25fr)] lg:divide-x lg:divide-y-0">
         <Step n={1} title="開始">
           <p className="mt-1 text-sm text-text-dim">
-            目前是<span className="font-medium [overflow-wrap:anywhere] text-foreground">{describeSource(draft.source)}</span>。已經有 reminders.json 的話，匯入檔案接著改。
+            目前是<span className="font-medium [overflow-wrap:anywhere] text-foreground">{describeSource(draft.source)}</span>。已經有 reminders.json 的話，匯入檔案或貼上內容接著改。
           </p>
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <input
@@ -195,6 +229,7 @@ export function FlowBar({ draft, onImport, onReset, onChangeWebhook }: Props) {
               <FileUp data-icon="inline-start" />
               匯入 reminders.json
             </Button>
+            <PasteDialog open={pasteOpen} onOpenChange={setPasteOpen} onImport={importPasted} />
             <Button size="lg" variant="ghost" onClick={() => openDialog({ kind: "reset" })}>
               <RotateCcw data-icon="inline-start" />
               改用楓之谷預設
@@ -217,10 +252,25 @@ export function FlowBar({ draft, onImport, onReset, onChangeWebhook }: Props) {
 
         <Step n={3} title="下載並安裝">
           <WebhookField webhook={draft.webhook ?? ""} onChange={onChangeWebhook} />
-          <div className="mt-3">
-            <Button size="lg" onClick={download} disabled={errors.length > 0 || brokenEvents > 0 || webhookError(draft.webhook) !== null}>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button size="lg" onClick={download} disabled={exportBlocked}>
               <FileDown data-icon="inline-start" />
               下載 reminders.json
+            </Button>
+            <Button
+              size="lg"
+              variant="outline"
+              disabled={exportBlocked}
+              onClick={() => {
+                if (skipsCopyWarning()) copyJson()
+                else {
+                  setSkipWarning(false)
+                  setCopyWarningOpen(true)
+                }
+              }}
+            >
+              <Copy data-icon="inline-start" />
+              複製 JSON
             </Button>
           </div>
           {(errors.length > 0 || brokenEvents > 0) && (broken > 0 || brokenEvents > 0 || brokenGroups > 0) ? (
@@ -277,6 +327,23 @@ export function FlowBar({ draft, onImport, onReset, onChangeWebhook }: Props) {
           <AlertDialogFooter>
             <AlertDialogCancel>取消</AlertDialogCancel>
             <AlertDialogAction onClick={confirm}>{pending?.kind === "reset" ? "改用預設" : "匯入"}</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={copyWarningOpen} onOpenChange={setCopyWarningOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>複製的內容包含 Webhook 網址</AlertDialogTitle>
+            <AlertDialogDescription>拿到這個網址的人可以用它在你的頻道發訊息。只貼給自己用，不要貼到公開的地方。</AlertDialogDescription>
+          </AlertDialogHeader>
+          <label className="flex items-center gap-2 text-sm">
+            <Checkbox checked={skipWarning} onCheckedChange={(checked) => setSkipWarning(checked)} />
+            以後不用再提醒
+          </label>
+          <AlertDialogFooter>
+            <AlertDialogCancel>取消</AlertDialogCancel>
+            <AlertDialogAction onClick={confirmCopy}>複製</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
