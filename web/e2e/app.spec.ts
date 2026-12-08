@@ -22,6 +22,14 @@ test.beforeEach(async ({ page }) => {
   page.on("pageerror", (e) => errors.push(e.message))
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()))
   ;(page as Page & { errors: string[] }).errors = errors
+  // 系統剪貼簿是所有平行執行的測試共用的，各頁面改用自己的
+  await page.addInitScript(() => {
+    let text = ""
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: async (t: string) => void (text = t), readText: async () => text },
+    })
+  })
   await page.goto("./")
 })
 
@@ -283,8 +291,7 @@ test("「同一則訊息還會有」只在跟上一次不同時才寫出來", as
   await expect(dates.nth(2)).not.toContainText("同一則訊息")
 })
 
-test("複製安裝指令，剪貼簿裡是正確的內容", async ({ page, context }) => {
-  await context.grantPermissions(["clipboard-read", "clipboard-write"])
+test("複製安裝指令，剪貼簿裡是正確的內容", async ({ page }) => {
   await flow(page).getByRole("button", { name: "複製安裝指令" }).click()
   await expect(flow(page)).toContainText("已複製安裝指令。")
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("powershell -ExecutionPolicy Bypass -File install.ps1")
@@ -1080,16 +1087,14 @@ test("名稱和活動內容一直顯示字數，超過上限變紅但不截斷�
 const pasteDialog = (page: Page) => page.getByRole("dialog", { name: "貼上 JSON" })
 const pasteBox = (page: Page) => pasteDialog(page).getByRole("textbox", { name: "reminders.json 的內容" })
 
-test("貼上 JSON：用剪貼簿貼上 reminders.example.json，取代清單，重新整理後還在", async ({ page, context }) => {
+test("貼上 JSON：貼上 reminders.example.json，取代清單，重新整理後還在", async ({ page }) => {
   const example = readFileSync(examplePath, "utf8")
-  await context.grantPermissions(["clipboard-read", "clipboard-write"])
-  await page.evaluate((text) => navigator.clipboard.writeText(text), example)
 
   const button = flow(page).getByRole("button", { name: "貼上 JSON" })
   await button.click()
   await expect(pasteDialog(page)).toContainText("目前的清單會換成貼上的內容")
   await expect(pasteBox(page)).toBeFocused()
-  await page.keyboard.press("ControlOrMeta+V")
+  await pasteBox(page).fill(example)
   await expect(pasteBox(page)).toHaveValue(example.split(String.fromCharCode(13)).join(""))
   await pasteDialog(page).getByRole("button", { name: "匯入" }).click()
 
@@ -1153,8 +1158,7 @@ test("貼上少了最外層 groups 的 JSON：說明要包成 {\"groups\": [...]
 const copyButton = (page: Page) => flow(page).getByRole("button", { name: "複製 JSON" })
 const copyWarning = (page: Page) => page.getByRole("alertdialog", { name: "複製的內容包含 Webhook 網址" })
 
-test("複製 JSON：第一次先確認含 Webhook；剪貼簿內容跟下載的檔案一樣", async ({ page, context }, info) => {
-  await context.grantPermissions(["clipboard-read", "clipboard-write"])
+test("複製 JSON：第一次先確認含 Webhook；剪貼簿內容跟下載的檔案一樣", async ({ page }, info) => {
   await expect(copyButton(page)).toBeDisabled()
   await fillWebhook(page)
 
@@ -1172,15 +1176,13 @@ test("複製 JSON：第一次先確認含 Webhook；剪貼簿內容跟下載的�
   expect(JSON.parse(copied).webhook).toBe(fakeWebhook)
   const downloadPromise = page.waitForEvent("download")
   await downloadButton(page).click()
-  // Windows 的剪貼簿會把換行存成 CRLF
-  expect(copied.replaceAll(String.fromCharCode(13), "")).toBe(readFileSync(await (await downloadPromise).path(), "utf8"))
+  expect(copied).toBe(readFileSync(await (await downloadPromise).path(), "utf8"))
 
   await copyButton(page).click()
   await expect(copyWarning(page)).toBeVisible()
 })
 
-test("複製 JSON：勾「以後不用再提醒」後，重新整理也直接複製", async ({ page, context }) => {
-  await context.grantPermissions(["clipboard-read", "clipboard-write"])
+test("複製 JSON：勾「以後不用再提醒」後，重新整理也直接複製", async ({ page }) => {
   await fillWebhook(page)
   await copyButton(page).click()
   await copyWarning(page).getByRole("checkbox", { name: "以後不用再提醒" }).click()
