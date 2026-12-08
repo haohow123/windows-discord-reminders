@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react"
+import { useEffect, useId, useState } from "react"
 import { Copy, Trash2 } from "lucide-react"
 import { cn } from "cn"
 import {
@@ -30,6 +30,7 @@ import {
   type Occurrence,
 } from "@/lib/model"
 import { WEEKDAYS, fromDayNumber, parseMonth, type Every, type LocalNow, type Weekday } from "@/lib/reminders"
+import { blockEnter, joinLines, useAutoHeight } from "./oneLine"
 
 interface Props {
   draft: Draft
@@ -118,7 +119,7 @@ const companionText = (o: Occurrence) => o.companions.map((c) => `【${c.group}�
 
 export function ItemEditor({ draft, group, item, now, onChange, onDelete, onDuplicate, focusName }: Props) {
   const nameId = useId()
-  const nameRef = useRef<HTMLInputElement>(null)
+  const nameRef = useAutoHeight(item.name)
   useEffect(() => {
     if (focusName) nameRef.current?.select()
   }, [])
@@ -140,18 +141,21 @@ export function ItemEditor({ draft, group, item, now, onChange, onDelete, onDupl
           <span className="max-w-[45%] min-w-0 shrink-0 truncate text-gold" aria-hidden>
             【{group.name || "群組"}】
           </span>
-          <input
+          <textarea
             id={nameId}
             ref={nameRef}
+            rows={1}
+            enterKeyHint="done"
             value={item.name}
-            onChange={(e) => onChange({ name: e.target.value })}
+            onChange={(e) => onChange({ name: joinLines(e.target.value, " ") })}
+            onKeyDown={blockEnter}
             aria-invalid={Boolean(errors.name) || undefined}
             aria-describedby={errors.name ? errorsId : undefined}
             name="reminder-name"
             autoComplete="off"
             spellCheck={false}
             placeholder="例如 每週 BOSS…"
-            className="min-w-0 flex-1 border-b-2 border-dashed border-rim-bright bg-transparent pb-0.5 outline-none placeholder:text-text-dim focus:border-gold aria-invalid:border-destructive"
+            className="min-w-0 flex-1 resize-none overflow-hidden border-b-2 border-dashed border-rim-bright bg-transparent pb-0.5 outline-none placeholder:text-text-dim focus:border-gold aria-invalid:border-destructive"
           />
         </div>
       </div>
