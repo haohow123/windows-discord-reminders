@@ -14,7 +14,7 @@ Windows 10/11。不用裝任何東西，只用內建的 Windows PowerShell，不
 
 ### 提醒清單：`reminders.json`
 
-**不想手寫 json**：用網頁 <https://haohow123.github.io/windows-discord-reminders/> 新增、修改提醒，在步驟 3 填 Discord Webhook 網址後下載 `reminders.json`，放進這個資料夾。網頁預先放了新楓之谷的重置項目，也可以匯入現有的 `reminders.json` 修改。資料只存在你的瀏覽器裡，不會上傳。網頁的檢查規則跟 `install.ps1` 相同（網頁只接受標準 JSON）。
+**不想手寫 json**：用網頁 <https://haohow123.github.io/windows-discord-reminders/> 新增、修改提醒，在步驟 3 填 Discord Webhook 網址後下載 `reminders.json`，放進這個資料夾。網頁預先放了新楓之谷的重置項目，也可以匯入現有的 `reminders.json` 修改。資料只存在你的瀏覽器裡，不會上傳。網頁的檢查規則跟 `install.ps1` 相同（網頁只接受標準 JSON）。網頁上的提醒依「每天、週一…週日、每月」分段，段裡依時間排；這只是顯示順序，`reminders.json` 和 Discord 訊息裡的順序照原本的不變。
 
 手寫的話，複製 `reminders.example.json` 成 `reminders.json` 再修改。最上層有 `webhook` 和 `groups` 陣列，每個群組有 `name`（訊息開頭 `【】` 內的文字）和 `items`（提醒陣列）。同一個群組裡的提醒 `name` 不能重複。群組還有一個選填的 `role`：Discord 身分組 ID，填了就會在訊息最上面 tag 這個身分組。
 

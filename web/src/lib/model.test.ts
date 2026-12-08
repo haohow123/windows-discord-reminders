@@ -11,8 +11,10 @@ import {
   eventErrors,
   exportErrors,
   fieldErrors,
+  freezeLayout,
   fromConfig,
   keepWebhook,
+  layoutItems,
   presetConfig,
   loadDraft,
   parseAnnouncement,
@@ -556,5 +558,64 @@ describe("活動", () => {
     it("年份取離現在最近的", () => {
       expect(parseAnnouncement("12/27", at("2027-01-02", "12:00"))).toEqual({ dates: [{ date: "2026-12-27", note: "" }] })
     })
+  })
+})
+
+describe("清單分段排序", () => {
+  const item = (name: string, patch: Parameters<typeof blankItem>[1]) => blankItem(now, { name, ...patch })
+  const userItems = [
+    item("週王", { every: "week", weekday: "wed", time: "00:00" }),
+    item("水道, 旗幟, 公會任務", { every: "week", weekday: "wed", time: "00:00" }),
+    item("黑魔法師", { every: "month", day: "last", time: "00:00" }),
+    item("賣結晶石", { every: "week", weekday: "wed", time: "22:00" }),
+    item("師徒商店", { every: "week", weekday: "wed", time: "22:00" }),
+    item("每周 3000 隻", { every: "week", weekday: "wed", time: "22:00" }),
+    item("用完氣息", { every: "week", weekday: "wed", time: "22:00" }),
+    item("花完GamaPlay 簽到幣", { every: "month", day: "last", time: "12:00" }),
+    item("里程早上0900過期", { every: "month", day: "last", time: "00:00" }),
+    item("本月Happy Day最後一天", { every: "month", day: "last", time: "00:00" }),
+    item("每日任務, Happy Day簽到", { every: "day", time: "22:00" }),
+    item("兔兔樂園開始", { every: "week", interval: "2", weekday: "fri", time: "18:00" }),
+    item("兔兔樂園今晚結算", { every: "week", interval: "2", weekday: "sun", time: "00:00" }),
+    item("幸運箱重置", { every: "week", weekday: "tue", time: "00:00" }),
+    item("活動懸賞金硬幣商店方塊", { every: "week", weekday: "wed", time: "00:00" }),
+    item("Happy Day商店最後一天", { every: "month", interval: "3", day: "last", time: "00:00" }),
+  ]
+  const names = (sections: ReturnType<typeof layoutItems>) => sections.map((s) => [s.label, s.items.map((i) => i.name)])
+
+  it("每天 → 週一…週日 → 每月；段裡依時間排，同時間照 JSON 順序", () => {
+    expect(names(layoutItems(userItems, null))).toEqual([
+      ["每天", ["每日任務, Happy Day簽到"]],
+      ["週二", ["幸運箱重置"]],
+      ["週三", ["週王", "水道, 旗幟, 公會任務", "活動懸賞金硬幣商店方塊", "賣結晶石", "師徒商店", "每周 3000 隻", "用完氣息"]],
+      ["週五", ["兔兔樂園開始"]],
+      ["週日", ["兔兔樂園今晚結算"]],
+      ["每月", ["黑魔法師", "里程早上0900過期", "本月Happy Day最後一天", "Happy Day商店最後一天", "花完GamaPlay 簽到幣"]],
+    ])
+  })
+
+  it("每月先比日期再比時間，最後一天排在 31 號後面", () => {
+    const items = [
+      item("最後一天早上", { every: "month", day: "last", time: "08:00" }),
+      item("31 號晚上", { every: "month", day: 31, time: "23:00" }),
+      item("1 號晚上", { every: "month", day: 1, time: "22:00" }),
+      item("15 號", { every: "month", day: 15, time: "00:00" }),
+    ]
+    expect(names(layoutItems(items, null))).toEqual([["每月", ["1 號晚上", "15 號", "31 號晚上", "最後一天早上"]]])
+  })
+
+  it("凍結後改了星期幾也留在原位；收起來（不凍結）才歸位", () => {
+    const frozen = freezeLayout(userItems)
+    const moved = userItems.map((i) => (i.name === "幸運箱重置" ? { ...i, weekday: "sat" as const } : i))
+    expect(names(layoutItems(moved, frozen))[1]).toEqual(["週二", ["幸運箱重置"]])
+    expect(names(layoutItems(moved, null)).map(([label]) => label)).toEqual(["每天", "週三", "週五", "週六", "週日", "每月"])
+  })
+
+  it("新增的提醒凍結在最上面、沒有段落標題；刪掉的提醒不再出現，空的段落拿掉", () => {
+    const created = item("新提醒", { every: "week", weekday: "wed", time: "00:00" })
+    const frozen = freezeLayout([...userItems, created], created.id)
+    const sections = layoutItems([...userItems.filter((i) => i.name !== "幸運箱重置"), created], frozen)
+    expect(names(sections)[0]).toEqual([null, ["新提醒"]])
+    expect(sections.map((s) => s.label)).not.toContain("週二")
   })
 })

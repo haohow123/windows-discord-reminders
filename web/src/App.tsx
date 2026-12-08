@@ -67,7 +67,7 @@ export function App() {
     if (!g) return
     const created = blankItem(now, { name: uniqueName("新提醒", g.items.map((i) => i.name)) })
     updateGroups((gs) => gs.map((x) => (x.id === groupId ? { ...x, items: [...x.items, created] } : x)))
-    setSelected({ groupId, itemId: created.id, focusName: true })
+    setSelected({ groupId, itemId: created.id, focusName: true, pinTop: true })
   }
 
   const duplicateItem = (groupId: string, itemId: string) => {

@@ -4,7 +4,7 @@ import { cn } from "cn"
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { describeItem, eventErrors, fieldErrors, hasErrors, roleError, type Draft, type DraftEvent, type DraftItem } from "@/lib/model"
+import { describeItem, eventErrors, fieldErrors, freezeLayout, hasErrors, layoutItems, roleError, type Draft, type DraftEvent, type DraftItem, type FrozenLayout } from "@/lib/model"
 import { CONTROL_CHARS, isBlank, MAX_GROUP_NAME, type LocalNow } from "@/lib/reminders"
 import { ItemEditor } from "./Editor"
 import { CharCount } from "./CharCount"
@@ -15,6 +15,7 @@ export interface Selection {
   groupId: string
   itemId: string
   focusName?: boolean
+  pinTop?: boolean
 }
 
 interface Props {
@@ -271,6 +272,15 @@ export function ReminderList(props: Props) {
   const total = draft.groups.reduce((n, g) => n + g.items.length, 0)
   const eventTotal = draft.groups.reduce((n, g) => n + g.events.length, 0)
   const listRef = useRef<HTMLDivElement>(null)
+  const [frozen, setFrozen] = useState<{ key: string; layout: FrozenLayout } | null>(null)
+  const openGroup = selected ? draft.groups.find((g) => g.id === selected.groupId) : undefined
+  const frozenKey = selected && openGroup?.items.some((i) => i.id === selected.itemId) ? `${selected.groupId}:${selected.itemId}` : null
+  let layout = frozen?.layout ?? null
+  if ((frozen?.key ?? null) !== frozenKey) {
+    const next = selected && openGroup && frozenKey ? { key: frozenKey, layout: freezeLayout(openGroup.items, selected.pinTop ? selected.itemId : undefined) } : null
+    setFrozen(next)
+    layout = next?.layout ?? null
+  }
   const focusLater = (selector: string) =>
     requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector<HTMLElement>(selector)?.focus()))
 
@@ -296,125 +306,134 @@ export function ReminderList(props: Props) {
       </p>
 
       <div ref={listRef} className="flex flex-col gap-5">
-        {draft.groups.map((group) => (
-          <div key={group.id} className="flex flex-col gap-1.5">
-            <div className="flex items-center">
-              <GroupName
-                name={group.name}
-                takenNames={draft.groups.filter((g) => g.id !== group.id).map((g) => g.name)}
-                startEditing={group.id === props.newGroupId}
-                onRename={(name) => props.onRenameGroup(group.id, name)}
-              />
-              <div className="ml-auto flex gap-1">
-                <Button variant="ghost" size="sm" data-add-item={group.id} onClick={() => props.onAddItem(group.id)}>
-                  <Plus data-icon="inline-start" />
-                  新增提醒
-                </Button>
-                <Button variant="ghost" size="sm" data-add-event={group.id} onClick={() => props.onAddEvent(group.id)}>
-                  <CalendarPlus data-icon="inline-start" />
-                  新增活動
-                </Button>
-                {group.items.length === 0 && group.events.length === 0 ? (
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={`刪除群組「${group.name}」`}
-                    onClick={() => {
-                      props.onDeleteGroup(group.id)
-                      focusLater("[data-add-group]")
-                    }}
-                  >
-                    <Trash2 />
+        {draft.groups.map((group) => {
+          const sections = layoutItems(group.items, selected?.groupId === group.id ? layout : null)
+          const ordered = sections.flatMap((s) => s.items)
+          return (
+            <div key={group.id} className="flex flex-col gap-1.5">
+              <div className="flex items-center">
+                <GroupName
+                  name={group.name}
+                  takenNames={draft.groups.filter((g) => g.id !== group.id).map((g) => g.name)}
+                  startEditing={group.id === props.newGroupId}
+                  onRename={(name) => props.onRenameGroup(group.id, name)}
+                />
+                <div className="ml-auto flex gap-1">
+                  <Button variant="ghost" size="sm" data-add-item={group.id} onClick={() => props.onAddItem(group.id)}>
+                    <Plus data-icon="inline-start" />
+                    新增提醒
                   </Button>
-                ) : null}
+                  <Button variant="ghost" size="sm" data-add-event={group.id} onClick={() => props.onAddEvent(group.id)}>
+                    <CalendarPlus data-icon="inline-start" />
+                    新增活動
+                  </Button>
+                  {group.items.length === 0 && group.events.length === 0 ? (
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={`刪除群組「${group.name}」`}
+                      onClick={() => {
+                        props.onDeleteGroup(group.id)
+                        focusLater("[data-add-group]")
+                      }}
+                    >
+                      <Trash2 />
+                    </Button>
+                  ) : null}
+                </div>
               </div>
-            </div>
 
-            <GroupRole groupName={group.name} role={group.role ?? ""} onChange={(role) => props.onChangeGroupRole(group.id, role)} />
+              <GroupRole groupName={group.name} role={group.role ?? ""} onChange={(role) => props.onChangeGroupRole(group.id, role)} />
 
-            {group.items.length === 0 && group.events.length === 0 ? (
-              <p className="rounded-lg border border-dashed border-rim px-3 py-4 text-sm text-text-dim">
-                這個群組還沒有提醒。按「新增提醒」加一個，或刪掉這個群組。
-              </p>
-            ) : null}
+              {group.items.length === 0 && group.events.length === 0 ? (
+                <p className="rounded-lg border border-dashed border-rim px-3 py-4 text-sm text-text-dim">
+                  這個群組還沒有提醒。按「新增提醒」加一個，或刪掉這個群組。
+                </p>
+              ) : null}
 
-            {group.events.length > 0 ? (
-              <>
-                <h3 className="mt-2 px-0.5 text-sm font-bold text-text-dim">活動</h3>
-                <Rows groupId={group.id} selected={selected} onSelect={props.onSelect}>
-                  {group.events.map((event) => {
-                    const open = selected?.itemId === event.id
-                    return (
-                      <Row
-                        key={event.id}
-                        id={event.id}
-                        idAttr="data-event-id"
-                        open={open}
-                        label={
-                          <RowLabel
-                            name={event.name}
-                            summary={`活動 ${event.time} · ${event.dates.length} 天`}
-                            broken={hasErrors(eventErrors(event, group))}
+              {group.events.length > 0 ? (
+                <>
+                  <h3 className="mt-2 px-0.5 text-sm font-bold text-text-dim">活動</h3>
+                  <Rows groupId={group.id} selected={selected} onSelect={props.onSelect}>
+                    {group.events.map((event) => {
+                      const open = selected?.itemId === event.id
+                      return (
+                        <Row
+                          key={event.id}
+                          id={event.id}
+                          idAttr="data-event-id"
+                          open={open}
+                          label={
+                            <RowLabel
+                              name={event.name}
+                              summary={`活動 ${event.time} · ${event.dates.length} 天`}
+                              broken={hasErrors(eventErrors(event, group))}
+                            />
+                          }
+                        >
+                          <EventEditor
+                            group={group}
+                            event={event}
+                            now={now}
+                            onChange={(patch) => props.onChangeEvent(group.id, event.id, patch)}
+                            onDelete={() => {
+                              const index = group.events.findIndex((e) => e.id === event.id)
+                              const neighbor = group.events[index + 1] ?? group.events[index - 1]
+                              props.onDeleteEvent(group.id, event.id)
+                              focusLater(neighbor ? `[data-event-id="${neighbor.id}"] [data-slot=accordion-trigger]` : `[data-add-event="${group.id}"]`)
+                            }}
+                            focusName={open && selected?.focusName}
                           />
-                        }
-                      >
-                        <EventEditor
-                          group={group}
-                          event={event}
-                          now={now}
-                          onChange={(patch) => props.onChangeEvent(group.id, event.id, patch)}
-                          onDelete={() => {
-                            const index = group.events.findIndex((e) => e.id === event.id)
-                            const neighbor = group.events[index + 1] ?? group.events[index - 1]
-                            props.onDeleteEvent(group.id, event.id)
-                            focusLater(neighbor ? `[data-event-id="${neighbor.id}"] [data-slot=accordion-trigger]` : `[data-add-event="${group.id}"]`)
-                          }}
-                          focusName={open && selected?.focusName}
-                        />
-                      </Row>
-                    )
-                  })}
-                </Rows>
-              </>
-            ) : null}
+                        </Row>
+                      )
+                    })}
+                  </Rows>
+                </>
+              ) : null}
 
-            {group.items.length > 0 ? (
-              <>
-                <h3 className="mt-2 px-0.5 text-sm font-bold text-text-dim">提醒</h3>
-                <Rows groupId={group.id} selected={selected} onSelect={props.onSelect}>
-                  {group.items.map((item) => {
-                    const open = selected?.itemId === item.id
-                    return (
-                      <Row
-                        key={item.id}
-                        id={item.id}
-                        idAttr="data-item-id"
-                        open={open}
-                        label={<RowLabel name={item.name} summary={describeItem(item)} broken={hasErrors(fieldErrors(item, group.items))} />}
-                      >
-                        <ItemEditor
-                          draft={draft}
-                          group={group}
-                          item={item}
-                          now={now}
-                          onChange={(patch) => props.onChangeItem(group.id, item.id, patch)}
-                          onDelete={() => {
-                            const index = group.items.findIndex((i) => i.id === item.id)
-                            const neighbor = group.items[index + 1] ?? group.items[index - 1]
-                            props.onDeleteItem(group.id, item.id)
-                            focusLater(neighbor ? `[data-item-id="${neighbor.id}"] [data-slot=accordion-trigger]` : `[data-add-item="${group.id}"]`)
-                          }}
-                          onDuplicate={() => props.onDuplicateItem(group.id, item.id)}
-                          focusName={open && selected?.focusName}
-                        />
-                      </Row>
-                    )
-                  })}
-                </Rows>
-              </>
-            ) : null}
-          </div>
-        ))}
+              {group.items.length > 0 ? (
+                <>
+                  <h3 className="mt-2 px-0.5 text-sm font-bold text-text-dim">提醒</h3>
+                  {sections.map((section, sectionIndex) => (
+                    <div key={section.label ?? `new-${sectionIndex}`} className="flex flex-col gap-1">
+                      {section.label ? <h4 className="mt-1 px-0.5 font-display text-xs font-semibold tracking-wide text-gold/80">{section.label}</h4> : null}
+                      <Rows groupId={group.id} selected={selected} onSelect={props.onSelect}>
+                        {section.items.map((item) => {
+                          const open = selected?.itemId === item.id
+                          return (
+                            <Row
+                              key={item.id}
+                              id={item.id}
+                              idAttr="data-item-id"
+                              open={open}
+                              label={<RowLabel name={item.name} summary={describeItem(item)} broken={hasErrors(fieldErrors(item, group.items))} />}
+                            >
+                              <ItemEditor
+                                draft={draft}
+                                group={group}
+                                item={item}
+                                now={now}
+                                onChange={(patch) => props.onChangeItem(group.id, item.id, patch)}
+                                onDelete={() => {
+                                  const index = ordered.findIndex((i) => i.id === item.id)
+                                  const neighbor = ordered[index + 1] ?? ordered[index - 1]
+                                  props.onDeleteItem(group.id, item.id)
+                                  focusLater(neighbor ? `[data-item-id="${neighbor.id}"] [data-slot=accordion-trigger]` : `[data-add-item="${group.id}"]`)
+                                }}
+                                onDuplicate={() => props.onDuplicateItem(group.id, item.id)}
+                                focusName={open && selected?.focusName}
+                              />
+                            </Row>
+                          )
+                        })}
+                      </Rows>
+                    </div>
+                  ))}
+                </>
+              ) : null}
+            </div>
+          )
+        })}
       </div>
 
       <Button variant="outline" className="mt-5 self-start" data-add-group onClick={props.onAddGroup}>
