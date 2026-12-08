@@ -383,7 +383,6 @@ test("刪除後，鍵盤焦點移到相鄰的那一列；群組空了就移到�
   await open(page, /兔兔樂園今晚結算/)
   await editor(page).getByRole("button", { name: "刪除" }).click()
   await page.getByRole("alertdialog").getByRole("button", { name: "刪除" }).click()
-  // 相鄰是畫面上的下一列（週日段後面接每月段），不是 JSON 裡的下一項
   await expect(list(page).getByRole("button", { name: /^黑魔法師/ })).toBeFocused()
 
   await list(page).getByRole("button", { name: /新增群組/ }).click()

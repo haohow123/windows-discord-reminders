@@ -272,7 +272,6 @@ export function ReminderList(props: Props) {
   const total = draft.groups.reduce((n, g) => n + g.items.length, 0)
   const eventTotal = draft.groups.reduce((n, g) => n + g.events.length, 0)
   const listRef = useRef<HTMLDivElement>(null)
-  // 展開中的那一列和同群組的順序固定在展開當下，收起或換一列才重新排序
   const frozen = useRef<{ key: string; layout: FrozenLayout } | null>(null)
   const openGroup = selected ? draft.groups.find((g) => g.id === selected.groupId) : undefined
   if (!selected || !openGroup?.items.some((i) => i.id === selected.itemId)) frozen.current = null

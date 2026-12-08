@@ -368,13 +368,12 @@ export function freezeLayout(items: DraftItem[], pinTopId?: string): FrozenLayou
   return pinTopId !== undefined && items.some((i) => i.id === pinTopId) ? [{ id: pinTopId, label: null }, ...sorted] : sorted
 }
 
-// 凍結後才出現的提醒沒有位置，放最上面
 export function layoutItems(items: DraftItem[], frozen: FrozenLayout | null): ItemSection[] {
   const layout = frozen ?? freezeLayout(items)
   const byId = new Map(items.map((i) => [i.id, i]))
-  const known = new Set(layout.map((e) => e.id))
+  const placed = new Set(layout.map((e) => e.id))
   const entries = [
-    ...items.filter((i) => !known.has(i.id)).map((item) => ({ item, label: null })),
+    ...items.filter((i) => !placed.has(i.id)).map((item) => ({ item, label: null })),
     ...layout.flatMap((e) => {
       const item = byId.get(e.id)
       return item ? [{ item, label: e.label }] : []

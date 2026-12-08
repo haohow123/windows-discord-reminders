@@ -563,7 +563,6 @@ describe("活動", () => {
 
 describe("清單分段排序", () => {
   const item = (name: string, patch: Parameters<typeof blankItem>[1]) => blankItem(now, { name, ...patch })
-  // 使用者 2026-12-08 貼回來的清單，JSON 順序照原樣
   const userItems = [
     item("週王", { every: "week", weekday: "wed", time: "00:00" }),
     item("水道, 旗幟, 公會任務", { every: "week", weekday: "wed", time: "00:00" }),
