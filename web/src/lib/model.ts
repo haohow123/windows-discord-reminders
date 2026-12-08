@@ -363,7 +363,7 @@ export function freezeLayout(items: DraftItem[], pinTopId?: string): FrozenLayou
   const sorted = items
     .filter((i) => i.id !== pinTopId)
     .map((item, order) => ({ item, order }))
-    .sort((a, b) => sectionRank(a.item) - sectionRank(b.item) || monthDayRank(a.item) - monthDayRank(b.item) || a.item.time.localeCompare(b.item.time) || a.order - b.order)
+    .toSorted((a, b) => sectionRank(a.item) - sectionRank(b.item) || monthDayRank(a.item) - monthDayRank(b.item) || a.item.time.localeCompare(b.item.time) || a.order - b.order)
     .map(({ item }) => ({ id: item.id, label: itemSection(item) as string | null }))
   return pinTopId !== undefined && items.some((i) => i.id === pinTopId) ? [{ id: pinTopId, label: null }, ...sorted] : sorted
 }

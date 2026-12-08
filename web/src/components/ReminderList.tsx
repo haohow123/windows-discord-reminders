@@ -272,14 +272,15 @@ export function ReminderList(props: Props) {
   const total = draft.groups.reduce((n, g) => n + g.items.length, 0)
   const eventTotal = draft.groups.reduce((n, g) => n + g.events.length, 0)
   const listRef = useRef<HTMLDivElement>(null)
-  const frozen = useRef<{ key: string; layout: FrozenLayout } | null>(null)
+  const [frozen, setFrozen] = useState<{ key: string; layout: FrozenLayout } | null>(null)
   const openGroup = selected ? draft.groups.find((g) => g.id === selected.groupId) : undefined
-  if (!selected || !openGroup?.items.some((i) => i.id === selected.itemId)) frozen.current = null
-  else if (frozen.current?.key !== `${selected.groupId}:${selected.itemId}`)
-    frozen.current = {
-      key: `${selected.groupId}:${selected.itemId}`,
-      layout: freezeLayout(openGroup.items, selected.pinTop ? selected.itemId : undefined),
-    }
+  const frozenKey = selected && openGroup?.items.some((i) => i.id === selected.itemId) ? `${selected.groupId}:${selected.itemId}` : null
+  let layout = frozen?.layout ?? null
+  if ((frozen?.key ?? null) !== frozenKey) {
+    const next = selected && openGroup && frozenKey ? { key: frozenKey, layout: freezeLayout(openGroup.items, selected.pinTop ? selected.itemId : undefined) } : null
+    setFrozen(next)
+    layout = next?.layout ?? null
+  }
   const focusLater = (selector: string) =>
     requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector<HTMLElement>(selector)?.focus()))
 
@@ -306,7 +307,7 @@ export function ReminderList(props: Props) {
 
       <div ref={listRef} className="flex flex-col gap-5">
         {draft.groups.map((group) => {
-          const sections = layoutItems(group.items, selected?.groupId === group.id ? (frozen.current?.layout ?? null) : null)
+          const sections = layoutItems(group.items, selected?.groupId === group.id ? layout : null)
           const ordered = sections.flatMap((s) => s.items)
           return (
             <div key={group.id} className="flex flex-col gap-1.5">
