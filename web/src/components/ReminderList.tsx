@@ -4,7 +4,7 @@ import { cn } from "cn"
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { describeItem, eventErrors, fieldErrors, hasErrors, roleError, type Draft, type DraftEvent, type DraftItem } from "@/lib/model"
+import { describeItem, eventErrors, fieldErrors, freezeLayout, hasErrors, layoutItems, roleError, type Draft, type DraftEvent, type DraftItem, type FrozenLayout } from "@/lib/model"
 import { CONTROL_CHARS, isBlank, MAX_GROUP_NAME, type LocalNow } from "@/lib/reminders"
 import { ItemEditor } from "./Editor"
 import { CharCount } from "./CharCount"
@@ -15,6 +15,7 @@ export interface Selection {
   groupId: string
   itemId: string
   focusName?: boolean
+  pinTop?: boolean
 }
 
 interface Props {
@@ -271,6 +272,15 @@ export function ReminderList(props: Props) {
   const total = draft.groups.reduce((n, g) => n + g.items.length, 0)
   const eventTotal = draft.groups.reduce((n, g) => n + g.events.length, 0)
   const listRef = useRef<HTMLDivElement>(null)
+  // 展開中的那一列和同群組的順序固定在展開當下，收起或換一列才重新排序
+  const frozen = useRef<{ key: string; layout: FrozenLayout } | null>(null)
+  const openGroup = selected ? draft.groups.find((g) => g.id === selected.groupId) : undefined
+  if (!selected || !openGroup?.items.some((i) => i.id === selected.itemId)) frozen.current = null
+  else if (frozen.current?.key !== `${selected.groupId}:${selected.itemId}`)
+    frozen.current = {
+      key: `${selected.groupId}:${selected.itemId}`,
+      layout: freezeLayout(openGroup.items, selected.pinTop ? selected.itemId : undefined),
+    }
   const focusLater = (selector: string) =>
     requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector<HTMLElement>(selector)?.focus()))
 
@@ -381,36 +391,45 @@ export function ReminderList(props: Props) {
             {group.items.length > 0 ? (
               <>
                 <h3 className="mt-2 px-0.5 text-sm font-bold text-text-dim">提醒</h3>
-                <Rows groupId={group.id} selected={selected} onSelect={props.onSelect}>
-                  {group.items.map((item) => {
-                    const open = selected?.itemId === item.id
-                    return (
-                      <Row
-                        key={item.id}
-                        id={item.id}
-                        idAttr="data-item-id"
-                        open={open}
-                        label={<RowLabel name={item.name} summary={describeItem(item)} broken={hasErrors(fieldErrors(item, group.items))} />}
-                      >
-                        <ItemEditor
-                          draft={draft}
-                          group={group}
-                          item={item}
-                          now={now}
-                          onChange={(patch) => props.onChangeItem(group.id, item.id, patch)}
-                          onDelete={() => {
-                            const index = group.items.findIndex((i) => i.id === item.id)
-                            const neighbor = group.items[index + 1] ?? group.items[index - 1]
-                            props.onDeleteItem(group.id, item.id)
-                            focusLater(neighbor ? `[data-item-id="${neighbor.id}"] [data-slot=accordion-trigger]` : `[data-add-item="${group.id}"]`)
-                          }}
-                          onDuplicate={() => props.onDuplicateItem(group.id, item.id)}
-                          focusName={open && selected?.focusName}
-                        />
-                      </Row>
-                    )
-                  })}
-                </Rows>
+                {(() => {
+                  const sections = layoutItems(group.items, selected?.groupId === group.id ? (frozen.current?.layout ?? null) : null)
+                  const ordered = sections.flatMap((s) => s.items)
+                  return sections.map((section, sectionIndex) => (
+                    <div key={section.label ?? `new-${sectionIndex}`} className="flex flex-col gap-1">
+                      {section.label ? <h4 className="mt-1 px-0.5 font-display text-xs font-semibold tracking-wide text-gold/80">{section.label}</h4> : null}
+                      <Rows groupId={group.id} selected={selected} onSelect={props.onSelect}>
+                        {section.items.map((item) => {
+                          const open = selected?.itemId === item.id
+                          return (
+                            <Row
+                              key={item.id}
+                              id={item.id}
+                              idAttr="data-item-id"
+                              open={open}
+                              label={<RowLabel name={item.name} summary={describeItem(item)} broken={hasErrors(fieldErrors(item, group.items))} />}
+                            >
+                              <ItemEditor
+                                draft={draft}
+                                group={group}
+                                item={item}
+                                now={now}
+                                onChange={(patch) => props.onChangeItem(group.id, item.id, patch)}
+                                onDelete={() => {
+                                  const index = ordered.findIndex((i) => i.id === item.id)
+                                  const neighbor = ordered[index + 1] ?? ordered[index - 1]
+                                  props.onDeleteItem(group.id, item.id)
+                                  focusLater(neighbor ? `[data-item-id="${neighbor.id}"] [data-slot=accordion-trigger]` : `[data-add-item="${group.id}"]`)
+                                }}
+                                onDuplicate={() => props.onDuplicateItem(group.id, item.id)}
+                                focusName={open && selected?.focusName}
+                              />
+                            </Row>
+                          )
+                        })}
+                      </Rows>
+                    </div>
+                  ))
+                })()}
               </>
             ) : null}
           </div>

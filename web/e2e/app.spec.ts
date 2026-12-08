@@ -383,7 +383,8 @@ test("刪除後，鍵盤焦點移到相鄰的那一列；群組空了就移到�
   await open(page, /兔兔樂園今晚結算/)
   await editor(page).getByRole("button", { name: "刪除" }).click()
   await page.getByRole("alertdialog").getByRole("button", { name: "刪除" }).click()
-  await expect(list(page).getByRole("button", { name: /^兔兔樂園開始/ })).toBeFocused()
+  // 相鄰是畫面上的下一列（週日段後面接每月段），不是 JSON 裡的下一項
+  await expect(list(page).getByRole("button", { name: /^黑魔法師/ })).toBeFocused()
 
   await list(page).getByRole("button", { name: /新增群組/ }).click()
   await page.keyboard.type("原神")
@@ -1195,4 +1196,35 @@ test("複製 JSON：勾「以後不用再提醒」後，重新整理也直接複
   await expect(flow(page)).toContainText("已複製 JSON。")
   await expect(copyWarning(page)).toHaveCount(0)
   expect(JSON.parse(await page.evaluate(() => navigator.clipboard.readText())).webhook).toBe(fakeWebhook)
+})
+
+const rowNames = (page: Page) => list(page).locator("[data-item-id] [data-row-name]").allTextContents()
+const closeRow = async (page: Page, name: RegExp) => {
+  await list(page).locator("[data-item-id][data-open]").getByRole("button", { name }).click()
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"))
+}
+
+test("提醒依每天、星期幾、每月分段；展開中改星期幾不移動，收起後才歸位", async ({ page }, info) => {
+  await expect(list(page).getByRole("heading", { level: 4 })).toHaveText(["每天", "週三", "週五", "週日", "每月"])
+  const before = await rowNames(page)
+  expect(before.slice(0, 2)).toEqual(["每日任務", "週王"])
+
+  await open(page, /兔兔樂園開始/)
+  await editor(page).getByRole("combobox", { name: "星期幾" }).click()
+  await page.getByRole("option", { name: "星期一", exact: true }).click()
+  await expect(list(page).locator("[data-item-id][data-open]")).toContainText("每 2 週的週一 18:00")
+  expect(await rowNames(page)).toEqual(before)
+
+  await closeRow(page, /^兔兔樂園開始/)
+  await expect(list(page).getByRole("heading", { level: 4 })).toHaveText(["每天", "週一", "週三", "週日", "每月"])
+  expect((await rowNames(page))[1]).toBe("兔兔樂園開始")
+  await page.screenshot({ path: info.outputPath("sections.png"), fullPage: true })
+})
+
+test("新增提醒：展開時在群組最上面，收起後排進對應的段落", async ({ page }) => {
+  await list(page).getByRole("button", { name: "新增提醒" }).click()
+  await page.keyboard.type("洗澡")
+  expect((await rowNames(page))[0]).toBe("洗澡")
+  await closeRow(page, /^洗澡/)
+  expect((await rowNames(page)).slice(0, 2)).toEqual(["每日任務", "洗澡"])
 })

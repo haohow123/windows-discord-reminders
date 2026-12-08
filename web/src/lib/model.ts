@@ -347,6 +347,48 @@ export function describeItem(d: DraftItem): string {
   return `${when} ${d.time}`
 }
 
+export function itemSection(d: DraftItem): string {
+  if (d.every === "day") return "每天"
+  if (d.every === "week") return `週${WEEKDAY_LABEL[d.weekday]}`
+  return "每月"
+}
+
+const sectionRank = (d: DraftItem) => (d.every === "day" ? 0 : d.every === "week" ? 1 + WEEKDAYS.indexOf(d.weekday) : 8)
+const monthDayRank = (d: DraftItem) => (d.every !== "month" ? 0 : d.day === "last" ? 32 : d.day)
+
+export type FrozenLayout = { id: string; label: string | null }[]
+export type ItemSection = { label: string | null; items: DraftItem[] }
+
+export function freezeLayout(items: DraftItem[], pinTopId?: string): FrozenLayout {
+  const sorted = items
+    .filter((i) => i.id !== pinTopId)
+    .map((item, order) => ({ item, order }))
+    .sort((a, b) => sectionRank(a.item) - sectionRank(b.item) || monthDayRank(a.item) - monthDayRank(b.item) || a.item.time.localeCompare(b.item.time) || a.order - b.order)
+    .map(({ item }) => ({ id: item.id, label: itemSection(item) as string | null }))
+  return pinTopId !== undefined && items.some((i) => i.id === pinTopId) ? [{ id: pinTopId, label: null }, ...sorted] : sorted
+}
+
+// 凍結後才出現的提醒沒有位置，放最上面
+export function layoutItems(items: DraftItem[], frozen: FrozenLayout | null): ItemSection[] {
+  const layout = frozen ?? freezeLayout(items)
+  const byId = new Map(items.map((i) => [i.id, i]))
+  const known = new Set(layout.map((e) => e.id))
+  const entries = [
+    ...items.filter((i) => !known.has(i.id)).map((item) => ({ item, label: null })),
+    ...layout.flatMap((e) => {
+      const item = byId.get(e.id)
+      return item ? [{ item, label: e.label }] : []
+    }),
+  ]
+  const sections: ItemSection[] = []
+  for (const { item, label } of entries) {
+    const last = sections[sections.length - 1]
+    if (last && last.label === label) last.items.push(item)
+    else sections.push({ label, items: [item] })
+  }
+  return sections
+}
+
 export function shortDate(day: number, now?: LocalNow): string {
   const { month, day: d } = fromDayNumber(day)
   const text = `${month}/${String(d).padStart(2, "0")}（${WEEKDAY_BY_NUMBER[dayOfWeek(day)]}）`
