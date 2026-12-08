@@ -130,6 +130,10 @@ export function trimName(s: string): string {
   return chars.slice(start, end).join("")
 }
 const CONTROL_CHARS = /[\x00-\x1F]/
+// 和 lib.ps1 一樣用 UTF-16 長度（PowerShell 的 .Length），兩邊才會算出同樣的字數
+export const MAX_NAME = 50
+export const MAX_GROUP_NAME = 20
+export const MAX_NOTE = 500
 
 class DuplicateKeyError extends Error {}
 
@@ -237,6 +241,8 @@ export function validateItem(item: JsonObject, prefix: string, errors: string[])
     errors.push(`${prefix}：name 必須是非空字串`)
   } else if (CONTROL_CHARS.test(item.name)) {
     errors.push(`${prefix}：name 不可包含控制字元（換行、tab 等）`)
+  } else if (item.name.length > MAX_NAME) {
+    errors.push(`${prefix}：name 不可超過 ${MAX_NAME} 個字`)
   }
 
   let every: Every | null = null
@@ -325,6 +331,8 @@ export function validateEvent(event: JsonObject, prefix: string, errors: string[
     errors.push(`${prefix}：name 必須是非空字串`)
   } else if (CONTROL_CHARS.test(event.name)) {
     errors.push(`${prefix}：name 不可包含控制字元（換行、tab 等）`)
+  } else if (event.name.length > MAX_NAME) {
+    errors.push(`${prefix}：name 不可超過 ${MAX_NAME} 個字`)
   }
 
   if (!has("time")) {
@@ -355,6 +363,8 @@ export function validateEvent(event: JsonObject, prefix: string, errors: string[
       errors.push(`${prefix}：${shown} 的內容必須是字串`)
     } else if (CONTROL_CHARS.test(text)) {
       errors.push(`${prefix}：${shown} 的內容不可包含控制字元（換行、tab 等）`)
+    } else if (text.length > MAX_NOTE) {
+      errors.push(`${prefix}：${shown} 的內容不可超過 ${MAX_NOTE} 個字`)
     }
   }
 }
@@ -422,6 +432,8 @@ export function validateConfig(config: unknown): string[] {
       errors.push(`${gp}：name 必須是非空字串`)
     } else if (CONTROL_CHARS.test(group.name)) {
       errors.push(`${gp}：name 不可包含控制字元（換行、tab 等）`)
+    } else if (group.name.length > MAX_GROUP_NAME) {
+      errors.push(`${gp}：name 不可超過 ${MAX_GROUP_NAME} 個字`)
     } else {
       itemPrefix = group.name
       const seen = seenGroups.get(group.name)

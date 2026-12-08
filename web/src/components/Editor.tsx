@@ -29,7 +29,8 @@ import {
   type DraftItem,
   type Occurrence,
 } from "@/lib/model"
-import { WEEKDAYS, fromDayNumber, parseMonth, type Every, type LocalNow, type Weekday } from "@/lib/reminders"
+import { MAX_NAME, WEEKDAYS, fromDayNumber, parseMonth, trimName, type Every, type LocalNow, type Weekday } from "@/lib/reminders"
+import { CharCount } from "./CharCount"
 import { blockEnter, joinLines, useAutoHeight } from "./oneLine"
 
 interface Props {
@@ -124,6 +125,7 @@ export function ItemEditor({ draft, group, item, now, onChange, onDelete, onDupl
     if (focusName) nameRef.current?.select()
   }, [])
   const errorsId = useId()
+  const countId = useId()
   const [confirmDelete, setConfirmDelete] = useState(false)
 
   const errors = fieldErrors(item, group.items)
@@ -134,9 +136,12 @@ export function ItemEditor({ draft, group, item, now, onChange, onDelete, onDupl
   return (
     <section aria-label="編輯提醒" className="flex flex-col gap-4 rounded-lg border border-rim bg-ink/60 p-4">
       <div className="flex flex-col gap-1">
-        <label htmlFor={nameId} className="text-sm text-text-dim">
-          提醒名稱
-        </label>
+        <div className="flex items-baseline justify-between gap-2">
+          <label htmlFor={nameId} className="text-sm text-text-dim">
+            提醒名稱
+          </label>
+          <CharCount id={countId} count={trimName(item.name).length} max={MAX_NAME} />
+        </div>
         <div className="flex min-w-0 flex-1 items-baseline text-lg font-bold">
           <span className="max-w-[45%] min-w-0 shrink-0 truncate text-gold" aria-hidden>
             【{group.name || "群組"}】
@@ -150,7 +155,7 @@ export function ItemEditor({ draft, group, item, now, onChange, onDelete, onDupl
             onChange={(e) => onChange({ name: joinLines(e.target.value, " ") })}
             onKeyDown={blockEnter}
             aria-invalid={Boolean(errors.name) || undefined}
-            aria-describedby={errors.name ? errorsId : undefined}
+            aria-describedby={errors.name ? `${countId} ${errorsId}` : countId}
             name="reminder-name"
             autoComplete="off"
             spellCheck={false}

@@ -35,6 +35,8 @@ function Test-ReminderItem {
         $Errors.Add("${Prefix}：name 必須是非空字串")
     } elseif ($Item.name -match '[\x00-\x1F]') {
         $Errors.Add("${Prefix}：name 不可包含控制字元（換行、tab 等）")
+    } elseif ($Item.name.Length -gt 50) {
+        $Errors.Add("${Prefix}：name 不可超過 50 個字")
     }
 
     $every = $null
@@ -127,6 +129,8 @@ function Test-ReminderEvent {
         $Errors.Add("${Prefix}：name 必須是非空字串")
     } elseif ($Evt.name -match '[\x00-\x1F]') {
         $Errors.Add("${Prefix}：name 不可包含控制字元（換行、tab 等）")
+    } elseif ($Evt.name.Length -gt 50) {
+        $Errors.Add("${Prefix}：name 不可超過 50 個字")
     }
 
     if ($props -notcontains 'time') {
@@ -159,6 +163,8 @@ function Test-ReminderEvent {
             $Errors.Add("${Prefix}：$key 的內容必須是字串")
         } elseif ($text -match '[\x00-\x1F]') {
             $Errors.Add("${Prefix}：$key 的內容不可包含控制字元（換行、tab 等）")
+        } elseif ($text.Length -gt 500) {
+            $Errors.Add("${Prefix}：$key 的內容不可超過 500 個字")
         }
     }
 }
@@ -234,6 +240,8 @@ function Test-ReminderConfig {
             $errors.Add("${gp}：name 必須是非空字串")
         } elseif ($group.name -match '[\x00-\x1F]') {
             $errors.Add("${gp}：name 不可包含控制字元（換行、tab 等）")
+        } elseif ($group.name.Length -gt 20) {
+            $errors.Add("${gp}：name 不可超過 20 個字")
         } else {
             $itemPrefix = $group.name
             if ($seenGroups.ContainsKey($group.name)) {
