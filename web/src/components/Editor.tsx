@@ -106,14 +106,13 @@ const MINUTE_ITEMS = Array.from({ length: 60 }, (_, m) => ({ value: twoDigits(m)
 export function TimeSelect({ label, value, onChange }: { label: string; value: string; onChange: (time: string) => void }) {
   const [hour = "", minute = ""] = /^\d{2}:\d{2}$/.test(value) ? value.split(":") : []
   return (
-    // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- fieldset 有預設邊框和最小寬度，放在一行句子裡會跑版
-    <span role="group" aria-label={label} className="flex items-center gap-1">
+    <fieldset aria-label={label} className="flex min-w-0 items-center gap-1">
       <SlotSelect label={`${label}（時）`} value={hour} items={HOUR_ITEMS} onChange={(h) => onChange(`${h}:${minute || "00"}`)} />
       <span aria-hidden className="font-display text-lg font-semibold">
         :
       </span>
       <SlotSelect label={`${label}（分）`} value={minute} items={MINUTE_ITEMS} onChange={(m) => onChange(`${hour || "00"}:${m}`)} />
-    </span>
+    </fieldset>
   )
 }
 
