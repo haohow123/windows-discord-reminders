@@ -1,16 +1,4 @@
-import { useLayoutEffect, useRef, type KeyboardEvent } from "react"
-
-export function useAutoHeight(value: string) {
-  const ref = useRef<HTMLTextAreaElement>(null)
-  useLayoutEffect(() => {
-    const el = ref.current
-    if (!el) return
-    el.style.height = "auto"
-    el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- 文字變了才要重新量高度
-  }, [value])
-  return ref
-}
+import type { KeyboardEvent } from "react"
 
 export const joinLines = (value: string, joiner: string) => value.replace(/[\r\n]+/g, joiner)
 

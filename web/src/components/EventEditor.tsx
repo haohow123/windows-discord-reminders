@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type ComponentProps } from "react"
+import { useEffect, useId, useRef, useState, type ComponentProps } from "react"
 import { ClipboardPaste, Plus, Trash2, X } from "lucide-react"
 import { cn } from "cn"
 import {
@@ -20,7 +20,7 @@ import { eventErrors, newId, parseAnnouncement, shortDate, type DraftEvent, type
 import { MAX_NAME, MAX_NOTE, formatDate, parseDate, trimName, type LocalNow } from "@/lib/reminders"
 import { CharCount } from "./CharCount"
 import { TimeSelect } from "./Editor"
-import { blockEnter, joinLines, useAutoHeight } from "./oneLine"
+import { blockEnter, joinLines } from "./oneLine"
 
 interface Props {
   group: DraftGroup
@@ -104,11 +104,9 @@ function PasteAnnouncement({ now, onApply }: { now: LocalNow; onApply: (dates: {
 }
 
 function NoteField({ value, onValueChange, ...props }: Omit<ComponentProps<"textarea">, "value" | "onChange"> & { value: string; onValueChange: (v: string) => void }) {
-  const ref = useAutoHeight(value)
   return (
     <Textarea
       {...props}
-      ref={ref}
       rows={1}
       autoComplete="off"
       spellCheck={false}
@@ -124,7 +122,7 @@ function NoteField({ value, onValueChange, ...props }: Omit<ComponentProps<"text
 
 export function EventEditor({ group, event, now, onChange, onDelete, focusName }: Props) {
   const nameId = useId()
-  const nameRef = useAutoHeight(event.name)
+  const nameRef = useRef<HTMLTextAreaElement>(null)
   useEffect(() => {
     if (focusName) nameRef.current?.select()
   }, [focusName, nameRef])
@@ -179,7 +177,7 @@ export function EventEditor({ group, event, now, onChange, onDelete, focusName }
             autoComplete="off"
             spellCheck={false}
             placeholder="例如 星期天楓之谷…"
-            className="min-w-0 flex-1 resize-none overflow-hidden border-b-2 border-dashed border-rim-bright bg-transparent pb-0.5 outline-none placeholder:text-text-dim focus:border-gold aria-invalid:border-destructive"
+            className="min-w-0 flex-1 resize-none overflow-hidden [field-sizing:content] border-b-2 border-dashed border-rim-bright bg-transparent pb-0.5 outline-none placeholder:text-text-dim focus:border-gold aria-invalid:border-destructive"
           />
         </div>
       </div>
