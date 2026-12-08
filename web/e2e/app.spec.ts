@@ -1008,6 +1008,41 @@ test("貼上公告：貼官方那頁，先看到拆好的 5 天，按套用才�
   expect(Object.keys(json.groups[0].events.at(-1).dates)).toContain("2027-01-10")
 })
 
+test("活動內容會換行顯示全文，不能輸入換行", async ({ page }, info) => {
+  await list(page).getByRole("button", { name: /^星期天楓之谷/ }).click()
+  const note = eventEditor(page).getByLabel("第 2 天的內容")
+  await expect(note).toHaveValue(/^星力強化費用30%折扣/)
+  const box = await note.evaluate((el: HTMLTextAreaElement) => ({ scroll: el.scrollHeight, client: el.clientHeight }))
+  expect(box.scroll).toBeLessThanOrEqual(box.client + 1)
+  const short = eventEditor(page).getByLabel("第 1 天的內容")
+  expect((await note.boundingBox())!.height).toBeGreaterThanOrEqual((await short.boundingBox())!.height)
+  await eventEditor(page).screenshot({ path: info.outputPath("event-notes.png") })
+
+  await short.fill("A")
+  await short.press("End")
+  await short.press("Enter")
+  await expect(short).toHaveValue("A")
+  await short.fill(["A", "B", "C"].join(String.fromCharCode(10)))
+  await expect(short).toHaveValue("A、B、C")
+})
+
+test("提醒名稱太長時換行顯示全文，不能輸入換行", async ({ page }) => {
+  await open(page, /週王/)
+  const name = editor(page).getByRole("textbox", { name: "提醒名稱" })
+  const oneLine = (await name.boundingBox())!.height
+  const long = "很長的提醒名稱".repeat(8)
+  await name.fill(long)
+  await expect(name).toHaveValue(long)
+  expect((await name.boundingBox())!.height).toBeGreaterThan(oneLine * 1.5)
+  const box = await name.evaluate((el: HTMLTextAreaElement) => ({ scroll: el.scrollHeight, client: el.clientHeight }))
+  expect(box.scroll).toBeLessThanOrEqual(box.client + 1)
+  await name.press("End")
+  await name.press("Enter")
+  await expect(name).toHaveValue(long)
+  await name.fill(["A", "B"].join(String.fromCharCode(10)))
+  await expect(name).toHaveValue("A B")
+})
+
 test("貼上公告：沒有日期時顯示說明、不能套用", async ({ page }) => {
   await addEvent(page)
   await eventEditor(page).getByRole("button", { name: "貼上公告" }).click()

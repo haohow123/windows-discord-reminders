@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react"
+import { useEffect, useId, useState, type ComponentProps } from "react"
 import { ClipboardPaste, Plus, Trash2, X } from "lucide-react"
 import { cn } from "cn"
 import {
@@ -20,6 +20,7 @@ import { eventErrors, newId, parseAnnouncement, shortDate, type DraftEvent, type
 import { MAX_NAME, MAX_NOTE, formatDate, parseDate, trimName, type LocalNow } from "@/lib/reminders"
 import { CharCount } from "./CharCount"
 import { TimeSelect } from "./Editor"
+import { blockEnter, joinLines, useAutoHeight } from "./oneLine"
 
 interface Props {
   group: DraftGroup
@@ -102,9 +103,28 @@ function PasteAnnouncement({ now, onApply }: { now: LocalNow; onApply: (dates: {
   )
 }
 
+function NoteField({ value, onValueChange, ...props }: Omit<ComponentProps<"textarea">, "value" | "onChange"> & { value: string; onValueChange: (v: string) => void }) {
+  const ref = useAutoHeight(value)
+  return (
+    <Textarea
+      {...props}
+      ref={ref}
+      rows={1}
+      autoComplete="off"
+      spellCheck={false}
+      enterKeyHint="done"
+      placeholder="這天的內容（選填）"
+      value={value}
+      onChange={(e) => onValueChange(joinLines(e.target.value, "、"))}
+      onKeyDown={blockEnter}
+      className="min-h-9 resize-none py-1.5 md:text-sm"
+    />
+  )
+}
+
 export function EventEditor({ group, event, now, onChange, onDelete, focusName }: Props) {
   const nameId = useId()
-  const nameRef = useRef<HTMLInputElement>(null)
+  const nameRef = useAutoHeight(event.name)
   useEffect(() => {
     if (focusName) nameRef.current?.select()
   }, [])
@@ -145,18 +165,21 @@ export function EventEditor({ group, event, now, onChange, onDelete, focusName }
           <span className="max-w-[45%] min-w-0 shrink-0 truncate text-gold" aria-hidden>
             【{group.name || "群組"}】
           </span>
-          <input
+          <textarea
             id={nameId}
             ref={nameRef}
+            rows={1}
+            enterKeyHint="done"
             value={event.name}
-            onChange={(e) => onChange({ name: e.target.value })}
+            onChange={(e) => onChange({ name: joinLines(e.target.value, " ") })}
+            onKeyDown={blockEnter}
             aria-invalid={Boolean(errors.name) || undefined}
             aria-describedby={describedBy("name", countId)}
             name="event-name"
             autoComplete="off"
             spellCheck={false}
             placeholder="例如 星期天楓之谷…"
-            className="min-w-0 flex-1 border-b-2 border-dashed border-rim-bright bg-transparent pb-0.5 outline-none placeholder:text-text-dim focus:border-gold aria-invalid:border-destructive"
+            className="min-w-0 flex-1 resize-none overflow-hidden border-b-2 border-dashed border-rim-bright bg-transparent pb-0.5 outline-none placeholder:text-text-dim focus:border-gold aria-invalid:border-destructive"
           />
         </div>
       </div>
@@ -183,16 +206,12 @@ export function EventEditor({ group, event, now, onChange, onDelete, focusName }
               className={cn(smallSlot, "w-auto")}
             />
             <div className="flex min-w-40 flex-1 flex-col items-end gap-0.5">
-              <Input
+              <NoteField
                 aria-label={`第 ${i + 1} 天的內容`}
-                autoComplete="off"
-                spellCheck={false}
-                placeholder="這天的內容（選填）"
                 value={d.note}
-                onChange={(e) => changeDate(d.id, { note: e.target.value })}
+                onValueChange={(note) => changeDate(d.id, { note })}
                 aria-invalid={Boolean(errors[`note:${d.id}`]) || undefined}
                 aria-describedby={describedBy(`note:${d.id}`, `${countId}-${d.id}`)}
-                className="h-9 md:text-sm"
               />
               <CharCount id={`${countId}-${d.id}`} count={d.note.length} max={MAX_NOTE} />
             </div>
