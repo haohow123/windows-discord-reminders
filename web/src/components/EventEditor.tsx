@@ -10,9 +10,10 @@ import { MAX_NOTE, formatDate, parseDate, type LocalNow } from "@/lib/reminders"
 import { CharCount } from "./CharCount"
 import { DeleteButton } from "./DeleteButton"
 import { TimeSelect } from "./Editor"
+import { EditorActions } from "./EditorActions"
 import { ErrorList } from "./ErrorBox"
 import { NameField } from "./NameField"
-import { blockEnter, joinLines } from "./oneLine"
+import { joinLines, submitOnEnter } from "./oneLine"
 
 interface Props {
   group: DraftGroup
@@ -110,7 +111,7 @@ function NoteField({
       placeholder="這天的內容（選填）"
       value={value}
       onChange={(e) => onValueChange(joinLines(e.target.value, "、"))}
-      onKeyDown={blockEnter}
+      onKeyDown={submitOnEnter}
       className="min-h-9 resize-none py-1.5 md:text-sm"
     />
   )
@@ -199,9 +200,9 @@ export function EventEditor({ group, event, now, onChange, onDelete, focusName }
 
       <ErrorList id={errorsId} errors={[...new Set(Object.values(errors))]} />
 
-      <div className="flex flex-wrap items-center gap-2 border-t border-rim/60 pt-3">
+      <EditorActions>
         <DeleteButton name={event.name} onDelete={onDelete} />
-      </div>
+      </EditorActions>
     </section>
   )
 }

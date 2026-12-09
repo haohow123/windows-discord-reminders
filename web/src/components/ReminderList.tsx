@@ -50,6 +50,8 @@ interface Props {
   newGroupId: string | null
 }
 
+const focusLater = (selector: string) => requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector<HTMLElement>(selector)?.focus()))
+
 function GroupName({
   name,
   takenNames,
@@ -254,12 +256,14 @@ function Row({
   idAttr,
   open,
   label,
+  onDone,
   children,
 }: {
   id: string
   idAttr: "data-item-id" | "data-event-id"
   open: boolean
   label: ReactNode
+  onDone: () => void
   children: ReactNode
 }) {
   return (
@@ -273,7 +277,18 @@ function Row({
     >
       {open ? <span className="absolute top-2 bottom-2 -left-px w-0.5 rounded bg-gold" aria-hidden /> : null}
       <AccordionTrigger className="min-w-0 py-1.5 text-base font-normal">{label}</AccordionTrigger>
-      <AccordionContent className="pt-1 pb-2">{children}</AccordionContent>
+      <AccordionContent className="pt-1 pb-2">
+        <form
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault()
+            onDone()
+            focusLater(`[${idAttr}="${id}"] [data-slot=accordion-trigger]`)
+          }}
+        >
+          {children}
+        </form>
+      </AccordionContent>
     </AccordionItem>
   )
 }
@@ -293,7 +308,6 @@ export function ReminderList(props: Props) {
     setFrozen(next)
     layout = next?.layout ?? null
   }
-  const focusLater = (selector: string) => requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector<HTMLElement>(selector)?.focus()))
 
   useEffect(() => {
     if (!selected) return
@@ -372,6 +386,7 @@ export function ReminderList(props: Props) {
                           id={event.id}
                           idAttr="data-event-id"
                           open={open}
+                          onDone={() => props.onSelect(null)}
                           label={
                             <RowLabel
                               name={event.name}
@@ -415,6 +430,7 @@ export function ReminderList(props: Props) {
                               id={item.id}
                               idAttr="data-item-id"
                               open={open}
+                              onDone={() => props.onSelect(null)}
                               label={<RowLabel name={item.name} summary={describeItem(item)} broken={hasErrors(fieldErrors(item, group.items))} />}
                             >
                               <ItemEditor

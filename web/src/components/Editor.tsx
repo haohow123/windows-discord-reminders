@@ -11,6 +11,7 @@ import {
   fieldErrors,
   hasErrors,
   shortDate,
+  startDatePatch,
   upcomingFor,
   usesStart,
   type Draft,
@@ -20,6 +21,7 @@ import {
 } from "@/lib/model"
 import { WEEKDAYS, fromDayNumber, parseMonth, type LocalNow } from "@/lib/reminders"
 import { DeleteButton } from "./DeleteButton"
+import { EditorActions } from "./EditorActions"
 import { ErrorList } from "./ErrorBox"
 import { NameField } from "./NameField"
 
@@ -132,6 +134,7 @@ export function ItemEditor({ draft, group, item, now, onChange, onDelete, onDupl
           aria-label="間隔"
           inputMode="numeric"
           maxLength={2}
+          enterKeyHint="done"
           value={item.interval}
           onChange={(e) => onChange({ interval: e.target.value.replace(/[^\d]/g, "") })}
           aria-invalid={Boolean(errors.interval) || undefined}
@@ -169,7 +172,7 @@ export function ItemEditor({ draft, group, item, now, onChange, onDelete, onDupl
                 aria-label="開始的日期"
                 required
                 value={item.startDate}
-                onChange={(e) => onChange({ startDate: e.target.value })}
+                onChange={(e) => onChange(startDatePatch(item, e.target.value))}
                 aria-invalid={Boolean(errors.start) || undefined}
                 aria-describedby={errors.start ? errorsId : undefined}
                 className={cn(smallSlot, "w-auto")}
@@ -240,13 +243,13 @@ export function ItemEditor({ draft, group, item, now, onChange, onDelete, onDupl
         </div>
       ) : null}
 
-      <div className="flex flex-wrap items-center gap-2 border-t border-rim/60 pt-3">
+      <EditorActions>
         <Button variant="outline" size="sm" onClick={onDuplicate}>
           <Copy data-icon="inline-start" />
           複製
         </Button>
         <DeleteButton name={item.name} onDelete={onDelete} />
-      </div>
+      </EditorActions>
     </section>
   )
 }

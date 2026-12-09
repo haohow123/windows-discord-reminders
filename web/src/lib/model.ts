@@ -132,6 +132,12 @@ export function usesStart(d: DraftItem): boolean {
   return Number(d.interval) > 1 || d.startSet
 }
 
+export function startDatePatch(d: DraftItem, startDate: string): Partial<DraftItem> {
+  const day = parseDate(startDate)
+  if (d.every !== "week" || day === null) return { startDate }
+  return { startDate, weekday: WEEKDAYS[(dayOfWeek(day) + 6) % 7] }
+}
+
 export function toItem(d: DraftItem): ReminderItem {
   return {
     name: trimName(d.name),

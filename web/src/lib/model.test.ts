@@ -22,6 +22,7 @@ import {
   previewConfig,
   roleError,
   saveDraft,
+  startDatePatch,
   toConfig,
   toEvent,
   toItem,
@@ -253,6 +254,21 @@ describe("開始日的錯誤訊息", () => {
     const day = blankItem(now, { name: "d", every: "day", interval: "3", startDate: "" })
     expect(fieldErrors(month, [month]).start).toBe("請選開始的月份。")
     expect(fieldErrors(day, [day]).start).toBe("請選開始的日期。")
+  })
+})
+
+describe("改開始日時帶出星期幾", () => {
+  it("兔兔樂園今晚結算：新提醒預設週三，開始日選 12/6（週日）就變週日", () => {
+    const item = blankItem(now, { name: "兔兔樂園今晚結算", every: "week", interval: "2" })
+    expect(item.weekday).toBe("wed")
+    expect(startDatePatch(item, "2026-12-06")).toEqual({ startDate: "2026-12-06", weekday: "sun" })
+    expect(startDatePatch(item, "2026-12-07")).toEqual({ startDate: "2026-12-07", weekday: "mon" })
+  })
+  it("每天、每月的提醒，或日期清空、不合法時，只改開始日", () => {
+    expect(startDatePatch(blankItem(now, { every: "day" }), "2026-12-06")).toEqual({ startDate: "2026-12-06" })
+    expect(startDatePatch(blankItem(now, { every: "month" }), "2026-12-06")).toEqual({ startDate: "2026-12-06" })
+    expect(startDatePatch(blankItem(now, { every: "week" }), "")).toEqual({ startDate: "" })
+    expect(startDatePatch(blankItem(now, { every: "week" }), "2026-02-30")).toEqual({ startDate: "2026-02-30" })
   })
 })
 
