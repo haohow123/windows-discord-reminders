@@ -17,6 +17,7 @@
 - 格式：TypeScript 不加分號、用雙引號、縮排 2 格；PowerShell 縮排 4 格。（無自動檢查）
 - 程式碼裡不要打 `\u` 轉義。看不見的字元用 `String.fromCharCode` 產生，不然編輯工具可能把它變成真的字元。（無自動檢查）
 - `npm run lint` 報錯就改程式。非不得已要用 `oxlint-disable-next-line 規則 -- 原因` 跳過，或要關掉、降級規則時，先問使用者。（單元測試 `跳過 lint 的指令`：只能跳過單行、要寫原因、規則要在 `web/src/source-hygiene.test.ts` 的允許清單裡）
+- 網頁：HTML 屬性、CSS 或瀏覽器內建功能做得到的，不要用 JS 模擬。寫之前用 modern-web-guidance skill 查；開 PR 前跑 `npx -y modern-web-guidance@latest legacy-scan web/src`，掃到的照它的 keepWhen／dropWhen 判斷，要改的在這個 PR 改，不相關的開 issue。（改 `web/src` 的 .tsx、.css 時 hook 會提醒一次，`.claude/hooks/modern-web-reminder.mjs`；legacy-scan 無自動檢查）
 - 不輕易加新套件，優先用專案裡已有的 shadcn/base-ui 元件。`web/src/lib/` 放純邏輯，`web/src/components/` 放畫面。（無自動檢查）
 - `web/src/lib/reminders.ts` 是 `lib.ps1` 規則的 TypeScript 版，錯誤訊息一字不差。改其中一邊的規則時，兩邊要一起改，並在 `tests/` 的 `*-cases.json` 加案例。（兩邊共用這些案例跑測試）
 
