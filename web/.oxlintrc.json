@@ -22,14 +22,6 @@
   },
   "overrides": [
     {
-      "files": ["src/App.tsx"],
-      "rules": {
-        "react/set-state-in-effect": "warn",
-        "react/immutability": "warn",
-        "react/exhaustive-effect-dependencies": "warn"
-      }
-    },
-    {
       "files": ["src/**/*.test.ts"],
       "plugins": ["vitest"],
       "rules": {

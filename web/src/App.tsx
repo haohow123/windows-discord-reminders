@@ -39,9 +39,18 @@ export function App() {
   const [draft, setDraft] = useState<Draft>(() => loadDraft() ?? presetDraft(localNow()))
   const [selected, setSelected] = useState<Selection | null>(null)
 
-  const [storageOk, setStorageOk] = useState(true)
-  useEffect(() => setStorageOk(saveDraft(draft)), [draft])
-  useEffect(() => watchDraft((d) => replace(d)), [])
+  const [storageOk] = useState(() => saveDraft(draft))
+  useEffect(() => {
+    saveDraft(draft)
+  }, [draft])
+  useEffect(
+    () =>
+      watchDraft((d) => {
+        setDraft(d)
+        setSelected(null)
+      }),
+    [],
+  )
 
   const batches = useMemo(() => upcomingBatches(draft, now), [draft, now])
   const next = batches[0]
