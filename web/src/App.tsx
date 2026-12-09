@@ -1,24 +1,9 @@
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useReducer, useState } from "react"
 import { FlowBar } from "@/components/FlowBar"
-import { ReminderList, type Selection } from "@/components/ReminderList"
+import { ReminderList } from "@/components/ReminderList"
 import { UpcomingPanel } from "@/components/UpcomingPanel"
-import {
-  blankEvent,
-  blankItem,
-  canStore,
-  fromConfig,
-  keepWebhook,
-  loadDraft,
-  newId,
-  presetDraft,
-  saveDraft,
-  watchDraft,
-  shortDate,
-  upcomingBatches,
-  type Draft,
-  type DraftEvent,
-  type DraftItem,
-} from "@/lib/model"
+import { editorReducer } from "@/lib/editorState"
+import { canStore, fromConfig, keepWebhook, loadDraft, presetDraft, saveDraft, watchDraft, shortDate, upcomingBatches, type Draft } from "@/lib/model"
 import { localNow, type LocalNow } from "@/lib/reminders"
 
 function useNow(): LocalNow {
@@ -32,119 +17,23 @@ function useNow(): LocalNow {
 
 const storageOk = canStore()
 
-function uniqueName(base: string, taken: string[]): string {
-  if (!taken.includes(base)) return base
-  for (let n = 2; ; n++) if (!taken.includes(`${base} ${n}`)) return `${base} ${n}`
-}
-
 export function App() {
   const now = useNow()
-  const [draft, setDraft] = useState<Draft>(() => loadDraft() ?? presetDraft(localNow()))
-  const [selected, setSelected] = useState<Selection | null>(null)
+  const [state, dispatch] = useReducer(editorReducer, null, () => ({ draft: loadDraft() ?? presetDraft(localNow()), selected: null, newGroupId: null }))
+  const { draft, selected, newGroupId } = state
 
   useEffect(() => {
     saveDraft(draft)
   }, [draft])
 
   useEffect(() => {
-    const stopWatching = watchDraft((d) => {
-      setDraft(d)
-      setSelected(null)
-    })
+    const stopWatching = watchDraft((d) => dispatch({ type: "replace", draft: d }))
     return stopWatching
   }, [])
 
   const batches = useMemo(() => upcomingBatches(draft, now), [draft, now])
   const next = batches[0]
-
-  const updateGroups = (fn: (groups: Draft["groups"]) => Draft["groups"]) =>
-    setDraft((d) => ({ ...d, source: { ...d.source, edited: true }, groups: fn(d.groups) }))
-
-  const onChangeWebhook = (webhook: string) => setDraft((d) => ({ ...d, source: { ...d.source, edited: true }, webhook }))
-
-  const updateItem = (groupId: string, itemId: string, patch: Partial<DraftItem>) =>
-    updateGroups((gs) => gs.map((g) => (g.id === groupId ? { ...g, items: g.items.map((i) => (i.id === itemId ? { ...i, ...patch } : i)) } : g)))
-
-  const [newGroupId, setNewGroupId] = useState<string | null>(null)
-
-  const addItem = (groupId: string) => {
-    const g = draft.groups.find((x) => x.id === groupId)
-    if (!g) return
-    const created = blankItem(now, {
-      name: uniqueName(
-        "新提醒",
-        g.items.map((i) => i.name),
-      ),
-    })
-    updateGroups((gs) => gs.map((x) => (x.id === groupId ? { ...x, items: [...x.items, created] } : x)))
-    setSelected({ groupId, itemId: created.id, focusName: true, pinTop: true })
-  }
-
-  const duplicateItem = (groupId: string, itemId: string) => {
-    const g = draft.groups.find((x) => x.id === groupId)
-    const source = g?.items.find((i) => i.id === itemId)
-    if (!g || !source) return
-    const copy = {
-      ...source,
-      id: newId(),
-      name: uniqueName(
-        `${source.name}（複本）`,
-        g.items.map((i) => i.name),
-      ),
-    }
-    updateGroups((gs) =>
-      gs.map((x) => {
-        if (x.id !== groupId) return x
-        const at = x.items.findIndex((i) => i.id === itemId)
-        return { ...x, items: [...x.items.slice(0, at + 1), copy, ...x.items.slice(at + 1)] }
-      }),
-    )
-    setSelected({ groupId, itemId: copy.id, focusName: true })
-  }
-
-  const deleteItem = (groupId: string, itemId: string) => {
-    updateGroups((gs) => gs.map((g) => (g.id === groupId ? { ...g, items: g.items.filter((i) => i.id !== itemId) } : g)))
-    setSelected(null)
-  }
-
-  const addEvent = (groupId: string) => {
-    const g = draft.groups.find((x) => x.id === groupId)
-    if (!g) return
-    const created = blankEvent(
-      now,
-      uniqueName(
-        "新活動",
-        [...g.items, ...g.events].map((x) => x.name),
-      ),
-    )
-    updateGroups((gs) => gs.map((x) => (x.id === groupId ? { ...x, events: [...x.events, created] } : x)))
-    setSelected({ groupId, itemId: created.id, focusName: true })
-  }
-
-  const updateEvent = (groupId: string, eventId: string, patch: Partial<DraftEvent>) =>
-    updateGroups((gs) => gs.map((g) => (g.id === groupId ? { ...g, events: g.events.map((e) => (e.id === eventId ? { ...e, ...patch } : e)) } : g)))
-
-  const deleteEvent = (groupId: string, eventId: string) => {
-    updateGroups((gs) => gs.map((g) => (g.id === groupId ? { ...g, events: g.events.filter((e) => e.id !== eventId) } : g)))
-    setSelected(null)
-  }
-
-  const addGroup = () => {
-    const name = uniqueName(
-      "新群組",
-      draft.groups.map((g) => g.name),
-    )
-    const created = blankItem(now, { name: "新提醒" })
-    const id = newId()
-    updateGroups((gs) => [...gs, { id, name, items: [created], events: [] }])
-    setSelected(null)
-    setNewGroupId(id)
-  }
-
-  const replace = (d: Draft) => {
-    setDraft(d)
-    setSelected(null)
-  }
+  const replace = (d: Draft) => dispatch({ type: "replace", draft: d })
 
   return (
     <div className="mx-auto max-w-[88rem] px-4 pt-8 pb-12 sm:px-6">
@@ -177,28 +66,11 @@ export function App() {
         draft={draft}
         onImport={(c, source) => replace(keepWebhook(fromConfig(c, now, source), draft))}
         onReset={() => replace(keepWebhook(presetDraft(now), draft))}
-        onChangeWebhook={onChangeWebhook}
+        onChangeWebhook={(webhook) => dispatch({ type: "changeWebhook", webhook })}
       />
 
       <main className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
-        <ReminderList
-          draft={draft}
-          now={now}
-          selected={selected}
-          onSelect={setSelected}
-          onChangeItem={updateItem}
-          onDeleteItem={deleteItem}
-          onDuplicateItem={duplicateItem}
-          newGroupId={newGroupId}
-          onAddItem={addItem}
-          onAddEvent={addEvent}
-          onChangeEvent={updateEvent}
-          onDeleteEvent={deleteEvent}
-          onAddGroup={addGroup}
-          onRenameGroup={(id, name) => updateGroups((gs) => gs.map((g) => (g.id === id ? { ...g, name } : g)))}
-          onDeleteGroup={(id) => updateGroups((gs) => gs.filter((g) => g.id !== id))}
-          onChangeGroupRole={(id, role) => updateGroups((gs) => gs.map((g) => (g.id === id ? { ...g, role } : g)))}
-        />
+        <ReminderList draft={draft} now={now} selected={selected} newGroupId={newGroupId} dispatch={dispatch} />
         <div className="lg:sticky lg:top-4">
           <UpcomingPanel draft={draft} batches={batches} now={now} />
         </div>
