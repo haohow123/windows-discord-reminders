@@ -27,7 +27,7 @@ export interface ReminderConfig {
   events?: ReminderEvent[]
 }
 
-export const OLD_FORMAT_ERROR = "設定檔：reminders.json 是舊格式，請用網頁匯入後重新下載"
+const OLD_FORMAT_ERROR = "設定檔：reminders.json 是舊格式，請用網頁匯入後重新下載"
 
 export const WEEKDAYS: readonly Weekday[] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 const WEEKDAY_NUMBER: Record<Weekday, number> = { sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6 }

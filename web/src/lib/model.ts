@@ -332,7 +332,7 @@ export function checkConfigText(text: string): ConfigCheck {
   return { ok: true, config }
 }
 
-export const OLD_GROUPS_UNREADABLE = "設定檔：舊格式的 groups 讀不出來，請照新格式手動修改（參考 reminders.example.json）"
+const OLD_GROUPS_UNREADABLE = "設定檔：舊格式的 groups 讀不出來，請照新格式手動修改（參考 reminders.example.json）"
 // 合併多個群組時名稱可能重複；先讓它匯入，編輯區會把重複的名稱標出來
 const DUPLICATE_NAME = /^第 \d+ (項|個活動)：name 與第 \d+ (項|個活動)重複$/
 const isConfigExceptDuplicates = (v: unknown): v is ReminderConfig => validateConfig(v).every((e) => DUPLICATE_NAME.test(e))
@@ -509,7 +509,7 @@ function looksLikeEvent(d: unknown): d is DraftEvent {
   )
 }
 
-function looksLikeGroup(g: unknown): g is { role?: string; items: DraftItem[]; events?: DraftEvent[] } {
+function looksLikeList(g: unknown): g is { role?: string; items: DraftItem[]; events?: DraftEvent[] } {
   return (
     isRecord(g) &&
     (g.role === undefined || isString(g.role)) &&
@@ -521,7 +521,7 @@ function looksLikeGroup(g: unknown): g is { role?: string; items: DraftItem[]; e
 
 function fromStoredGroups(v: Record<string, unknown>): Record<string, unknown> | null {
   const { groups, ...rest } = v
-  if (!Array.isArray(groups) || !groups.every(looksLikeGroup)) return null
+  if (!Array.isArray(groups) || !groups.every(looksLikeList)) return null
   const role = groups.find((g) => g.role)?.role
   return { ...rest, ...(role ? { role } : {}), items: groups.flatMap((g) => g.items), events: groups.flatMap((g) => g.events ?? []) }
 }
@@ -529,7 +529,7 @@ function fromStoredGroups(v: Record<string, unknown>): Record<string, unknown> |
 function looksLikeDraft(v: unknown): v is Draft {
   if (!isRecord(v)) return false
   const { source, webhook } = v
-  if (!looksLikeGroup(v)) return false
+  if (!looksLikeList(v)) return false
   const sourceOk = isRecord(source) && (source.kind === "preset" || source.kind === "paste" || (source.kind === "file" && isString(source.name)))
   if (!sourceOk) return false
   if (webhook !== undefined && !isString(webhook)) return false
