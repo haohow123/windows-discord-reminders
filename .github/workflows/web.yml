@@ -79,3 +79,29 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+  # 只改預設清單的 PR，測試都過就自動合併。GITHUB_TOKEN 合併不會觸發 push 事件，所以另外啟動一次部署
+  merge-preset:
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && !github.event.pull_request.draft
+    needs: [powershell, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR: ${{ github.event.pull_request.number }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - name: 只改了 web/src/lib/preset.json 才合併
+        id: files
+        run: |
+          files=$(gh pr diff "$PR" --repo "$GITHUB_REPOSITORY" --name-only)
+          echo "$files"
+          if [ "$files" = "web/src/lib/preset.json" ]; then echo "only=true" >> "$GITHUB_OUTPUT"; else echo "only=false" >> "$GITHUB_OUTPUT"; fi
+      - name: 合併並部署
+        if: steps.files.outputs.only == 'true'
+        run: |
+          gh pr merge "$PR" --repo "$GITHUB_REPOSITORY" --merge --delete-branch --match-head-commit "$HEAD_SHA"
+          gh workflow run web.yml --repo "$GITHUB_REPOSITORY" --ref main
