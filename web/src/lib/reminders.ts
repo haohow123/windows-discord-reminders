@@ -583,25 +583,36 @@ export function startDay(item: Pick<ReminderItem, "time">, now: LocalNow): numbe
   return item.time > now.time ? now.day : now.day + 1
 }
 
+export interface EventDate {
+  date: string
+  note: string
+}
+
 export interface DueReminder {
   group: string
   name: string
   role?: string
-  note?: string
+  dates?: EventDate[]
 }
+
+export const comingDates = (event: ReminderEvent, dayText: string): EventDate[] =>
+  Object.keys(event.dates)
+    .filter((date) => date >= dayText)
+    .toSorted()
+    .map((date) => ({ date, note: event.dates[date]! }))
 
 export function dueReminders(config: ReminderConfig, day: number, time: string): DueReminder[] {
   const dayText = formatDate(day)
   const result: DueReminder[] = []
-  const withRole = (group: ReminderGroup, name: string, note?: string): DueReminder => ({
+  const withRole = (group: ReminderGroup, name: string, dates?: EventDate[]): DueReminder => ({
     group: group.name,
     name,
     ...(group.role === undefined ? {} : { role: group.role }),
-    ...(note === undefined ? {} : { note }),
+    ...(dates === undefined ? {} : { dates }),
   })
   for (const group of config.groups) {
     for (const event of group.events ?? []) {
-      if (event.time === time && Object.hasOwn(event.dates, dayText)) result.push(withRole(group, event.name, event.dates[dayText]))
+      if (event.time === time && Object.hasOwn(event.dates, dayText)) result.push(withRole(group, event.name, comingDates(event, dayText)))
     }
     for (const item of group.items) {
       if (item.time === time && isDue(item, day)) result.push(withRole(group, item.name))
@@ -620,16 +631,21 @@ export function groupReminders(reminders: DueReminder[]): { group: string; remin
   return [...byGroup].map(([group, list]) => ({ group, reminders: list }))
 }
 
-export const reminderLine = (r: DueReminder) => `${r.name}${r.note ? `：${r.note}` : ""}`
+export const monthDay = (date: string) => `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}`
+
+const uniqueRoles = (list: DueReminder[]) => [...new Set(list.flatMap((r) => (r.role ? [r.role] : [])))]
+
+function message(lines: string[], roles: string[]) {
+  const tags = roles.length > 0 ? [roles.map((id) => `<@&${id}>`).join(" ")] : []
+  return { text: [...tags, ...lines].join("\n"), roles }
+}
 
 export function reminderMessages(reminders: DueReminder[]): { text: string; roles: string[] }[] {
-  return groupReminders(reminders).map(({ group, reminders: list }) => {
-    const roles = [...new Set(list.flatMap((r) => (r.role ? [r.role] : [])))]
-    const lines = [
-      ...(roles.length > 0 ? [roles.map((id) => `<@&${id}>`).join(" ")] : []),
-      `【${group}】`,
-      ...list.map((r, i) => `${i + 1}. ${reminderLine(r)}`),
-    ]
-    return { text: lines.join("\n"), roles }
+  return groupReminders(reminders).flatMap(({ group, reminders: list }) => {
+    const events = list.flatMap((r) =>
+      r.dates ? [message([`【${group}】${r.name}`, ...r.dates.flatMap((d) => [monthDay(d.date), ...(d.note ? [d.note] : [])])], uniqueRoles([r]))] : [],
+    )
+    const items = list.filter((r) => !r.dates)
+    return items.length > 0 ? [...events, message([`【${group}】`, ...items.map((r, i) => `${i + 1}. ${r.name}`)], uniqueRoles(items))] : events
   })
 }

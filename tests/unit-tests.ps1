@@ -216,7 +216,7 @@ try {
         Assert-True (@($cases).Count -ge 5) 'no cases'
         foreach ($c in $cases) {
             $r = @($c.reminders | ForEach-Object {
-                [pscustomobject]@{ Group = $_.group; Name = $_.name; Role = $(if ($_.PSObject.Properties.Name -contains 'role') { $_.role } else { $null }); Note = $(if ($_.PSObject.Properties.Name -contains 'note') { $_.note } else { $null }) }
+                [pscustomobject]@{ Group = $_.group; Name = $_.name; Role = $(if ($_.PSObject.Properties.Name -contains 'role') { $_.role } else { $null }); Dates = $(if ($_.PSObject.Properties.Name -contains 'dates') { @($_.dates) } else { $null }) }
             })
             $got = @(Get-ReminderMessages -Reminders $r)
             $want = @($c.messages)

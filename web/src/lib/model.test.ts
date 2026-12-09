@@ -27,6 +27,7 @@ import {
   toEvent,
   toItem,
   upcomingBatches,
+  upcomingEvents,
   upcomingFor,
   webhookError,
   type Draft,
@@ -449,10 +450,45 @@ describe("活動", () => {
   })
   const draftOf = (g: DraftGroup): Draft => ({ source: { kind: "preset" }, groups: [g] })
 
-  it("活動可以跟提醒同名，同一則訊息裡照樣列出活動", () => {
-    const g = group([ev({ name: "每日任務" })])
-    const occ = upcomingFor(g.items[0]!, "楓之谷", draftOf(g), now, 31).find((o) => o.day === parseDate("2026-12-13"))
-    expect(occ!.companions).toEqual([{ group: "楓之谷", name: "每日任務", note: "" }])
+  it("活動另外發一則，不算在提醒的同一則訊息裡（同名也一樣）", () => {
+    const other = blankItem(now, { name: "其他", time: "00:00" })
+    for (const name of ["週日活動", "每日任務"]) {
+      const g = group([ev({ name })], [blankItem(now, { name: "每日任務", time: "00:00" }), other])
+      const occ = upcomingFor(g.items[0]!, "楓之谷", draftOf(g), now, 31).find((o) => o.day === parseDate("2026-12-13"))
+      expect(occ!.companions.map((c) => c.name)).toEqual(["其他"])
+    }
+  })
+
+  describe("upcomingEvents", () => {
+    const later = ev({ id: "e2", name: "晚上活動", time: "20:00", dates: [{ id: "r1", date: "2026-12-05", note: "甲" }] })
+
+    it("7 天內有活動日才列出，日期列到最後一天；依最近的日期、再依時間排序", () => {
+      const events = upcomingEvents(draftOf(group([ev(), later])), at("2026-12-07", "12:00"))
+      expect(events).toEqual([
+        {
+          group: "楓之谷",
+          name: "週日活動",
+          time: "00:00",
+          dates: [
+            { date: "2026-12-13", note: "" },
+            { date: "2026-12-20", note: "B" },
+          ],
+        },
+      ])
+      expect(upcomingEvents(draftOf(group([ev(), later])), at("2026-12-06", "12:00"))).toEqual([])
+      const same = ev({ id: "e3", name: "同一天早一點", time: "00:00", dates: [{ id: "r1", date: "2026-12-05", note: "" }] })
+      expect(upcomingEvents(draftOf(group([later, same])), now).map((e) => e.name)).toEqual(["同一天早一點", "晚上活動"])
+    })
+
+    it("今天的活動日過了發送時間還是列出；過去的日期不列", () => {
+      expect(upcomingEvents(draftOf(group([ev()])), at("2026-12-13", "23:00"))[0]!.dates.map((d) => d.date)).toEqual(["2026-12-13", "2026-12-20"])
+      expect(upcomingEvents(draftOf(group([ev()])), at("2026-12-14", "00:00"))[0]!.dates.map((d) => d.date)).toEqual(["2026-12-20"])
+      expect(upcomingEvents(draftOf(group([ev()])), at("2026-12-21", "00:00"))).toEqual([])
+    })
+
+    it("有錯的活動不列", () => {
+      expect(upcomingEvents(draftOf(group([ev({ name: "" })])), at("2026-12-07", "12:00"))).toEqual([])
+    })
   })
 
   it("blankEvent：00:00、一列明天的日期", () => {
@@ -525,13 +561,13 @@ describe("活動", () => {
     }
   })
 
-  it("upcomingBatches：活動排第一並帶 note；有錯的活動不進預覽", () => {
+  it("upcomingBatches：活動排第一並帶之後的日期；有錯的活動不進預覽", () => {
     const tomorrow = formatDate(now.day + 1)
     const good = ev({ dates: [{ id: "r1", date: tomorrow, note: "內容" }] })
     const batch = upcomingBatches(draftOf(group([good])), now)[0]!
     expect(batch.time).toBe("00:00")
-    expect(batch.reminders.map((r) => [r.name, r.note])).toEqual([
-      ["週日活動", "內容"],
+    expect(batch.reminders.map((r) => [r.name, r.dates])).toEqual([
+      ["週日活動", [{ date: tomorrow, note: "內容" }]],
       ["每日任務", undefined],
     ])
     const bad = ev({ name: "", dates: [{ id: "r1", date: tomorrow, note: "內容" }] })

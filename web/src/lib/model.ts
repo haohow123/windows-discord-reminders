@@ -1,4 +1,5 @@
 import {
+  comingDates,
   dayOfWeek,
   dueReminders,
   formatDate,
@@ -18,6 +19,7 @@ import {
   validateConfig,
   CONTROL_CHARS,
   type DueReminder,
+  type EventDate,
   type Every,
   type LocalNow,
   type ReminderEvent,
@@ -429,7 +431,7 @@ export function upcomingFor(d: DraftItem, groupName: string, draft: Draft, now: 
   const config = previewConfig(draft)
   return nextDates(item, startDay(item, now), count).map((day) => ({
     day,
-    companions: dueReminders(config, day, d.time).filter((r) => r.group === groupName && !(r.note === undefined && r.name === d.name)),
+    companions: dueReminders(config, day, d.time).filter((r) => r.group === groupName && !r.dates && r.name !== d.name),
   }))
 }
 
@@ -451,6 +453,22 @@ export function upcomingBatches(draft: Draft, now: LocalNow, days = 7): Batch[] 
     }
   }
   return batches
+}
+
+export interface UpcomingEvent {
+  group: string
+  name: string
+  time: string
+  dates: EventDate[]
+}
+
+export function upcomingEvents(draft: Draft, now: LocalNow, days = 7): UpcomingEvent[] {
+  const today = formatDate(now.day)
+  const windowEnd = formatDate(now.day + days)
+  return previewConfig(draft)
+    .groups.flatMap((g) => (g.events ?? []).map((e) => ({ group: g.name, name: e.name, time: e.time, dates: comingDates(e, today) })))
+    .filter((e) => e.dates[0] !== undefined && e.dates[0].date < windowEnd)
+    .toSorted((a, b) => (a.dates[0]!.date + a.time).localeCompare(b.dates[0]!.date + b.time))
 }
 
 const STORAGE_KEY = "windows-discord-reminders:draft:v1"

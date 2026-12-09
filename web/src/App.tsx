@@ -72,7 +72,7 @@ export function App() {
       <main className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
         <ReminderList draft={draft} now={now} selected={selected} newGroupId={newGroupId} dispatch={dispatch} />
         <div className="lg:sticky lg:top-4">
-          <UpcomingPanel batches={batches} now={now} />
+          <UpcomingPanel draft={draft} batches={batches} now={now} />
         </div>
       </main>
     </div>

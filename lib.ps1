@@ -387,14 +387,14 @@ function Get-DueReminders {
     $dayText = $Date.ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
     foreach ($group in @($Config.groups)) {
         foreach ($ev in $group.events) {
-            $entry = $ev.dates.PSObject.Properties[$dayText]
-            if ($ev.time -ceq $Time -and $entry) {
-                [pscustomobject]@{ Group = $group.name; Name = $ev.name; Role = $group.role; Note = $entry.Value }
+            if ($ev.time -ceq $Time -and $ev.dates.PSObject.Properties[$dayText]) {
+                $coming = @($ev.dates.PSObject.Properties | Where-Object { [string]::CompareOrdinal($_.Name, $dayText) -ge 0 } | Sort-Object -Property Name | ForEach-Object { [pscustomobject]@{ Date = $_.Name; Note = $_.Value } })
+                [pscustomobject]@{ Group = $group.name; Name = $ev.name; Role = $group.role; Dates = $coming }
             }
         }
         foreach ($item in @($group.items)) {
             if ($item.time -ceq $Time -and (Test-ReminderDue -Item $item -Date $Date)) {
-                [pscustomobject]@{ Group = $group.name; Name = $item.name; Role = $group.role; Note = $null }
+                [pscustomobject]@{ Group = $group.name; Name = $item.name; Role = $group.role; Dates = $null }
             }
         }
     }
@@ -432,17 +432,31 @@ function Get-ReminderMessages {
         $byGroup[$r.Group].Add($r)
     }
     foreach ($name in $order) {
-        $items = $byGroup[$name]
-        $roles = @(Select-UniqueRoles -Roles @($items | ForEach-Object { $_.Role }))
-        $lines = New-Object System.Collections.Generic.List[string]
-        $tags = Format-RoleTags -Roles $roles
-        if ($tags) { $lines.Add($tags) }
-        $lines.Add("【$name】")
-        for ($i = 0; $i -lt $items.Count; $i++) {
-            $lines.Add("$($i + 1). $($items[$i].Name)" + $(if ($items[$i].Note) { "：$($items[$i].Note)" } else { '' }))
+        $events = @($byGroup[$name] | Where-Object { $null -ne $_.Dates })
+        $items = @($byGroup[$name] | Where-Object { $null -eq $_.Dates })
+        foreach ($ev in $events) {
+            $lines = New-Object System.Collections.Generic.List[string]
+            $lines.Add("【$name】$($ev.Name)")
+            foreach ($d in @($ev.Dates)) {
+                $lines.Add(('{0}/{1}' -f [int]$d.Date.Substring(5, 2), [int]$d.Date.Substring(8, 2)))
+                if ($d.Note) { $lines.Add($d.Note) }
+            }
+            New-ReminderMessage -Lines $lines -Roles @(Select-UniqueRoles -Roles @($ev.Role))
         }
-        [pscustomobject]@{ Text = ($lines -join "`n"); Roles = $roles }
+        if ($items.Count -gt 0) {
+            $lines = New-Object System.Collections.Generic.List[string]
+            $lines.Add("【$name】")
+            for ($i = 0; $i -lt $items.Count; $i++) { $lines.Add("$($i + 1). $($items[$i].Name)") }
+            New-ReminderMessage -Lines $lines -Roles @(Select-UniqueRoles -Roles @($items | ForEach-Object { $_.Role }))
+        }
     }
+}
+
+function New-ReminderMessage {
+    param([Parameter(Mandatory)][System.Collections.Generic.List[string]]$Lines, [AllowEmptyCollection()][string[]]$Roles)
+    $tags = Format-RoleTags -Roles $Roles
+    if ($tags) { $Lines.Insert(0, $tags) }
+    [pscustomobject]@{ Text = ($Lines -join "`n"); Roles = @($Roles) }
 }
 
 function Format-TestMessage {
