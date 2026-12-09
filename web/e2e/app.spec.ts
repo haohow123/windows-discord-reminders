@@ -1043,10 +1043,9 @@ test("貼上公告：貼官方那頁，先看到拆好的 5 天，按套用才�
   expect(Object.keys(json.groups[0].events.at(-1).dates)).toContain("2027-01-10")
 })
 
-test("活動內容會換行顯示全文，不能輸入換行", async ({ page }, info) => {
-  await list(page)
-    .getByRole("button", { name: /^星期天楓之谷/ })
-    .click()
+test("活動內容會換行顯示全文，不能輸入換行；按 Enter 收起", async ({ page }, info) => {
+  const trigger = list(page).getByRole("button", { name: /^星期天楓之谷/ })
+  await trigger.click()
   const note = eventEditor(page).getByLabel("第 2 天的內容")
   await expect(note).toHaveValue(/^星力強化費用30%折扣/)
   const box = await note.evaluate((el: HTMLTextAreaElement) => ({ scroll: el.scrollHeight, client: el.clientHeight }))
@@ -1055,15 +1054,17 @@ test("活動內容會換行顯示全文，不能輸入換行", async ({ page }, 
   expect((await note.boundingBox())!.height).toBeGreaterThanOrEqual((await short.boundingBox())!.height)
   await eventEditor(page).screenshot({ path: info.outputPath("event-notes.png") })
 
-  await short.fill("A")
-  await short.press("End")
-  await short.press("Enter")
-  await expect(short).toHaveValue("A")
   await short.fill(["A", "B", "C"].join(String.fromCharCode(10)))
   await expect(short).toHaveValue("A、B、C")
+  await short.press("End")
+  await short.press("Enter")
+  await expect(eventEditor(page)).toHaveCount(0)
+  await expect(trigger).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(eventEditor(page).getByLabel("第 1 天的內容")).toHaveValue("A、B、C")
 })
 
-test("提醒名稱太長時換行顯示全文，不能輸入換行", async ({ page }) => {
+test("提醒名稱太長時換行顯示全文，不能輸入換行；按 Enter 收起", async ({ page }) => {
   await open(page, /週王/)
   const name = editor(page).getByRole("textbox", { name: "提醒名稱" })
   const oneLine = (await name.boundingBox())!.height
@@ -1073,11 +1074,14 @@ test("提醒名稱太長時換行顯示全文，不能輸入換行", async ({ pa
   expect((await name.boundingBox())!.height).toBeGreaterThan(oneLine * 1.5)
   const box = await name.evaluate((el: HTMLTextAreaElement) => ({ scroll: el.scrollHeight, client: el.clientHeight }))
   expect(box.scroll).toBeLessThanOrEqual(box.client + 1)
-  await name.press("End")
-  await name.press("Enter")
-  await expect(name).toHaveValue(long)
   await name.fill(["A", "B"].join(String.fromCharCode(10)))
   await expect(name).toHaveValue("A B")
+  await name.press("End")
+  await name.press("Enter")
+  await expect(editor(page)).toHaveCount(0)
+  await expect(list(page).getByRole("button", { name: /^A B/ })).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(editor(page).getByRole("textbox", { name: "提醒名稱" })).toHaveValue("A B")
 })
 
 test("貼上公告：沒有日期時顯示說明、不能套用", async ({ page }) => {
@@ -1267,4 +1271,34 @@ test("新增提醒：展開時在群組最上面，收起後排進對應的段�
   expect((await rowNames(page))[0]).toBe("洗澡")
   await closeRow(page, /^洗澡/)
   expect((await rowNames(page)).slice(0, 2)).toEqual(["每日任務", "洗澡"])
+})
+
+test("在間隔欄按 Enter：收起、歸位，焦點回到那一列", async ({ page }) => {
+  await list(page).getByRole("button", { name: "新增提醒" }).click()
+  await page.keyboard.type("洗澡")
+  const interval = editor(page).getByRole("textbox", { name: "間隔" })
+  await expect(interval).toHaveAttribute("enterkeyhint", "done")
+  await interval.press("Enter")
+  await expect(editor(page)).toHaveCount(0)
+  expect((await rowNames(page)).slice(0, 2)).toEqual(["每日任務", "洗澡"])
+  await expect(list(page).getByRole("button", { name: /^洗澡/ })).toBeFocused()
+})
+
+test("用注音選字時按的 Enter 不會收起", async ({ page }) => {
+  await open(page, /週王/)
+  const name = editor(page).getByRole("textbox", { name: "提醒名稱" })
+  await name.dispatchEvent("keydown", { key: "Enter", isComposing: true })
+  await name.dispatchEvent("keydown", { key: "Enter", keyCode: 229 })
+  await expect(editor(page)).toHaveCount(1)
+})
+
+test("兔兔樂園今晚結算：每週的提醒選開始日 12/6，星期幾跟著變週日", async ({ page }) => {
+  await list(page).getByRole("button", { name: "新增提醒" }).click()
+  await page.keyboard.type("兔兔樂園今晚結算")
+  await editor(page).getByRole("combobox", { name: "單位" }).click()
+  await page.getByRole("option", { name: "週", exact: true }).click()
+  await editor(page).getByRole("textbox", { name: "間隔" }).fill("2")
+  await expect(editor(page).getByRole("combobox", { name: "星期幾" })).toContainText("星期三")
+  await editor(page).getByLabel("開始的日期").fill("2026-12-06")
+  await expect(editor(page).getByRole("combobox", { name: "星期幾" })).toContainText("星期日")
 })

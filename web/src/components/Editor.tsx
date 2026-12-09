@@ -11,6 +11,7 @@ import {
   fieldErrors,
   hasErrors,
   shortDate,
+  startDatePatch,
   upcomingFor,
   usesStart,
   type Draft,
@@ -22,6 +23,7 @@ import { WEEKDAYS, fromDayNumber, parseMonth, type LocalNow } from "@/lib/remind
 import { DeleteButton } from "./DeleteButton"
 import { ErrorList } from "./ErrorBox"
 import { NameField } from "./NameField"
+import { enterDone } from "./oneLine"
 
 interface Props {
   draft: Draft
@@ -31,6 +33,7 @@ interface Props {
   onChange: (patch: Partial<DraftItem>) => void
   onDelete: () => void
   onDuplicate: () => void
+  onDone: () => void
   focusName?: boolean
 }
 
@@ -105,7 +108,7 @@ export function TimeSelect({ label, value, onChange }: { label: string; value: s
 
 const companionText = (o: Occurrence) => o.companions.map((c) => `【${c.group}】${c.name}`).join("、")
 
-export function ItemEditor({ draft, group, item, now, onChange, onDelete, onDuplicate, focusName }: Props) {
+export function ItemEditor({ draft, group, item, now, onChange, onDelete, onDuplicate, onDone, focusName }: Props) {
   const errorsId = useId()
 
   const errors = fieldErrors(item, group.items)
@@ -124,6 +127,7 @@ export function ItemEditor({ draft, group, item, now, onChange, onDelete, onDupl
         invalid={Boolean(errors.name)}
         errorsId={errorsId}
         focus={focusName}
+        onDone={onDone}
       />
 
       <div className="flex flex-wrap items-center gap-x-2 gap-y-2.5 text-lg">
@@ -132,6 +136,8 @@ export function ItemEditor({ draft, group, item, now, onChange, onDelete, onDupl
           aria-label="間隔"
           inputMode="numeric"
           maxLength={2}
+          enterKeyHint="done"
+          onKeyDown={enterDone(onDone)}
           value={item.interval}
           onChange={(e) => onChange({ interval: e.target.value.replace(/[^\d]/g, "") })}
           aria-invalid={Boolean(errors.interval) || undefined}
@@ -169,7 +175,7 @@ export function ItemEditor({ draft, group, item, now, onChange, onDelete, onDupl
                 aria-label="開始的日期"
                 required
                 value={item.startDate}
-                onChange={(e) => onChange({ startDate: e.target.value })}
+                onChange={(e) => onChange(startDatePatch(item, e.target.value))}
                 aria-invalid={Boolean(errors.start) || undefined}
                 aria-describedby={errors.start ? errorsId : undefined}
                 className={cn(smallSlot, "w-auto")}

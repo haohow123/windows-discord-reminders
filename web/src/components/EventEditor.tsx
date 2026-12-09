@@ -12,7 +12,7 @@ import { DeleteButton } from "./DeleteButton"
 import { TimeSelect } from "./Editor"
 import { ErrorList } from "./ErrorBox"
 import { NameField } from "./NameField"
-import { blockEnter, joinLines } from "./oneLine"
+import { enterDone, joinLines } from "./oneLine"
 
 interface Props {
   group: DraftGroup
@@ -20,6 +20,7 @@ interface Props {
   now: LocalNow
   onChange: (patch: Partial<DraftEvent>) => void
   onDelete: () => void
+  onDone: () => void
   focusName?: boolean
 }
 
@@ -98,8 +99,9 @@ function PasteAnnouncement({ now, onApply }: { now: LocalNow; onApply: (dates: {
 function NoteField({
   value,
   onValueChange,
+  onDone,
   ...props
-}: Omit<ComponentProps<"textarea">, "value" | "onChange"> & { value: string; onValueChange: (v: string) => void }) {
+}: Omit<ComponentProps<"textarea">, "value" | "onChange"> & { value: string; onValueChange: (v: string) => void; onDone: () => void }) {
   return (
     <Textarea
       {...props}
@@ -110,13 +112,13 @@ function NoteField({
       placeholder="這天的內容（選填）"
       value={value}
       onChange={(e) => onValueChange(joinLines(e.target.value, "、"))}
-      onKeyDown={blockEnter}
+      onKeyDown={enterDone(onDone)}
       className="min-h-9 resize-none py-1.5 md:text-sm"
     />
   )
 }
 
-export function EventEditor({ group, event, now, onChange, onDelete, focusName }: Props) {
+export function EventEditor({ group, event, now, onChange, onDelete, onDone, focusName }: Props) {
   const errorsId = useId()
   const noteCountId = useId()
 
@@ -150,6 +152,7 @@ export function EventEditor({ group, event, now, onChange, onDelete, focusName }
         invalid={Boolean(errors.name)}
         errorsId={errorsId}
         focus={focusName}
+        onDone={onDone}
       />
 
       <div className="flex flex-wrap items-center gap-2 text-lg">
@@ -178,6 +181,7 @@ export function EventEditor({ group, event, now, onChange, onDelete, focusName }
                 aria-label={`第 ${i + 1} 天的內容`}
                 value={d.note}
                 onValueChange={(note) => changeDate(d.id, { note })}
+                onDone={onDone}
                 aria-invalid={Boolean(errors[`note:${d.id}`]) || undefined}
                 aria-describedby={describedBy(`note:${d.id}`, `${noteCountId}-${d.id}`)}
               />

@@ -7,6 +7,8 @@ export function isImeEnter(e: KeyboardEvent) {
   return e.nativeEvent.isComposing || e.keyCode === 229
 }
 
-export function blockEnter(e: KeyboardEvent<HTMLTextAreaElement>) {
-  if (e.key === "Enter" && !isImeEnter(e)) e.preventDefault()
+export const enterDone = (onDone: () => void) => (e: KeyboardEvent) => {
+  if (e.key !== "Enter" || isImeEnter(e)) return
+  e.preventDefault()
+  onDone()
 }

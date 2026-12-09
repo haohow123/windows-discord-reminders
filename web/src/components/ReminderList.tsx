@@ -294,6 +294,10 @@ export function ReminderList(props: Props) {
     layout = next?.layout ?? null
   }
   const focusLater = (selector: string) => requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector<HTMLElement>(selector)?.focus()))
+  const done = (triggerSelector: string) => {
+    props.onSelect(null)
+    focusLater(triggerSelector)
+  }
 
   useEffect(() => {
     if (!selected) return
@@ -391,6 +395,7 @@ export function ReminderList(props: Props) {
                               props.onDeleteEvent(group.id, event.id)
                               focusLater(neighbor ? `[data-event-id="${neighbor.id}"] [data-slot=accordion-trigger]` : `[data-add-event="${group.id}"]`)
                             }}
+                            onDone={() => done(`[data-event-id="${event.id}"] [data-slot=accordion-trigger]`)}
                             focusName={open && selected?.focusName}
                           />
                         </Row>
@@ -430,6 +435,7 @@ export function ReminderList(props: Props) {
                                   focusLater(neighbor ? `[data-item-id="${neighbor.id}"] [data-slot=accordion-trigger]` : `[data-add-item="${group.id}"]`)
                                 }}
                                 onDuplicate={() => props.onDuplicateItem(group.id, item.id)}
+                                onDone={() => done(`[data-item-id="${item.id}"] [data-slot=accordion-trigger]`)}
                                 focusName={open && selected?.focusName}
                               />
                             </Row>

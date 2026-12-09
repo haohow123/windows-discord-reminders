@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef } from "react"
 import { MAX_NAME, trimName } from "@/lib/reminders"
 import { CharCount } from "./CharCount"
-import { blockEnter, joinLines } from "./oneLine"
+import { enterDone, joinLines } from "./oneLine"
 
 export function NameField({
   label,
@@ -13,6 +13,7 @@ export function NameField({
   invalid,
   errorsId,
   focus,
+  onDone,
 }: {
   label: string
   name: string
@@ -23,6 +24,7 @@ export function NameField({
   invalid: boolean
   errorsId: string
   focus?: boolean
+  onDone: () => void
 }) {
   const id = useId()
   const countId = useId()
@@ -50,7 +52,7 @@ export function NameField({
           enterKeyHint="done"
           value={value}
           onChange={(e) => onChange(joinLines(e.target.value, " "))}
-          onKeyDown={blockEnter}
+          onKeyDown={enterDone(onDone)}
           aria-invalid={invalid || undefined}
           aria-describedby={invalid ? `${countId} ${errorsId}` : countId}
           name={name}
