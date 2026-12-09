@@ -5,6 +5,7 @@ import { UpcomingPanel } from "@/components/UpcomingPanel"
 import {
   blankEvent,
   blankItem,
+  canStore,
   fromConfig,
   keepWebhook,
   loadDraft,
@@ -29,6 +30,8 @@ function useNow(): LocalNow {
   return now
 }
 
+const storageOk = canStore()
+
 function uniqueName(base: string, taken: string[]): string {
   if (!taken.includes(base)) return base
   for (let n = 2; ; n++) if (!taken.includes(`${base} ${n}`)) return `${base} ${n}`
@@ -39,18 +42,17 @@ export function App() {
   const [draft, setDraft] = useState<Draft>(() => loadDraft() ?? presetDraft(localNow()))
   const [selected, setSelected] = useState<Selection | null>(null)
 
-  const [storageOk] = useState(() => saveDraft(draft))
   useEffect(() => {
     saveDraft(draft)
   }, [draft])
-  useEffect(
-    () =>
-      watchDraft((d) => {
-        setDraft(d)
-        setSelected(null)
-      }),
-    [],
-  )
+
+  useEffect(() => {
+    const stopWatching = watchDraft((d) => {
+      setDraft(d)
+      setSelected(null)
+    })
+    return stopWatching
+  }, [])
 
   const batches = useMemo(() => upcomingBatches(draft, now), [draft, now])
   const next = batches[0]
