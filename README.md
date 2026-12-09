@@ -144,6 +144,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests\integration-tests.ps1
 
 整合測試會在工作排程器建立再刪除 `\windows-discord-reminders-test\`，webhook 用的是假的網址，不會發到 Discord。
 
+要改這個 repo 的話，clone 後先跑一次 `git config core.hooksPath .githooks`。之後每次 push 前，hook 會比對要 push 的 commit 裡有沒有你本機 reminders.json 裡的 Webhook 網址或身分組 ID，有的話就擋下（不會印出內容）。
+
 網頁在 `web/`（React + Vite，需要 Node.js 22.12 以上）。到期日的判斷和 json 檢查是 `lib.ps1` 的 TypeScript 版，跟 PowerShell 版共用 `tests/due-cases.json`：
 
 ```
