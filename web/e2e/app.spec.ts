@@ -1,12 +1,18 @@
 import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { expect, test, type Locator, type Page } from "@playwright/test"
+import { fromConfig, STORAGE_KEY } from "../src/lib/model"
+import { localNow } from "../src/lib/reminders"
 
 const examplePath = fileURLToPath(new URL("../../reminders.example.json", import.meta.url))
 const presetPath = fileURLToPath(new URL("../src/lib/preset.json", import.meta.url))
 const preset = JSON.parse(readFileSync(presetPath, "utf8"))
-const presetCount = preset.items.length
-const presetEventCount = preset.events?.length ?? 0
+// 預設清單會隨遊戲更新；測試從固定的清單開始，改預設不會弄壞測試
+const fixturePath = fileURLToPath(new URL("./maple-fixture.json", import.meta.url))
+const fixture = JSON.parse(readFileSync(fixturePath, "utf8"))
+const fixtureCount = fixture.items.length
+const fixtureEventCount = fixture.events?.length ?? 0
+const testNow = new Date("2026-12-01T21:30:00+08:00")
 
 const setTime = async (scope: Locator, label: string, time: string) => {
   const [hour, minute] = time.split(":")
@@ -20,7 +26,7 @@ const setTime = async (scope: Locator, label: string, time: string) => {
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.clock.setFixedTime(new Date("2026-12-01T21:30:00+08:00"))
+  await page.clock.setFixedTime(testNow)
   const errors: string[] = []
   page.on("pageerror", (e) => errors.push(e.message))
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()))
@@ -33,6 +39,12 @@ test.beforeEach(async ({ page }) => {
       value: { writeText: async (t: string) => void (text = t), readText: async () => text },
     })
   })
+  await page.addInitScript(
+    ({ key, draft }) => {
+      if (!localStorage.getItem(key)) localStorage.setItem(key, draft)
+    },
+    { key: STORAGE_KEY, draft: JSON.stringify(fromConfig(fixture, localNow(testNow), { kind: "preset" })) },
+  )
   await page.goto("./")
 })
 
@@ -63,11 +75,11 @@ const webhookField = (page: Page) => flow(page).getByLabel("Discord Webhook 網�
 const fillWebhook = (page: Page) => webhookField(page).fill(fakeWebhook)
 
 test("預設清單：楓之谷的項目，接下來 7 天把同時間的提醒合成一則並編號", async ({ page }, info) => {
-  await expect(items(page)).toHaveCount(presetCount)
+  await expect(items(page)).toHaveCount(fixtureCount)
   await expect(list(page).getByRole("checkbox")).toHaveCount(0)
-  await expect(list(page)).toContainText(`共 ${presetCount} 個提醒`)
+  await expect(list(page)).toContainText(`共 ${fixtureCount} 個提醒`)
   await expect(flow(page)).toContainText("目前是楓之谷預設清單")
-  await expect(flow(page)).toContainText(`會寫進 reminders.json：${presetCount} 個提醒`)
+  await expect(flow(page)).toContainText(`會寫進 reminders.json：${fixtureCount} 個提醒`)
 
   const first = batches(page).first()
   await expect(first).toContainText("今天 12/01（二） 22:00")
@@ -129,7 +141,7 @@ test("下載的 reminders.json：清單裡的提醒全部寫出、一律寫 inte
   expect(download.suggestedFilename()).toBe("reminders.json")
   const json = JSON.parse(readFileSync(await download.path(), "utf8"))
 
-  expect(json).toEqual({ webhook: fakeWebhook, ...preset })
+  expect(json).toEqual({ webhook: fakeWebhook, ...fixture })
   expect(Object.keys(json)[0]).toBe("webhook")
   for (const item of json.items) expect(Number.isInteger(item.interval)).toBe(true)
   await expect(flow(page).getByText("已下載 reminders.json。")).toBeVisible()
@@ -166,7 +178,7 @@ test("匯入有錯的檔案：不取代清單，列出跟 install.ps1 一樣的�
     })
   await expect(flow(page).getByRole("alert")).toContainText("設定檔：reminders.json 是舊格式，請用網頁匯入後重新下載")
   await expect(page.getByRole("alertdialog")).toHaveCount(0)
-  await expect(items(page)).toHaveCount(presetCount)
+  await expect(items(page)).toHaveCount(fixtureCount)
 })
 
 test("表單有錯時不能下載；修好就可以", async ({ page }) => {
@@ -209,11 +221,11 @@ test("刪除要先確認；取消就不刪", async ({ page }) => {
   const dialog = page.getByRole("alertdialog")
   await expect(dialog).toContainText("刪除「黑魔法師」？")
   await dialog.getByRole("button", { name: "取消" }).click()
-  await expect(items(page)).toHaveCount(presetCount)
+  await expect(items(page)).toHaveCount(fixtureCount)
 
   await editor(page).getByRole("button", { name: "刪除" }).click()
   await page.getByRole("alertdialog").getByRole("button", { name: "刪除" }).click()
-  await expect(items(page)).toHaveCount(presetCount - 1)
+  await expect(items(page)).toHaveCount(fixtureCount - 1)
   await expect(row(page, "黑魔法師")).toHaveCount(0)
 })
 
@@ -222,7 +234,8 @@ test("改用楓之谷預設：先確認，再換回預設項目", async ({ page 
   await editor(page).getByRole("textbox", { name: "提醒名稱" }).fill("改過的名字")
   await flow(page).getByRole("button", { name: "改用楓之谷預設" }).click()
   await page.getByRole("alertdialog").getByRole("button", { name: "改用預設" }).click()
-  await expect(row(page, "每日任務")).toBeVisible()
+  await expect(items(page)).toHaveCount(preset.items.length)
+  await expect(row(page, preset.items[0].name)).toBeVisible()
   await expect(flow(page).getByText("已改用楓之谷預設清單。")).toBeVisible()
 })
 
@@ -250,7 +263,7 @@ test("不要的提醒直接刪掉，就不會寫進 reminders.json", async ({ pa
   await open(page, /用完氣息/)
   await editor(page).getByRole("button", { name: "刪除" }).click()
   await page.getByRole("alertdialog").getByRole("button", { name: "刪除" }).click()
-  await expect(list(page)).toContainText(`共 ${presetCount - 1} 個提醒`)
+  await expect(list(page)).toContainText(`共 ${fixtureCount - 1} 個提醒`)
 
   const downloadPromise = page.waitForEvent("download")
   await downloadButton(page).click()
@@ -270,7 +283,7 @@ test("複製：在原本那一列下面多一份同週期的提醒，直接打�
   await expect(name).toBeFocused()
   await page.keyboard.type("買結晶石")
   await expect(name).toHaveValue("買結晶石")
-  await expect(list(page)).toContainText(`共 ${presetCount + 1} 個提醒`)
+  await expect(list(page)).toContainText(`共 ${fixtureCount + 1} 個提醒`)
 
   await open(page, /賣結晶石/)
   await editor(page).getByRole("button", { name: "複製" }).click()
@@ -524,7 +537,7 @@ test("存在瀏覽器裡的資料壞掉時，改用預設清單、不會整頁�
     ),
   )
   await page.reload()
-  await expect(items(page)).toHaveCount(presetCount)
+  await expect(items(page)).toHaveCount(preset.items.length)
 })
 
 test("瀏覽器不讓複製安裝指令時，提示手動選取", async ({ page }) => {
@@ -772,7 +785,7 @@ test("新增活動：填名稱、時間、兩個日期和內容，預覽上方�
   await expect(eventEditor(page).getByLabel("第 2 天的日期")).toHaveValue("2026-12-09")
   await eventEditor(page).getByLabel("第 2 天的內容").fill("掉寶2倍")
 
-  await expect(eventRows(page)).toHaveCount(presetEventCount + 1)
+  await expect(eventRows(page)).toHaveCount(fixtureEventCount + 1)
   await expect(newEventRow(page)).toContainText("活動 22:00 · 2 天")
   await expect(list(page).getByRole("heading", { name: /^(活動|提醒)$/ })).toHaveText(["活動", "提醒"])
   await expect(list(page).locator("[data-event-id], [data-item-id]").first()).toHaveAttribute("data-event-id")
@@ -781,7 +794,7 @@ test("新增活動：填名稱、時間、兩個日期和內容，預覽上方�
   await expect(eventCards(page).getByRole("term")).toHaveText(["明天 12/02（三）", "12/09（三）"])
   await expect(eventCards(page).getByRole("definition")).toHaveText(["經驗值3倍", "掉寶2倍"])
   await expect(batches(page).filter({ hasText: "雙倍活動" })).toHaveCount(0)
-  await expect(list(page).locator("[data-item-id]")).toHaveCount(presetCount)
+  await expect(list(page).locator("[data-item-id]")).toHaveCount(fixtureCount)
 
   await page.screenshot({ path: info.outputPath("event-home.png"), fullPage: true })
 })
@@ -865,7 +878,7 @@ test("舊的草稿（沒有 events）重新整理後仍然載入", async ({ page
     localStorage.setItem(key, JSON.stringify(draft))
   })
   await page.reload()
-  await expect(items(page)).toHaveCount(presetCount)
+  await expect(items(page)).toHaveCount(fixtureCount)
   await expect(eventRows(page)).toHaveCount(0)
   await addEvent(page)
   await expect(eventRows(page)).toHaveCount(1)
@@ -1016,7 +1029,7 @@ test("貼上看不懂的 JSON：留在對話框說明原因，清單不變；改
   await pasteDialog(page).getByRole("button", { name: "取消" }).click()
   await expect(pasteDialog(page)).toHaveCount(0)
   await expect(flow(page).getByRole("button", { name: "貼上 JSON" })).toBeFocused()
-  await expect(items(page)).toHaveCount(presetCount)
+  await expect(items(page)).toHaveCount(fixtureCount)
   await expect(flow(page)).toContainText("目前是楓之谷預設清單")
 })
 
@@ -1029,7 +1042,7 @@ test("貼上 install.ps1 會拒絕的設定：列出一樣的錯誤，不匯入"
   await expect(alert).toContainText("設定檔：reminders.json 是舊格式，請用網頁匯入後重新下載")
   await page.keyboard.press("Escape")
   await expect(pasteDialog(page)).toHaveCount(0)
-  await expect(items(page)).toHaveCount(presetCount)
+  await expect(items(page)).toHaveCount(fixtureCount)
 })
 
 test("貼上單獨一個舊群組的 JSON：說明 name 不是允許的欄位", async ({ page }) => {
@@ -1044,7 +1057,7 @@ test("貼上單獨一個舊群組的 JSON：說明 name 不是允許的欄位", 
   await expect(pasteDialog(page).getByRole("alert")).toContainText("設定檔：name 不是允許的欄位")
   await page.keyboard.press("Escape")
   await expect(pasteDialog(page)).toHaveCount(0)
-  await expect(items(page)).toHaveCount(presetCount)
+  await expect(items(page)).toHaveCount(fixtureCount)
 })
 
 const copyButton = (page: Page) => flow(page).getByRole("button", { name: "複製 JSON" })
@@ -1218,5 +1231,11 @@ test('匯入 {"reminders":[]} 的舊檔：說明是舊格式，清單不變', as
     .locator('input[type="file"]')
     .setInputFiles({ name: "reminders-old.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ reminders: [] })) })
   await expect(flow(page).getByRole("alert")).toContainText("設定檔：reminders.json 是舊格式，請用網頁匯入後重新下載")
-  await expect(items(page)).toHaveCount(presetCount)
+  await expect(items(page)).toHaveCount(fixtureCount)
+})
+
+test("網站上提供最新的預設清單 preset.json，內容跟網頁用的一樣", async ({ request }) => {
+  const res = await request.get("preset.json")
+  expect(res.ok()).toBe(true)
+  expect(await res.json()).toEqual(preset)
 })

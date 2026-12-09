@@ -384,8 +384,10 @@ describe("Discord Webhook 網址", () => {
     expect(Object.keys(previewConfig(draftWith("")))).toEqual(["items"])
   })
 
-  it("preset.json 沒有 webhook 鍵，預設草稿也沒有", () => {
+  it("preset.json 沒有 webhook 和 role 鍵，預設草稿也沒有", () => {
     expect("webhook" in presetConfig).toBe(false)
+    expect("role" in presetConfig).toBe(false)
+    expect(presetDraft(now).role).toBeUndefined()
     expect(presetDraft(now).webhook).toBeUndefined()
   })
 
