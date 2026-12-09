@@ -603,8 +603,6 @@ export function dueReminders(config: ReminderConfig, day: number, time: string):
     for (const event of group.events ?? []) {
       if (event.time === time && Object.hasOwn(event.dates, dayText)) result.push(withRole(group, event.name, event.dates[dayText]))
     }
-  }
-  for (const group of config.groups) {
     for (const item of group.items) {
       if (item.time === time && isDue(item, day)) result.push(withRole(group, item.name))
     }
@@ -612,13 +610,26 @@ export function dueReminders(config: ReminderConfig, day: number, time: string):
   return result
 }
 
-export function reminderRoles(reminders: DueReminder[]): string[] {
-  return [...new Set(reminders.flatMap((r) => (r.role ? [r.role] : [])))]
+export function groupReminders(reminders: DueReminder[]): { group: string; reminders: DueReminder[] }[] {
+  const byGroup = new Map<string, DueReminder[]>()
+  for (const r of reminders) {
+    const list = byGroup.get(r.group)
+    if (list) list.push(r)
+    else byGroup.set(r.group, [r])
+  }
+  return [...byGroup].map(([group, list]) => ({ group, reminders: list }))
 }
 
-export function formatBatch(reminders: DueReminder[]): string {
-  const lines = reminders.map((r) => `【${r.group}】${r.name}${r.note ? `：${r.note}` : ""}`)
-  const roles = reminderRoles(reminders)
-  if (roles.length > 0) lines.unshift(roles.map((id) => `<@&${id}>`).join(" "))
-  return lines.join("\n")
+export const reminderLine = (r: DueReminder) => `${r.name}${r.note ? `：${r.note}` : ""}`
+
+export function reminderMessages(reminders: DueReminder[]): { text: string; roles: string[] }[] {
+  return groupReminders(reminders).map(({ group, reminders: list }) => {
+    const roles = [...new Set(list.flatMap((r) => (r.role ? [r.role] : [])))]
+    const lines = [
+      ...(roles.length > 0 ? [roles.map((id) => `<@&${id}>`).join(" ")] : []),
+      `【${group}】`,
+      ...list.map((r, i) => `${i + 1}. ${reminderLine(r)}`),
+    ]
+    return { text: lines.join("\n"), roles }
+  })
 }

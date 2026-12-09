@@ -211,10 +211,6 @@ try {
         Assert-Equal 'A/a1' (($r | ForEach-Object { "$($_.Group)/$($_.Name)" }) -join ',')
         Assert-Equal 0 @(Get-DueReminders -Config $cfg -Date ([datetime]'2026-12-30') -Time '21:00').Count
     }
-    Test-Case 'batch format' {
-        $r = @([pscustomobject]@{Group='楓之谷';Name='A'}, [pscustomobject]@{Group='楓之谷';Name='B'})
-        Assert-Equal "【楓之谷】A`n【楓之谷】B" (Format-ReminderBatch -Reminders $r)
-    }
     Test-Case 'format cases' {
         $cases = Get-Content -LiteralPath (Join-Path $here 'format-cases.json') -Raw -Encoding UTF8 | ConvertFrom-Json
         Assert-True (@($cases).Count -ge 5) 'no cases'
@@ -222,10 +218,14 @@ try {
             $r = @($c.reminders | ForEach-Object {
                 [pscustomobject]@{ Group = $_.group; Name = $_.name; Role = $(if ($_.PSObject.Properties.Name -contains 'role') { $_.role } else { $null }); Note = $(if ($_.PSObject.Properties.Name -contains 'note') { $_.note } else { $null }) }
             })
-            $roles = (@(Get-ReminderRoles -Reminders $r) -join ',')
-            if ($roles -cne (@($c.roles) -join ',')) { throw "$($c.label): roles expected [$(@($c.roles) -join ',')] but got [$roles]" }
-            $msg = Format-ReminderBatch -Reminders $r
-            if ($msg -cne $c.message) { throw "$($c.label): message expected [$($c.message)] but got [$msg]" }
+            $got = @(Get-ReminderMessages -Reminders $r)
+            $want = @($c.messages)
+            if ($got.Count -ne $want.Count) { throw "$($c.label): expected $($want.Count) messages but got $($got.Count)" }
+            for ($i = 0; $i -lt $want.Count; $i++) {
+                if ($got[$i].Text -cne $want[$i].message) { throw "$($c.label) #$($i + 1): message expected [$($want[$i].message)] but got [$($got[$i].Text)]" }
+                $roles = @($got[$i].Roles) -join ','
+                if ($roles -cne (@($want[$i].roles) -join ',')) { throw "$($c.label) #$($i + 1): roles expected [$(@($want[$i].roles) -join ',')] but got [$roles]" }
+            }
         }
     }
     Test-Case 'batch cases' {
@@ -234,8 +234,9 @@ try {
         foreach ($c in $cases) {
             $d = [datetime]::ParseExact($c.date, 'yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
             $r = @(Get-DueReminders -Config $c.config -Date $d -Time $c.time)
-            $msg = if ($r.Count -gt 0) { Format-ReminderBatch -Reminders $r } else { '' }
-            if ($msg -cne $c.message) { throw "$($c.label): message expected [$($c.message)] but got [$msg]" }
+            $got = @(Get-ReminderMessages -Reminders $r | ForEach-Object { $_.Text }) -join '|'
+            $want = @($c.messages) -join '|'
+            if ($got -cne $want) { throw "$($c.label): messages expected [$want] but got [$got]" }
         }
     }
     Test-Case 'due reminders carry role' {
@@ -431,12 +432,14 @@ try {
         Assert-Equal 0 $r.Code
         Assert-True (-not (Test-Path -LiteralPath $r.Log)) 'log should not exist'
     }
-    Test-Case 'send due posts merged message' {
-        $json = '{"groups":[{"name":"g","items":[{"name":"a","every":"day","time":"20:00"},{"name":"b","every":"day","time":"20:00"}]}]}'
+    Test-Case 'send due posts one message per group and keeps going after a failure' {
+        $json = '{"groups":[{"name":"g","items":[{"name":"a","every":"day","time":"20:00"},{"name":"b","every":"day","time":"20:00"}]},{"name":"h","items":[{"name":"c","every":"day","time":"20:00"}]}]}'
         $r = Invoke-Send $json @('-Date', '2026-12-02', '-Time', '20:00') 'due'
         Assert-Equal 1 $r.Code
-        $line = @($r.Text -split "`r?`n" | Where-Object { $_ -match 'ERROR 發送失敗（第 1 次）' })[0]
-        Assert-True ($line -and $line.Contains('【g】a') -and $line.Contains('【g】b')) "log: $($r.Text)"
+        $lines = @($r.Text -split "`r?`n" | Where-Object { $_ -match 'ERROR 發送失敗（第 1 次）' })
+        Assert-Equal 2 $lines.Count
+        Assert-True ($lines[0].Contains('：【g】 | 1. a | 2. b：')) "log: $($r.Text)"
+        Assert-True ($lines[1].Contains('：【h】 | 1. c：')) "log: $($r.Text)"
         Assert-True (-not $r.Text.Contains('127.0.0.1:9')) 'webhook leaked'
     }
     Test-Case 'send with broken config notifies' {
