@@ -50,6 +50,8 @@ interface Props {
   newGroupId: string | null
 }
 
+const focusLater = (selector: string) => requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector<HTMLElement>(selector)?.focus()))
+
 function GroupName({
   name,
   takenNames,
@@ -254,12 +256,14 @@ function Row({
   idAttr,
   open,
   label,
+  onDone,
   children,
 }: {
   id: string
   idAttr: "data-item-id" | "data-event-id"
   open: boolean
   label: ReactNode
+  onDone: () => void
   children: ReactNode
 }) {
   return (
@@ -273,7 +277,18 @@ function Row({
     >
       {open ? <span className="absolute top-2 bottom-2 -left-px w-0.5 rounded bg-gold" aria-hidden /> : null}
       <AccordionTrigger className="min-w-0 py-1.5 text-base font-normal">{label}</AccordionTrigger>
-      <AccordionContent className="pt-1 pb-2">{children}</AccordionContent>
+      <AccordionContent className="pt-1 pb-2">
+        <form
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault()
+            onDone()
+            focusLater(`[${idAttr}="${id}"] [data-slot=accordion-trigger]`)
+          }}
+        >
+          {children}
+        </form>
+      </AccordionContent>
     </AccordionItem>
   )
 }
@@ -292,11 +307,6 @@ export function ReminderList(props: Props) {
       selected && openGroup && frozenKey ? { key: frozenKey, layout: freezeLayout(openGroup.items, selected.pinTop ? selected.itemId : undefined) } : null
     setFrozen(next)
     layout = next?.layout ?? null
-  }
-  const focusLater = (selector: string) => requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector<HTMLElement>(selector)?.focus()))
-  const done = (triggerSelector: string) => {
-    props.onSelect(null)
-    focusLater(triggerSelector)
   }
 
   useEffect(() => {
@@ -376,6 +386,7 @@ export function ReminderList(props: Props) {
                           id={event.id}
                           idAttr="data-event-id"
                           open={open}
+                          onDone={() => props.onSelect(null)}
                           label={
                             <RowLabel
                               name={event.name}
@@ -395,7 +406,6 @@ export function ReminderList(props: Props) {
                               props.onDeleteEvent(group.id, event.id)
                               focusLater(neighbor ? `[data-event-id="${neighbor.id}"] [data-slot=accordion-trigger]` : `[data-add-event="${group.id}"]`)
                             }}
-                            onDone={() => done(`[data-event-id="${event.id}"] [data-slot=accordion-trigger]`)}
                             focusName={open && selected?.focusName}
                           />
                         </Row>
@@ -420,6 +430,7 @@ export function ReminderList(props: Props) {
                               id={item.id}
                               idAttr="data-item-id"
                               open={open}
+                              onDone={() => props.onSelect(null)}
                               label={<RowLabel name={item.name} summary={describeItem(item)} broken={hasErrors(fieldErrors(item, group.items))} />}
                             >
                               <ItemEditor
@@ -435,7 +446,6 @@ export function ReminderList(props: Props) {
                                   focusLater(neighbor ? `[data-item-id="${neighbor.id}"] [data-slot=accordion-trigger]` : `[data-add-item="${group.id}"]`)
                                 }}
                                 onDuplicate={() => props.onDuplicateItem(group.id, item.id)}
-                                onDone={() => done(`[data-item-id="${item.id}"] [data-slot=accordion-trigger]`)}
                                 focusName={open && selected?.focusName}
                               />
                             </Row>

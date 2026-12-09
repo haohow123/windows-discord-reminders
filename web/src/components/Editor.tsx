@@ -1,5 +1,5 @@
 import { useId } from "react"
-import { Copy } from "lucide-react"
+import { Check, Copy } from "lucide-react"
 import { cn } from "cn"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -23,7 +23,6 @@ import { WEEKDAYS, fromDayNumber, parseMonth, type LocalNow } from "@/lib/remind
 import { DeleteButton } from "./DeleteButton"
 import { ErrorList } from "./ErrorBox"
 import { NameField } from "./NameField"
-import { enterDone } from "./oneLine"
 
 interface Props {
   draft: Draft
@@ -33,7 +32,6 @@ interface Props {
   onChange: (patch: Partial<DraftItem>) => void
   onDelete: () => void
   onDuplicate: () => void
-  onDone: () => void
   focusName?: boolean
 }
 
@@ -108,7 +106,7 @@ export function TimeSelect({ label, value, onChange }: { label: string; value: s
 
 const companionText = (o: Occurrence) => o.companions.map((c) => `【${c.group}】${c.name}`).join("、")
 
-export function ItemEditor({ draft, group, item, now, onChange, onDelete, onDuplicate, onDone, focusName }: Props) {
+export function ItemEditor({ draft, group, item, now, onChange, onDelete, onDuplicate, focusName }: Props) {
   const errorsId = useId()
 
   const errors = fieldErrors(item, group.items)
@@ -127,7 +125,6 @@ export function ItemEditor({ draft, group, item, now, onChange, onDelete, onDupl
         invalid={Boolean(errors.name)}
         errorsId={errorsId}
         focus={focusName}
-        onDone={onDone}
       />
 
       <div className="flex flex-wrap items-center gap-x-2 gap-y-2.5 text-lg">
@@ -137,7 +134,6 @@ export function ItemEditor({ draft, group, item, now, onChange, onDelete, onDupl
           inputMode="numeric"
           maxLength={2}
           enterKeyHint="done"
-          onKeyDown={enterDone(onDone)}
           value={item.interval}
           onChange={(e) => onChange({ interval: e.target.value.replace(/[^\d]/g, "") })}
           aria-invalid={Boolean(errors.interval) || undefined}
@@ -252,6 +248,10 @@ export function ItemEditor({ draft, group, item, now, onChange, onDelete, onDupl
           複製
         </Button>
         <DeleteButton name={item.name} onDelete={onDelete} />
+        <Button type="submit" size="sm" className="ml-auto">
+          <Check data-icon="inline-start" />
+          完成
+        </Button>
       </div>
     </section>
   )

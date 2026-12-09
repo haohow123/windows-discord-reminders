@@ -17,7 +17,7 @@ export function DeleteButton({ name, onDelete }: { name: string; onDelete: () =>
   const [open, setOpen] = useState(false)
   return (
     <AlertDialog open={open} onOpenChange={setOpen}>
-      <AlertDialogTrigger render={<Button size="sm" className="bg-danger-solid text-white hover:bg-danger-solid/85" />}>
+      <AlertDialogTrigger render={<Button variant="outline" size="sm" className="text-destructive hover:text-destructive" />}>
         <Trash2 data-icon="inline-start" />
         刪除
       </AlertDialogTrigger>

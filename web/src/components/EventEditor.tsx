@@ -1,5 +1,5 @@
 import { useId, useState, type ComponentProps } from "react"
-import { ClipboardPaste, Plus, X } from "lucide-react"
+import { Check, ClipboardPaste, Plus, X } from "lucide-react"
 import { cn } from "cn"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -12,7 +12,7 @@ import { DeleteButton } from "./DeleteButton"
 import { TimeSelect } from "./Editor"
 import { ErrorList } from "./ErrorBox"
 import { NameField } from "./NameField"
-import { enterDone, joinLines } from "./oneLine"
+import { joinLines, submitOnEnter } from "./oneLine"
 
 interface Props {
   group: DraftGroup
@@ -20,7 +20,6 @@ interface Props {
   now: LocalNow
   onChange: (patch: Partial<DraftEvent>) => void
   onDelete: () => void
-  onDone: () => void
   focusName?: boolean
 }
 
@@ -99,9 +98,8 @@ function PasteAnnouncement({ now, onApply }: { now: LocalNow; onApply: (dates: {
 function NoteField({
   value,
   onValueChange,
-  onDone,
   ...props
-}: Omit<ComponentProps<"textarea">, "value" | "onChange"> & { value: string; onValueChange: (v: string) => void; onDone: () => void }) {
+}: Omit<ComponentProps<"textarea">, "value" | "onChange"> & { value: string; onValueChange: (v: string) => void }) {
   return (
     <Textarea
       {...props}
@@ -112,13 +110,13 @@ function NoteField({
       placeholder="這天的內容（選填）"
       value={value}
       onChange={(e) => onValueChange(joinLines(e.target.value, "、"))}
-      onKeyDown={enterDone(onDone)}
+      onKeyDown={submitOnEnter}
       className="min-h-9 resize-none py-1.5 md:text-sm"
     />
   )
 }
 
-export function EventEditor({ group, event, now, onChange, onDelete, onDone, focusName }: Props) {
+export function EventEditor({ group, event, now, onChange, onDelete, focusName }: Props) {
   const errorsId = useId()
   const noteCountId = useId()
 
@@ -152,7 +150,6 @@ export function EventEditor({ group, event, now, onChange, onDelete, onDone, foc
         invalid={Boolean(errors.name)}
         errorsId={errorsId}
         focus={focusName}
-        onDone={onDone}
       />
 
       <div className="flex flex-wrap items-center gap-2 text-lg">
@@ -181,7 +178,6 @@ export function EventEditor({ group, event, now, onChange, onDelete, onDone, foc
                 aria-label={`第 ${i + 1} 天的內容`}
                 value={d.note}
                 onValueChange={(note) => changeDate(d.id, { note })}
-                onDone={onDone}
                 aria-invalid={Boolean(errors[`note:${d.id}`]) || undefined}
                 aria-describedby={describedBy(`note:${d.id}`, `${noteCountId}-${d.id}`)}
               />
@@ -205,6 +201,10 @@ export function EventEditor({ group, event, now, onChange, onDelete, onDone, foc
 
       <div className="flex flex-wrap items-center gap-2 border-t border-rim/60 pt-3">
         <DeleteButton name={event.name} onDelete={onDelete} />
+        <Button type="submit" size="sm" className="ml-auto">
+          <Check data-icon="inline-start" />
+          完成
+        </Button>
       </div>
     </section>
   )

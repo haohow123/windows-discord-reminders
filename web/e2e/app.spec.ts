@@ -176,15 +176,20 @@ test("表單有錯時不能下載；修好就可以", async ({ page }) => {
   await name.fill("每日任務")
   await expect(downloadButton(page)).toBeEnabled()
 })
-test("刪除在展開區最下面，是實心的紅色按鈕", async ({ page }) => {
+test("展開區最下面：複製、刪除靠左，刪除是紅字外框；完成在最右邊，是唯一的實心按鈕", async ({ page }) => {
   await open(page, /黑魔法師/)
-  const color = await editor(page)
-    .getByRole("button", { name: "刪除" })
-    .evaluate((el) => getComputedStyle(el).backgroundColor)
-  expect(color).toBe("rgb(220, 38, 38)")
-  const deleteBox = await editor(page).getByRole("button", { name: "刪除" }).boundingBox()
-  const nextBox = await editor(page).getByRole("heading", { name: "下次" }).boundingBox()
-  expect(deleteBox!.y).toBeGreaterThan(nextBox!.y)
+  const del = editor(page).getByRole("button", { name: "刪除" })
+  const done = editor(page).getByRole("button", { name: "完成" })
+  const style = (el: Element) => ({ color: getComputedStyle(el).color, background: getComputedStyle(el).backgroundColor })
+  expect(await del.evaluate(style)).toMatchObject({ color: "rgb(255, 138, 152)" })
+  expect((await del.evaluate(style)).background).not.toBe("rgb(220, 38, 38)")
+  expect((await done.evaluate(style)).background).toBe("rgb(242, 181, 68)")
+  const deleteBox = (await del.boundingBox())!
+  const doneBox = (await done.boundingBox())!
+  const nextBox = (await editor(page).getByRole("heading", { name: "下次" }).boundingBox())!
+  expect(deleteBox.y).toBeGreaterThan(nextBox.y)
+  expect(doneBox.x).toBeGreaterThan(deleteBox.x + deleteBox.width)
+  expect(Math.abs(doneBox.y - deleteBox.y)).toBeLessThan(2)
 })
 
 test("重新整理後，修改還在", async ({ page }) => {
@@ -1282,6 +1287,20 @@ test("在間隔欄按 Enter：收起、歸位，焦點回到那一列", async ({
   await expect(editor(page)).toHaveCount(0)
   expect((await rowNames(page)).slice(0, 2)).toEqual(["每日任務", "洗澡"])
   await expect(list(page).getByRole("button", { name: /^洗澡/ })).toBeFocused()
+})
+
+test("按「完成」或在日期欄按 Enter 都會收起；有錯也能收起", async ({ page }) => {
+  await open(page, /週王/)
+  await editor(page).getByRole("button", { name: "完成" }).click()
+  await expect(editor(page)).toHaveCount(0)
+  await expect(list(page).getByRole("button", { name: /^週王/ })).toBeFocused()
+
+  await open(page, /兔兔樂園開始/)
+  const start = editor(page).getByLabel("開始的日期")
+  await start.fill("")
+  await start.press("Enter")
+  await expect(editor(page)).toHaveCount(0)
+  await expect(row(page, "兔兔樂園開始")).toContainText("要修正")
 })
 
 test("用注音選字時按的 Enter 不會收起", async ({ page }) => {

@@ -7,8 +7,8 @@ export function isImeEnter(e: KeyboardEvent) {
   return e.nativeEvent.isComposing || e.keyCode === 229
 }
 
-export const enterDone = (onDone: () => void) => (e: KeyboardEvent) => {
+export function submitOnEnter(e: KeyboardEvent<HTMLTextAreaElement>) {
   if (e.key !== "Enter" || isImeEnter(e)) return
   e.preventDefault()
-  onDone()
+  e.currentTarget.form?.requestSubmit()
 }
