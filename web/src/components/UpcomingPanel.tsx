@@ -29,7 +29,9 @@ export function UpcomingPanel({ batches, now }: { batches: Batch[]; now: LocalNo
           ))}
         </ol>
       )}
-      <p className="mt-4 text-xs text-text-dim">依你現在這台裝置的時間預覽，實際由安裝了排程的 Windows 電腦發送。那台電腦關機、睡眠或沒登入時不會發，之後也不會補發。</p>
+      <p className="mt-4 text-xs text-text-dim">
+        依你現在這台裝置的時間預覽，實際由安裝了排程的 Windows 電腦發送。那台電腦關機、睡眠或沒登入時不會發，之後也不會補發。
+      </p>
     </Panel>
   )
 }

@@ -274,7 +274,10 @@ describe("名稱前後的空白", () => {
   })
 
   it("匯出和預覽都用去掉空白的名稱", () => {
-    const draft: Draft = { source: { kind: "preset" }, groups: [{ id: "g", events: [], name: "楓之谷 ", items: [blankItem(now, { name: "每日任務 ", time: "22:00" })] }] }
+    const draft: Draft = {
+      source: { kind: "preset" },
+      groups: [{ id: "g", events: [], name: "楓之谷 ", items: [blankItem(now, { name: "每日任務 ", time: "22:00" })] }],
+    }
     expect(toConfig(draft).groups[0]).toMatchObject({ name: "楓之谷", items: [{ name: "每日任務" }] })
     expect(upcomingBatches(draft, now)[0]!.reminders[0]).toMatchObject({ group: "楓之谷", name: "每日任務" })
   })
@@ -469,7 +472,12 @@ describe("活動", () => {
     expect(eventErrors(ev({ time: "" }), g).time).toBe("請選一個時間。")
     expect(eventErrors(ev({ dates: [] }), g).dates).toBe("至少要有一個日期。")
     expect(eventErrors(ev({ dates: [{ id: "r1", date: "", note: "" }] }), g)["date:r1"]).toBe("選一個日期")
-    const dup = ev({ dates: [{ id: "r1", date: "2026-12-13", note: "" }, { id: "r2", date: "2026-12-13", note: "" }] })
+    const dup = ev({
+      dates: [
+        { id: "r1", date: "2026-12-13", note: "" },
+        { id: "r2", date: "2026-12-13", note: "" },
+      ],
+    })
     expect(eventErrors(dup, group([dup]))).toEqual({ "date:r2": "這個日期重複了" })
     expect(eventErrors(ev({ dates: [{ id: "r1", date: "2026-12-13", note: "a\tb" }] }), g)["note:r1"]).toBe("內容不能有換行或 tab。")
   })
@@ -498,7 +506,10 @@ describe("活動", () => {
     const good = ev({ dates: [{ id: "r1", date: tomorrow, note: "內容" }] })
     const batch = upcomingBatches(draftOf(group([good])), now)[0]!
     expect(batch.time).toBe("00:00")
-    expect(batch.reminders.map((r) => [r.name, r.note])).toEqual([["週日活動", "內容"], ["每日任務", undefined]])
+    expect(batch.reminders.map((r) => [r.name, r.note])).toEqual([
+      ["週日活動", "內容"],
+      ["每日任務", undefined],
+    ])
     const bad = ev({ name: "", dates: [{ id: "r1", date: tomorrow, note: "內容" }] })
     expect(upcomingBatches(draftOf(group([bad])), now)[0]!.reminders.map((r) => r.name)).toEqual(["每日任務"])
   })

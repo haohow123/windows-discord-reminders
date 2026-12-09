@@ -35,7 +35,10 @@ const errorsOf = (json: string) => {
 }
 const one = (itemJson: string) => `{"groups":[{"name":"g","items":[${itemJson}]}]}`
 const expectMatch = (pattern: RegExp, errors: string[]) =>
-  expect(errors.some((e) => pattern.test(e)), `沒有符合 ${pattern} 的錯誤：${JSON.stringify(errors)}`).toBe(true)
+  expect(
+    errors.some((e) => pattern.test(e)),
+    `沒有符合 ${pattern} 的錯誤：${JSON.stringify(errors)}`,
+  ).toBe(true)
 
 describe("日期換算", () => {
   it("天數和日期可以互換", () => {
@@ -180,9 +183,7 @@ describe("validateConfig（對應 unit-tests.ps1）", () => {
     expectMatch(/end/, errorsOf(one('{"name":"n","every":"month","day":1,"time":"12:00","start":"2026-12","end":"2026-11-30"}')))
   })
   it("error points to the right item", () => {
-    const errs = errorsOf(
-      one('{"name":"a","every":"day","time":"22:00"},{"name":"m","every":"day","time":"22:00"},{"name":"x","every":"day","time":"99:99"}'),
-    )
+    const errs = errorsOf(one('{"name":"a","every":"day","time":"22:00"},{"name":"m","every":"day","time":"22:00"},{"name":"x","every":"day","time":"99:99"}'))
     expect(errs.length).toBeGreaterThan(0)
     for (const e of errs) expect(e).toMatch(/^g 第 3 項/)
   })

@@ -46,10 +46,7 @@ interface Props {
 
 const EVERY_ITEMS = (Object.keys(EVERY_LABEL) as Every[]).map((value) => ({ value, label: EVERY_LABEL[value] }))
 const WEEKDAY_ITEMS = WEEKDAYS.map((value) => ({ value, label: `星期${WEEKDAY_LABEL[value]}` }))
-const DAY_ITEMS = [
-  ...Array.from({ length: 31 }, (_, i) => ({ value: String(i + 1), label: `${i + 1} 號` })),
-  { value: "last", label: "最後一天" },
-]
+const DAY_ITEMS = [...Array.from({ length: 31 }, (_, i) => ({ value: String(i + 1), label: `${i + 1} 號` })), { value: "last", label: "最後一天" }]
 
 function monthItems(now: LocalNow, current: string) {
   const { year, month } = fromDayNumber(now.day)
@@ -183,12 +180,7 @@ export function ItemEditor({ draft, group, item, now, onChange, onDelete, onDupl
           <SlotSelect label="星期幾" value={item.weekday} items={WEEKDAY_ITEMS} onChange={(v) => onChange({ weekday: v as Weekday })} />
         ) : null}
         {item.every === "month" ? (
-          <SlotSelect
-            label="幾號"
-            value={String(item.day)}
-            items={DAY_ITEMS}
-            onChange={(v) => onChange({ day: v === "last" ? "last" : Number(v) })}
-          />
+          <SlotSelect label="幾號" value={String(item.day)} items={DAY_ITEMS} onChange={(v) => onChange({ day: v === "last" ? "last" : Number(v) })} />
         ) : null}
         <TimeSelect label="時間" value={item.time} onChange={(time) => onChange({ time })} />
       </div>
@@ -256,11 +248,14 @@ export function ItemEditor({ draft, group, item, now, onChange, onDelete, onDupl
             </>
           ) : null}
         </div>
-
       </div>
 
       {errorList.length > 0 ? (
-        <ul id={errorsId} role="alert" className="flex flex-col gap-1 rounded-lg border border-destructive/50 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+        <ul
+          id={errorsId}
+          role="alert"
+          className="flex flex-col gap-1 rounded-lg border border-destructive/50 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+        >
           {errorList.map((e) => (
             <li key={e}>{e}</li>
           ))}
@@ -283,9 +278,7 @@ export function ItemEditor({ draft, group, item, now, onChange, onDelete, onDupl
                       <span className="font-display font-semibold whitespace-nowrap text-mint tabular-nums">
                         {shortDate(o.day, now)} {item.time}
                       </span>
-                      {changed ? (
-                        <p className="text-text-dim">{text ? `同一則訊息還會有：${text}` : "這則訊息只有這一項"}</p>
-                      ) : null}
+                      {changed ? <p className="text-text-dim">{text ? `同一則訊息還會有：${text}` : "這則訊息只有這一項"}</p> : null}
                     </li>
                   )
                 })}

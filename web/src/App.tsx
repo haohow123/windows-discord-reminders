@@ -41,11 +41,7 @@ export function App() {
 
   const [storageOk, setStorageOk] = useState(true)
   useEffect(() => setStorageOk(saveDraft(draft)), [draft])
-  useEffect(
-    () =>
-      watchDraft((d) => replace(d)),
-    [],
-  )
+  useEffect(() => watchDraft((d) => replace(d)), [])
 
   const batches = useMemo(() => upcomingBatches(draft, now), [draft, now])
   const next = batches[0]
@@ -56,16 +52,19 @@ export function App() {
   const onChangeWebhook = (webhook: string) => setDraft((d) => ({ ...d, source: { ...d.source, edited: true }, webhook }))
 
   const updateItem = (groupId: string, itemId: string, patch: Partial<DraftItem>) =>
-    updateGroups((gs) =>
-      gs.map((g) => (g.id === groupId ? { ...g, items: g.items.map((i) => (i.id === itemId ? { ...i, ...patch } : i)) } : g)),
-    )
+    updateGroups((gs) => gs.map((g) => (g.id === groupId ? { ...g, items: g.items.map((i) => (i.id === itemId ? { ...i, ...patch } : i)) } : g)))
 
   const [newGroupId, setNewGroupId] = useState<string | null>(null)
 
   const addItem = (groupId: string) => {
     const g = draft.groups.find((x) => x.id === groupId)
     if (!g) return
-    const created = blankItem(now, { name: uniqueName("新提醒", g.items.map((i) => i.name)) })
+    const created = blankItem(now, {
+      name: uniqueName(
+        "新提醒",
+        g.items.map((i) => i.name),
+      ),
+    })
     updateGroups((gs) => gs.map((x) => (x.id === groupId ? { ...x, items: [...x.items, created] } : x)))
     setSelected({ groupId, itemId: created.id, focusName: true, pinTop: true })
   }
@@ -74,7 +73,14 @@ export function App() {
     const g = draft.groups.find((x) => x.id === groupId)
     const source = g?.items.find((i) => i.id === itemId)
     if (!g || !source) return
-    const copy = { ...source, id: newId(), name: uniqueName(`${source.name}（複本）`, g.items.map((i) => i.name)) }
+    const copy = {
+      ...source,
+      id: newId(),
+      name: uniqueName(
+        `${source.name}（複本）`,
+        g.items.map((i) => i.name),
+      ),
+    }
     updateGroups((gs) =>
       gs.map((x) => {
         if (x.id !== groupId) return x
@@ -93,15 +99,19 @@ export function App() {
   const addEvent = (groupId: string) => {
     const g = draft.groups.find((x) => x.id === groupId)
     if (!g) return
-    const created = blankEvent(now, uniqueName("新活動", [...g.items, ...g.events].map((x) => x.name)))
+    const created = blankEvent(
+      now,
+      uniqueName(
+        "新活動",
+        [...g.items, ...g.events].map((x) => x.name),
+      ),
+    )
     updateGroups((gs) => gs.map((x) => (x.id === groupId ? { ...x, events: [...x.events, created] } : x)))
     setSelected({ groupId, itemId: created.id, focusName: true })
   }
 
   const updateEvent = (groupId: string, eventId: string, patch: Partial<DraftEvent>) =>
-    updateGroups((gs) =>
-      gs.map((g) => (g.id === groupId ? { ...g, events: g.events.map((e) => (e.id === eventId ? { ...e, ...patch } : e)) } : g)),
-    )
+    updateGroups((gs) => gs.map((g) => (g.id === groupId ? { ...g, events: g.events.map((e) => (e.id === eventId ? { ...e, ...patch } : e)) } : g)))
 
   const deleteEvent = (groupId: string, eventId: string) => {
     updateGroups((gs) => gs.map((g) => (g.id === groupId ? { ...g, events: g.events.filter((e) => e.id !== eventId) } : g)))
@@ -109,7 +119,10 @@ export function App() {
   }
 
   const addGroup = () => {
-    const name = uniqueName("新群組", draft.groups.map((g) => g.name))
+    const name = uniqueName(
+      "新群組",
+      draft.groups.map((g) => g.name),
+    )
     const created = blankItem(now, { name: "新提醒" })
     const id = newId()
     updateGroups((gs) => [...gs, { id, name, items: [created], events: [] }])
@@ -149,7 +162,12 @@ export function App() {
           這個瀏覽器不讓網頁存資料（例如無痕模式或封鎖了網站資料），重新整理或關掉網頁後，修改就會不見。改完記得先下載。
         </p>
       ) : null}
-      <FlowBar draft={draft} onImport={(c, source) => replace(keepWebhook(fromConfig(c, now, source), draft))} onReset={() => replace(keepWebhook(presetDraft(now), draft))} onChangeWebhook={onChangeWebhook} />
+      <FlowBar
+        draft={draft}
+        onImport={(c, source) => replace(keepWebhook(fromConfig(c, now, source), draft))}
+        onReset={() => replace(keepWebhook(presetDraft(now), draft))}
+        onChangeWebhook={onChangeWebhook}
+      />
 
       <main className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
         <ReminderList

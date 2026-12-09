@@ -1,0 +1,6 @@
+* text=auto eol=lf
+
+# Windows PowerShell 5.1 and cmd read these; keep CRLF in checkouts and GitHub zip downloads
+*.ps1 text eol=crlf
+*.cmd text eol=crlf
+*.bat text eol=crlf

@@ -54,9 +54,7 @@ function PasteForm({ textRef, onImport }: { textRef: RefObject<HTMLTextAreaEleme
     <form onSubmit={submit} className="grid gap-4">
       <DialogHeader>
         <DialogTitle className="text-lg font-bold">貼上 JSON</DialogTitle>
-        <DialogDescription id={`${id}-desc`}>
-          匯入後，目前的清單會換成貼上的內容，你在網頁上做的修改會不見。
-        </DialogDescription>
+        <DialogDescription id={`${id}-desc`}>匯入後，目前的清單會換成貼上的內容，你在網頁上做的修改會不見。</DialogDescription>
       </DialogHeader>
       <div className="grid gap-1.5">
         <label htmlFor={`${id}-text`} className="text-sm font-medium">
