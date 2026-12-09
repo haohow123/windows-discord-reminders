@@ -45,6 +45,7 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run lint
+      - run: npm run format:check
       - name: 規則測試（vitest，含 tests/due-cases.json、tests/validate-cases.json）
         run: npm test
       - run: npm run build
