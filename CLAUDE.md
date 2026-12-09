@@ -5,8 +5,8 @@
 ## 資安與隱私
 這個 repo 是公開的。
 
-- 機密（Discord Webhook 網址，以及日後的任何 token、金鑰）只能放在被 `.gitignore` 排除的 reminders.json 和安裝快照 reminders.installed.json。不能出現在被 commit 的檔案、log、排程參數、錯誤訊息或網址裡。（單元測試 `no real webhook url in tracked files` 會掃描被 commit 的檔案，但只認得 Webhook 網址的格式。）
-- 個人資訊不能 commit：email、本機路徑（例如 `C:\Users\…`）、真實的 Discord 身分組 ID。push 前檢查 diff 和歷史。（無自動檢查）
+- 機密（Discord Webhook 網址，以及日後的任何 token、金鑰）只能放在被 `.gitignore` 排除的 reminders.json 和安裝快照 reminders.installed.json。不能出現在被 commit 的檔案、log、排程參數、錯誤訊息或網址裡。（單元測試 `no webhook, email or local path in tracked files` 會掃描被 commit 的檔案；pre-push hook 會比對要 push 的 commit 和本機設定裡真正的 Webhook。）
+- 個人資訊不能 commit：email、本機路徑（例如 `C:\Users\…`）、真實的 Discord 身分組 ID。（email 和本機路徑由同一個單元測試掃描；身分組 ID 由 `.githooks/pre-push` 跟本機 reminders.json 比對，新 clone 要先跑一次 `git config core.hooksPath .githooks`。commit 的作者 email 不在檢查範圍。）
 - 網頁：機密不放進網址；資料只存在瀏覽器裡，不上傳；會把機密放進剪貼簿的動作，要先提醒使用者。（無自動檢查）
 - 外部輸入（匯入的檔案、貼上的 JSON、貼上的公告）要先檢查過才採用。（有測試）
 - `send.ps1 -Test` 和 `send.ps1 -Time … -Date …` 會真的發訊息到使用者的頻道。執行前要先問使用者。（無自動檢查）

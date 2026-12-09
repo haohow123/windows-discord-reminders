@@ -280,7 +280,25 @@ try {
         Assert-True ($null -eq (Get-ConfigWebhook -Config $null)) 'null config'
         Assert-True ($null -eq (Get-ConfigWebhook -Config @(1, 2))) 'array config'
     }
-    Test-Case 'no real webhook url in tracked files' {
+    function Find-Leaks([string]$Text) {
+        $kinds = @()
+        if ($Text -match 'discord(app)?\.com/api/(v[0-9]+/)?webhooks/[0-9]{17,20}/[A-Za-z0-9_-]{60,}') { $kinds += 'webhook' }
+        if ($Text -match '[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}') { $kinds += 'email' }
+        if ($Text -match '(\b[a-z]:)?[\\/](Users|home)[\\/]+[A-Za-z0-9]') { $kinds += 'local path' }
+        return $kinds
+    }
+    Test-Case 'leak patterns catch webhook, email and local paths' {
+        $hook = 'https://discord.com/api/webhooks/' + ('1' * 18) + '/' + ('a' * 68)
+        Assert-Equal 'webhook' ((Find-Leaks $hook) -join ',')
+        Assert-Equal 'email' ((Find-Leaks ('someone' + '@' + 'example.com')) -join ',')
+        foreach ($p in ('C:' + '\Users\' + 'someone\x'), ('C:' + '/Users/' + 'someone'), ('/c' + '/Users/' + 'someone'), ('/home' + '/someone')) {
+            Assert-Equal 'local path' ((Find-Leaks $p) -join ',')
+        }
+        foreach ($ok in ('C:' + '\Users\' + [char]0x2026), '@types/node', 'http://127.0.0.1:9/') {
+            Assert-Equal 0 @(Find-Leaks $ok).Count
+        }
+    }
+    Test-Case 'no webhook, email or local path in tracked files' {
         $leaks = New-Object System.Collections.Generic.List[string]
         $prevEncoding = [Console]::OutputEncoding
         [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false
@@ -298,10 +316,41 @@ try {
                 $leaks.Add("$f (unreadable)")
                 continue
             }
-            $text = [IO.File]::ReadAllText($path)
-            if ($text -match 'discord(app)?\.com/api/(v[0-9]+/)?webhooks/[0-9]{17,20}/[A-Za-z0-9_-]{60,}') { $leaks.Add($f) }
+            foreach ($kind in Find-Leaks ([IO.File]::ReadAllText($path))) { $leaks.Add("$f ($kind)") }
         }
-        Assert-True ($leaks.Count -eq 0) "webhook url found in: $($leaks -join ', ')"
+        Assert-True ($leaks.Count -eq 0) "found in tracked files: $($leaks -join ', ')"
+    }
+    Test-Case 'pre-push hook blocks commits containing the local webhook or role id' {
+        $repo = Join-Path $tmp 'hook-repo'
+        New-Item -ItemType Directory -Path $repo | Out-Null
+        $role = '1' * 18
+        $cfg = Join-Path $tmp 'hook-config.json'
+        [IO.File]::WriteAllText($cfg, '{"webhook":"http://127.0.0.1:9/' + ('x' * 20) + '","groups":[{"name":"g","role":"' + $role + '","items":[]}]}', $utf8NoBom)
+        function Commit([string]$Content, [string]$Message) {
+            [IO.File]::WriteAllText((Join-Path $repo 'a.txt'), $Content, $utf8NoBom)
+            & git -C $repo add a.txt
+            & git -C $repo -c user.name=t -c user.email=t -c commit.gpgsign=false commit -q -m $Message
+            return (& git -C $repo rev-parse HEAD)
+        }
+        function Invoke-Hook([string]$Local, [string]$Remote, [string]$Config = $cfg) {
+            $out = "refs/heads/main $Local refs/heads/main $Remote" | & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root '.githooks\pre-push.ps1') -Root $repo -ConfigPath $Config 2>&1 | ForEach-Object { "$_" }
+            return @{ Code = $LASTEXITCODE; Out = ($out -join "`n") }
+        }
+        & git -C $repo init -q
+        $clean = Commit 'hello' 'clean'
+        $inFile = Commit "role $role" 'second'
+        $inMessage = Commit 'bye' "role $role"
+        $zero = '0' * 40
+
+        Assert-Equal 0 (Invoke-Hook $clean $zero).Code
+        $r = Invoke-Hook $inFile $zero
+        Assert-Equal 1 $r.Code
+        Assert-Match '已擋下' $r.Out
+        Assert-Match $inFile.Substring(0, 7) $r.Out
+        Assert-True (-not $r.Out.Contains($role)) 'hook output must not show the secret'
+        Assert-Equal 1 (Invoke-Hook $inMessage $inFile).Code
+        Assert-Equal 0 (Invoke-Hook $inFile $zero (Join-Path $tmp 'missing.json')).Code
+        Assert-Equal 1 (Invoke-Hook ('f' * 40) $zero).Code
     }
     function Get-XmlNs($x) {
         $ns = New-Object Xml.XmlNamespaceManager $x.NameTable
