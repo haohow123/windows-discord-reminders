@@ -73,7 +73,7 @@ function PasteForm({ textRef, onImport }: { textRef: RefObject<HTMLTextAreaEleme
           autoCapitalize="off"
           translate="no"
           dir="ltr"
-          placeholder='{"groups": [ … ]}'
+          placeholder='{"items": [ … ]}'
           aria-invalid={problem ? true : undefined}
           aria-describedby={problem ? `${id}-error` : `${id}-desc`}
           className="slot max-h-[45dvh] min-h-40 overflow-auto font-mono text-xs md:text-xs dark:bg-slot"

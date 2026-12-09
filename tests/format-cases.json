@@ -1,121 +1,194 @@
 [
   {
-    "label": "no role: the group name line, then numbered items",
+    "label": "no role: just the numbered items",
     "reminders": [
-      { "group": "楓之谷", "name": "A" },
-      { "group": "楓之谷", "name": "B" }
+      {
+        "name": "A"
+      },
+      {
+        "name": "B"
+      }
     ],
     "messages": [
-      { "roles": [], "message": "【楓之谷】\n1. A\n2. B" }
+      {
+        "roles": [],
+        "message": "1. A\n2. B"
+      }
     ]
   },
   {
-    "label": "a role is tagged above the group name",
+    "label": "a role is tagged on the first line",
     "reminders": [
-      { "group": "楓之谷", "name": "A", "role": "111111111111111111" },
-      { "group": "楓之谷", "name": "B", "role": "111111111111111111" }
+      {
+        "name": "A",
+        "role": "111111111111111111"
+      },
+      {
+        "name": "B",
+        "role": "111111111111111111"
+      }
     ],
     "messages": [
-      { "roles": ["111111111111111111"], "message": "<@&111111111111111111>\n【楓之谷】\n1. A\n2. B" }
+      {
+        "roles": [
+          "111111111111111111"
+        ],
+        "message": "<@&111111111111111111>\n1. A\n2. B"
+      }
     ]
   },
   {
-    "label": "two groups become two messages, each numbered from 1 and tagging only its own role",
+    "label": "an event is its own message: the event name, then each date and its content; an empty content leaves only the date",
     "reminders": [
-      { "group": "楓之谷", "name": "A", "role": "111111111111111111" },
-      { "group": "原神", "name": "B", "role": "123456789012345678" }
+      {
+        "name": "活動",
+        "dates": [
+          {
+            "date": "2026-12-13",
+            "note": "經驗值3倍"
+          },
+          {
+            "date": "2026-12-20",
+            "note": ""
+          },
+          {
+            "date": "2027-01-03",
+            "note": "掉寶2倍"
+          }
+        ]
+      }
     ],
     "messages": [
-      { "roles": ["111111111111111111"], "message": "<@&111111111111111111>\n【楓之谷】\n1. A" },
-      { "roles": ["123456789012345678"], "message": "<@&123456789012345678>\n【原神】\n1. B" }
+      {
+        "roles": [],
+        "message": "活動\n12/13\n經驗值3倍\n12/20\n1/3\n掉寶2倍"
+      }
     ]
   },
   {
-    "label": "two groups with the same role each tag it",
+    "label": "events come before the checklist, each in its own message with the role",
     "reminders": [
-      { "group": "楓之谷", "name": "A", "role": "111111111111111111" },
-      { "group": "原神", "name": "B", "role": "111111111111111111" }
+      {
+        "name": "活動A",
+        "role": "111111111111111111",
+        "dates": [
+          {
+            "date": "2026-12-13",
+            "note": "甲"
+          }
+        ]
+      },
+      {
+        "name": "活動B",
+        "role": "111111111111111111",
+        "dates": [
+          {
+            "date": "2026-12-13",
+            "note": "乙"
+          }
+        ]
+      },
+      {
+        "name": "每日",
+        "role": "111111111111111111"
+      }
     ],
     "messages": [
-      { "roles": ["111111111111111111"], "message": "<@&111111111111111111>\n【楓之谷】\n1. A" },
-      { "roles": ["111111111111111111"], "message": "<@&111111111111111111>\n【原神】\n1. B" }
-    ]
-  },
-  {
-    "label": "only the second group has a role",
-    "reminders": [
-      { "group": "楓之谷", "name": "A" },
-      { "group": "原神", "name": "B", "role": "123456789012345678" }
-    ],
-    "messages": [
-      { "roles": [], "message": "【楓之谷】\n1. A" },
-      { "roles": ["123456789012345678"], "message": "<@&123456789012345678>\n【原神】\n1. B" }
-    ]
-  },
-  {
-    "label": "reminders of one group are collected even when not adjacent, in first-seen group order",
-    "reminders": [
-      { "group": "原神", "name": "B" },
-      { "group": "楓之谷", "name": "A" },
-      { "group": "原神", "name": "C" }
-    ],
-    "messages": [
-      { "roles": [], "message": "【原神】\n1. B\n2. C" },
-      { "roles": [], "message": "【楓之谷】\n1. A" }
-    ]
-  },
-  {
-    "label": "an event is its own message: the group and event name, then each date and its content; an empty content leaves only the date",
-    "reminders": [
-      { "group": "楓之谷", "name": "活動", "dates": [{ "date": "2026-12-13", "note": "經驗值3倍" }, { "date": "2026-12-20", "note": "" }, { "date": "2027-01-03", "note": "掉寶2倍" }] }
-    ],
-    "messages": [
-      { "roles": [], "message": "【楓之谷】活動\n12/13\n經驗值3倍\n12/20\n1/3\n掉寶2倍" }
-    ]
-  },
-  {
-    "label": "events come before their group's checklist, each in its own message with the group's role",
-    "reminders": [
-      { "group": "楓之谷", "name": "活動A", "role": "111111111111111111", "dates": [{ "date": "2026-12-13", "note": "甲" }] },
-      { "group": "楓之谷", "name": "活動B", "role": "111111111111111111", "dates": [{ "date": "2026-12-13", "note": "乙" }] },
-      { "group": "楓之谷", "name": "每日", "role": "111111111111111111" }
-    ],
-    "messages": [
-      { "roles": ["111111111111111111"], "message": "<@&111111111111111111>\n【楓之谷】活動A\n12/13\n甲" },
-      { "roles": ["111111111111111111"], "message": "<@&111111111111111111>\n【楓之谷】活動B\n12/13\n乙" },
-      { "roles": ["111111111111111111"], "message": "<@&111111111111111111>\n【楓之谷】\n1. 每日" }
+      {
+        "roles": [
+          "111111111111111111"
+        ],
+        "message": "<@&111111111111111111>\n活動A\n12/13\n甲"
+      },
+      {
+        "roles": [
+          "111111111111111111"
+        ],
+        "message": "<@&111111111111111111>\n活動B\n12/13\n乙"
+      },
+      {
+        "roles": [
+          "111111111111111111"
+        ],
+        "message": "<@&111111111111111111>\n1. 每日"
+      }
     ]
   },
   {
     "label": "items past ten keep counting",
     "reminders": [
-      { "group": "g", "name": "a" },
-      { "group": "g", "name": "b" },
-      { "group": "g", "name": "c" },
-      { "group": "g", "name": "d" },
-      { "group": "g", "name": "e" },
-      { "group": "g", "name": "f" },
-      { "group": "g", "name": "g" },
-      { "group": "g", "name": "h" },
-      { "group": "g", "name": "i" },
-      { "group": "g", "name": "j" },
-      { "group": "g", "name": "k" }
+      {
+        "name": "a"
+      },
+      {
+        "name": "b"
+      },
+      {
+        "name": "c"
+      },
+      {
+        "name": "d"
+      },
+      {
+        "name": "e"
+      },
+      {
+        "name": "f"
+      },
+      {
+        "name": "g"
+      },
+      {
+        "name": "h"
+      },
+      {
+        "name": "i"
+      },
+      {
+        "name": "j"
+      },
+      {
+        "name": "k"
+      }
     ],
     "messages": [
-      { "roles": [], "message": "【g】\n1. a\n2. b\n3. c\n4. d\n5. e\n6. f\n7. g\n8. h\n9. i\n10. j\n11. k" }
+      {
+        "roles": [],
+        "message": "1. a\n2. b\n3. c\n4. d\n5. e\n6. f\n7. g\n8. h\n9. i\n10. j\n11. k"
+      }
     ]
   },
   {
     "label": "the 22:00 MapleStory checklist from the screenshot",
     "reminders": [
-      { "group": "楓之谷", "name": "賣結晶石", "role": "111111111111111111" },
-      { "group": "楓之谷", "name": "師徒商店", "role": "111111111111111111" },
-      { "group": "楓之谷", "name": "每周 3000 隻", "role": "111111111111111111" },
-      { "group": "楓之谷", "name": "用完氣息", "role": "111111111111111111" },
-      { "group": "楓之谷", "name": "每日任務, Happy Day簽到", "role": "111111111111111111" }
+      {
+        "name": "賣結晶石",
+        "role": "111111111111111111"
+      },
+      {
+        "name": "師徒商店",
+        "role": "111111111111111111"
+      },
+      {
+        "name": "每周 3000 隻",
+        "role": "111111111111111111"
+      },
+      {
+        "name": "用完氣息",
+        "role": "111111111111111111"
+      },
+      {
+        "name": "每日任務, Happy Day簽到",
+        "role": "111111111111111111"
+      }
     ],
     "messages": [
-      { "roles": ["111111111111111111"], "message": "<@&111111111111111111>\n【楓之谷】\n1. 賣結晶石\n2. 師徒商店\n3. 每周 3000 隻\n4. 用完氣息\n5. 每日任務, Happy Day簽到" }
+      {
+        "roles": [
+          "111111111111111111"
+        ],
+        "message": "<@&111111111111111111>\n1. 賣結晶石\n2. 師徒商店\n3. 每周 3000 隻\n4. 用完氣息\n5. 每日任務, Happy Day簽到"
+      }
     ]
   }
 ]

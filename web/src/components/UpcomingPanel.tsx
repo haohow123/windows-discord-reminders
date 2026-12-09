@@ -1,7 +1,7 @@
 import { CalendarClock } from "lucide-react"
 import { useMemo } from "react"
 import { shortDate, upcomingEvents, type Batch, type Draft } from "@/lib/model"
-import { groupReminders, parseDate, type LocalNow } from "@/lib/reminders"
+import { parseDate, type LocalNow } from "@/lib/reminders"
 import { Panel } from "./Panel"
 
 export function UpcomingPanel({ draft, batches, now }: { draft: Draft; batches: Batch[]; now: LocalNow }) {
@@ -16,9 +16,8 @@ export function UpcomingPanel({ draft, batches, now }: { draft: Draft; batches: 
       {events.length > 0 ? (
         <ul aria-label="活動" className="mb-5 flex flex-col gap-3">
           {events.map((e) => (
-            <li key={`${e.group}-${e.name}`} className="rounded-lg border border-gold/50 bg-ink/70 px-3 py-2 text-sm leading-relaxed">
+            <li key={e.name} className="rounded-lg border border-gold/50 bg-ink/70 px-3 py-2 text-sm leading-relaxed">
               <p>
-                <span className="text-gold">【{e.group}】</span>
                 <span className="font-semibold">{e.name}</span>
                 <span className="ml-2 text-xs text-text-dim tabular-nums">{e.time} 發送</span>
               </p>
@@ -44,18 +43,13 @@ export function UpcomingPanel({ draft, batches, now }: { draft: Draft; batches: 
               <p className="font-display text-sm font-semibold text-mint tabular-nums">
                 {shortDate(b.day, now)} {b.time}
               </p>
-              {groupReminders(b.reminders).map(({ group, reminders }) => (
-                <div key={group} className="mt-1 rounded-lg bg-ink/70 px-3 py-2 text-sm leading-relaxed">
-                  <p className="text-gold">【{group}】</p>
-                  <ol className="list-decimal pl-6 marker:text-text-dim">
-                    {reminders.map((r, i) => (
-                      <li key={i} className="break-words">
-                        {r.name}
-                      </li>
-                    ))}
-                  </ol>
-                </div>
-              ))}
+              <ol className="mt-1 list-decimal rounded-lg bg-ink/70 py-2 pr-3 pl-9 text-sm leading-relaxed marker:text-text-dim">
+                {b.reminders.map((r, i) => (
+                  <li key={i} className="break-words">
+                    {r.name}
+                  </li>
+                ))}
+              </ol>
             </li>
           ))}
         </ol>

@@ -187,127 +187,78 @@ function Get-ConfigWebhook {
 function Test-ReminderConfig {
     param([Parameter(Mandatory)][AllowNull()][AllowEmptyString()]$Config)
     $errors = New-Object System.Collections.Generic.List[string]
-    $wrapperHint = '設定檔：最外層要寫成 {"groups": [...]}，把群組放進 groups 陣列裡（參考 reminders.example.json）'
-
-    if ($Config -is [array] -and $Config.Count -gt 0 -and
-        @($Config | Where-Object { $_ -isnot [System.Management.Automation.PSCustomObject] }).Count -eq 0) {
-        $errors.Add($wrapperHint)
-        return $errors.ToArray()
-    }
     if ($null -eq $Config -or $Config -isnot [System.Management.Automation.PSCustomObject]) {
         $errors.Add('設定檔：最上層必須是物件')
         return $errors.ToArray()
     }
-    $top = @($Config.PSObject.Properties.Name)
-    if ($top -contains 'reminders') {
-        $errors.Add('設定檔：格式已改成 groups，請參考 reminders.example.json')
-        return $errors.ToArray()
-    }
-    if ($top -notcontains 'groups') {
-        if ($top -contains 'items') { $errors.Add($wrapperHint) } else { $errors.Add('設定檔：缺少 groups 陣列') }
+    $top = @($Config.PSObject.Properties | ForEach-Object { $_.Name })
+    if ($top -contains 'groups' -or $top -contains 'reminders') {
+        $errors.Add('設定檔：reminders.json 是舊格式，請用網頁匯入後重新下載')
         return $errors.ToArray()
     }
     foreach ($p in $top) {
-        if ('groups', 'webhook' -notcontains $p) { $errors.Add("設定檔：$p 不是允許的欄位") }
+        if ('webhook', 'role', 'items', 'events' -notcontains $p) { $errors.Add("設定檔：$p 不是允許的欄位") }
     }
     if ($top -contains 'webhook' -and -not (Test-WebhookUrl $Config.webhook)) {
         $errors.Add('設定檔：webhook 必須是 Discord Webhook 網址（https://discord.com/api/webhooks/ 開頭）')
     }
-    $groups = $Config.groups
-    if ($groups -isnot [array]) {
-        $errors.Add('設定檔：groups 必須是陣列')
-        return $errors.ToArray()
+
+    if ($top -contains 'role') {
+        $role = $Config.role
+        if ($role -is [int] -or $role -is [long] -or $role -is [double] -or $role -is [decimal]) {
+            $errors.Add("設定檔：role 要加引號寫成字串，例如 `"111111111111111111`"（數字太大，不加引號會讀錯）")
+        } elseif ($role -isnot [string] -or $role -cnotmatch '^[0-9]{17,20}\z') {
+            $errors.Add('設定檔：role 必須是 Discord 身分組 ID（17 到 20 位數字）')
+        }
     }
 
-    $seenGroups = New-Object 'System.Collections.Generic.Dictionary[string,int]'
-    for ($i = 0; $i -lt $groups.Count; $i++) {
-        $n = $i + 1
-        $group = $groups[$i]
-        $gp = "第 $n 個群組"
-        if ($null -eq $group -or $group -isnot [System.Management.Automation.PSCustomObject]) {
-            $errors.Add("${gp}：必須是物件")
-            continue
-        }
-        $props = @($group.PSObject.Properties | ForEach-Object { $_.Name })
-        foreach ($p in $props) {
-            if ('name', 'items', 'role', 'events' -notcontains $p) { $errors.Add("${gp}：$p 不是允許的欄位") }
-        }
-
-        $itemPrefix = $gp
-        if ($props -notcontains 'name') {
-            $errors.Add("${gp}：name 必填")
-        } elseif ($group.name -isnot [string] -or [string]::IsNullOrWhiteSpace($group.name)) {
-            $errors.Add("${gp}：name 必須是非空字串")
-        } elseif ($group.name -match '[\x00-\x1F]') {
-            $errors.Add("${gp}：name 不可包含控制字元（換行、tab 等）")
-        } elseif ($group.name.Length -gt 20) {
-            $errors.Add("${gp}：name 不可超過 20 個字")
-        } else {
-            $itemPrefix = $group.name
-            if ($seenGroups.ContainsKey($group.name)) {
-                $errors.Add("${gp}：name 與第 $($seenGroups[$group.name]) 個群組重複")
-            } else {
-                $seenGroups[$group.name] = $n
-            }
-        }
-
-        if ($props -contains 'role') {
-            $role = $group.role
-            if ($role -is [int] -or $role -is [long] -or $role -is [double] -or $role -is [decimal]) {
-                $errors.Add("${gp}：role 要加引號寫成字串，例如 `"111111111111111111`"（數字太大，不加引號會讀錯）")
-            } elseif ($role -isnot [string] -or $role -cnotmatch '^[0-9]{17,20}\z') {
-                $errors.Add("${gp}：role 必須是 Discord 身分組 ID（17 到 20 位數字）")
-            }
-        }
-
-        $seenItems = New-Object 'System.Collections.Generic.Dictionary[string,int]'
-        if ($props -notcontains 'items') {
-            $errors.Add("${gp}：items 必填")
-        } elseif ($group.items -isnot [array]) {
-            $errors.Add("${gp}：items 必須是陣列")
-        } else {
-            $items = $group.items
-            for ($j = 0; $j -lt $items.Count; $j++) {
-                $m = $j + 1
-                $item = $items[$j]
-                $ip = "$itemPrefix 第 $m 項"
-                if ($null -eq $item -or $item -isnot [System.Management.Automation.PSCustomObject]) {
-                    $errors.Add("${ip}：必須是物件")
-                    continue
-                }
-                Test-ReminderItem -Item $item -Prefix $ip -Errors $errors
-                if ($item.name -is [string] -and -not [string]::IsNullOrWhiteSpace($item.name)) {
-                    if ($seenItems.ContainsKey($item.name)) {
-                        $errors.Add("${ip}：name 與第 $($seenItems[$item.name]) 項重複")
-                    } else {
-                        $seenItems[$item.name] = $m
-                    }
-                }
-            }
-        }
-
-        if ($props -notcontains 'events') { continue }
-        $events = $group.events
-        if ($events -isnot [array]) {
-            $errors.Add("${gp}：events 必須是陣列")
-            continue
-        }
-        $seenEvents = New-Object 'System.Collections.Generic.Dictionary[string,int]'
-        for ($k = 0; $k -lt $events.Count; $k++) {
-            $q = $k + 1
-            $ev = $events[$k]
-            $ep = "$itemPrefix 第 $q 個活動"
-            if ($null -eq $ev -or $ev -isnot [System.Management.Automation.PSCustomObject]) {
-                $errors.Add("${ep}：必須是物件")
+    $seenItems = New-Object 'System.Collections.Generic.Dictionary[string,int]'
+    if ($top -notcontains 'items') {
+        $errors.Add('設定檔：items 必填')
+    } elseif ($Config.items -isnot [array]) {
+        $errors.Add('設定檔：items 必須是陣列')
+    } else {
+        $items = $Config.items
+        for ($j = 0; $j -lt $items.Count; $j++) {
+            $m = $j + 1
+            $item = $items[$j]
+            $ip = "第 $m 項"
+            if ($null -eq $item -or $item -isnot [System.Management.Automation.PSCustomObject]) {
+                $errors.Add("${ip}：必須是物件")
                 continue
             }
-            Test-ReminderEvent -Evt $ev -Prefix $ep -Errors $errors
-            if ($ev.name -is [string] -and -not [string]::IsNullOrWhiteSpace($ev.name)) {
-                if ($seenEvents.ContainsKey($ev.name)) {
-                    $errors.Add("${ep}：name 與第 $($seenEvents[$ev.name]) 個活動重複")
+            Test-ReminderItem -Item $item -Prefix $ip -Errors $errors
+            if ($item.name -is [string] -and -not [string]::IsNullOrWhiteSpace($item.name)) {
+                if ($seenItems.ContainsKey($item.name)) {
+                    $errors.Add("${ip}：name 與第 $($seenItems[$item.name]) 項重複")
                 } else {
-                    $seenEvents[$ev.name] = $q
+                    $seenItems[$item.name] = $m
                 }
+            }
+        }
+    }
+
+    if ($top -notcontains 'events') { return $errors.ToArray() }
+    $events = $Config.events
+    if ($events -isnot [array]) {
+        $errors.Add('設定檔：events 必須是陣列')
+        return $errors.ToArray()
+    }
+    $seenEvents = New-Object 'System.Collections.Generic.Dictionary[string,int]'
+    for ($k = 0; $k -lt $events.Count; $k++) {
+        $q = $k + 1
+        $ev = $events[$k]
+        $ep = "第 $q 個活動"
+        if ($null -eq $ev -or $ev -isnot [System.Management.Automation.PSCustomObject]) {
+            $errors.Add("${ep}：必須是物件")
+            continue
+        }
+        Test-ReminderEvent -Evt $ev -Prefix $ep -Errors $errors
+        if ($ev.name -is [string] -and -not [string]::IsNullOrWhiteSpace($ev.name)) {
+            if ($seenEvents.ContainsKey($ev.name)) {
+                $errors.Add("${ep}：name 與第 $($seenEvents[$ev.name]) 個活動重複")
+            } else {
+                $seenEvents[$ev.name] = $q
             }
         }
     }
@@ -385,17 +336,15 @@ function Get-ReminderStartDay {
 function Get-DueReminders {
     param([Parameter(Mandatory)]$Config, [Parameter(Mandatory)][datetime]$Date, [Parameter(Mandatory)][string]$Time)
     $dayText = $Date.ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
-    foreach ($group in @($Config.groups)) {
-        foreach ($ev in $group.events) {
-            if ($ev.time -ceq $Time -and $ev.dates.PSObject.Properties[$dayText]) {
-                $coming = @($ev.dates.PSObject.Properties | Where-Object { [string]::CompareOrdinal($_.Name, $dayText) -ge 0 } | Sort-Object -Property Name | ForEach-Object { [pscustomobject]@{ Date = $_.Name; Note = $_.Value } })
-                [pscustomobject]@{ Group = $group.name; Name = $ev.name; Role = $group.role; Dates = $coming }
-            }
+    foreach ($ev in @($Config.events | Where-Object { $null -ne $_ })) {
+        if ($ev.time -ceq $Time -and $ev.dates.PSObject.Properties[$dayText]) {
+            $coming = @($ev.dates.PSObject.Properties | Where-Object { [string]::CompareOrdinal($_.Name, $dayText) -ge 0 } | Sort-Object -Property Name | ForEach-Object { [pscustomobject]@{ Date = $_.Name; Note = $_.Value } })
+            [pscustomobject]@{ Name = $ev.name; Role = $Config.role; Dates = $coming }
         }
-        foreach ($item in @($group.items)) {
-            if ($item.time -ceq $Time -and (Test-ReminderDue -Item $item -Date $Date)) {
-                [pscustomobject]@{ Group = $group.name; Name = $item.name; Role = $group.role; Dates = $null }
-            }
+    }
+    foreach ($item in @($Config.items)) {
+        if ($item.time -ceq $Time -and (Test-ReminderDue -Item $item -Date $Date)) {
+            [pscustomobject]@{ Name = $item.name; Role = $Config.role; Dates = $null }
         }
     }
 }
@@ -412,7 +361,7 @@ function Select-UniqueRoles {
 
 function Get-ConfigRoles {
     param([Parameter(Mandatory)]$Config)
-    return Select-UniqueRoles -Roles @(@($Config.groups) | ForEach-Object { $_.role })
+    return Select-UniqueRoles -Roles @($Config.role)
 }
 
 function Format-RoleTags {
@@ -422,33 +371,21 @@ function Format-RoleTags {
 
 function Get-ReminderMessages {
     param([Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Reminders)
-    $order = New-Object System.Collections.Generic.List[string]
-    $byGroup = New-Object 'System.Collections.Generic.Dictionary[string,System.Collections.Generic.List[object]]' -ArgumentList ([StringComparer]::Ordinal)
-    foreach ($r in $Reminders) {
-        if (-not $byGroup.ContainsKey($r.Group)) {
-            $order.Add($r.Group)
-            $byGroup[$r.Group] = New-Object System.Collections.Generic.List[object]
+    $events = @($Reminders | Where-Object { $null -ne $_.Dates })
+    $items = @($Reminders | Where-Object { $null -eq $_.Dates })
+    foreach ($ev in $events) {
+        $lines = New-Object System.Collections.Generic.List[string]
+        $lines.Add([string]$ev.Name)
+        foreach ($d in @($ev.Dates)) {
+            $lines.Add(('{0}/{1}' -f [int]$d.Date.Substring(5, 2), [int]$d.Date.Substring(8, 2)))
+            if ($d.Note) { $lines.Add($d.Note) }
         }
-        $byGroup[$r.Group].Add($r)
+        New-ReminderMessage -Lines $lines -Roles @(Select-UniqueRoles -Roles @($ev.Role))
     }
-    foreach ($name in $order) {
-        $events = @($byGroup[$name] | Where-Object { $null -ne $_.Dates })
-        $items = @($byGroup[$name] | Where-Object { $null -eq $_.Dates })
-        foreach ($ev in $events) {
-            $lines = New-Object System.Collections.Generic.List[string]
-            $lines.Add("【$name】$($ev.Name)")
-            foreach ($d in @($ev.Dates)) {
-                $lines.Add(('{0}/{1}' -f [int]$d.Date.Substring(5, 2), [int]$d.Date.Substring(8, 2)))
-                if ($d.Note) { $lines.Add($d.Note) }
-            }
-            New-ReminderMessage -Lines $lines -Roles @(Select-UniqueRoles -Roles @($ev.Role))
-        }
-        if ($items.Count -gt 0) {
-            $lines = New-Object System.Collections.Generic.List[string]
-            $lines.Add("【$name】")
-            for ($i = 0; $i -lt $items.Count; $i++) { $lines.Add("$($i + 1). $($items[$i].Name)") }
-            New-ReminderMessage -Lines $lines -Roles @(Select-UniqueRoles -Roles @($items | ForEach-Object { $_.Role }))
-        }
+    if ($items.Count -gt 0) {
+        $lines = New-Object System.Collections.Generic.List[string]
+        for ($i = 0; $i -lt $items.Count; $i++) { $lines.Add("$($i + 1). $($items[$i].Name)") }
+        New-ReminderMessage -Lines $lines -Roles @(Select-UniqueRoles -Roles @($items | ForEach-Object { $_.Role }))
     }
 }
 

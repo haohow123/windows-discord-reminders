@@ -15,7 +15,7 @@ function Get-Errors([string]$Json) {
 }
 
 function One([string]$ItemJson) {
-    '{"groups":[{"name":"g","items":[' + $ItemJson + ']}]}'
+    '{"items":[' + $ItemJson + ']}'
 }
 
 try {
@@ -32,46 +32,36 @@ try {
         $a = '{"name":"Boss","every":"day","time":"22:00"}'
         $b = '{"name":"boss","every":"day","time":"22:00"}'
         Assert-Equal 0 (Get-Errors (One ($a + ',' + $b))).Count
-        Assert-Equal 0 (Get-Errors '{"groups":[{"name":"g","items":[]},{"name":"G","items":[]}]}').Count
     }
-    Test-Case 'old format gets migration hint' { Assert-Match '格式已改成 groups' (Get-Errors '{"reminders":[]}') }
-    Test-Case 'missing groups' { Assert-Match '設定檔：缺少 groups' (Get-Errors '{}') }
-    Test-Case 'empty groups and empty items pass' {
-        Assert-Equal 0 (Get-Errors '{"groups":[]}').Count
-        Assert-Equal 0 (Get-Errors '{"groups":[{"name":"g","items":[]}]}').Count
+    Test-Case 'old formats are rejected' { foreach ($j in '{"reminders":[]}', '{"groups":[]}', '{"Groups":[{"name":"g","items":[]}]}') { Assert-Match '是舊格式，請用網頁匯入後重新下載' (Get-Errors $j) } }
+    Test-Case 'missing items' { Assert-Match '設定檔：items 必填' (Get-Errors '{}') }
+    Test-Case 'empty items pass' {
+        Assert-Equal 0 (Get-Errors '{"items":[]}').Count
     }
-    Test-Case 'group missing items' { Assert-Match '第 1 個群組：items' (Get-Errors '{"groups":[{"name":"g"}]}') }
-    Test-Case 'duplicate group name' {
-        Assert-Match '第 2 個群組：name' (Get-Errors '{"groups":[{"name":"g","items":[]},{"name":"g","items":[]}]}')
-    }
-    Test-Case 'duplicate item in group' {
+    Test-Case 'duplicate item' {
         $i = '{"name":"n","every":"day","time":"22:00"}'
-        Assert-Match 'g 第 2 項：name' (Get-Errors (One ($i + ',' + $i)))
+        Assert-Match '^第 2 項：name' (Get-Errors (One ($i + ',' + $i)))
     }
-    Test-Case 'same item name in different groups passes' {
-        $i = '{"name":"n","every":"day","time":"22:00"}'
-        Assert-Equal 0 (Get-Errors ('{"groups":[{"name":"a","items":[' + $i + ']},{"name":"b","items":[' + $i + ']}]}')).Count
-    }
-    Test-Case 'item error prefix uses group name' {
-        Assert-Match '^g 第 1 項：time' (Get-Errors (One '{"name":"n","every":"day","time":"25:00"}'))
+    Test-Case 'item error prefix is the item number' {
+        Assert-Match '^第 1 項：time' (Get-Errors (One '{"name":"n","every":"day","time":"25:00"}'))
     }
     Test-Case 'names allow punctuation now' {
         Assert-Equal 0 (Get-Errors (One '{"name":"-Happy: Day?","every":"day","time":"22:00"}')).Count
     }
     Test-Case 'missing name' {
-        Assert-Match 'g 第 1 項：name' (Get-Errors (One '{"every":"day","time":"22:00"}'))
+        Assert-Match '^第 1 項：name' (Get-Errors (One '{"every":"day","time":"22:00"}'))
     }
     Test-Case 'bad time' {
         foreach ($t in '25:00', '7:05', '07:5') {
-            Assert-Match 'g 第 1 項：time' (Get-Errors (One ('{"name":"n","every":"day","time":"' + $t + '"}')))
+            Assert-Match '^第 1 項：time' (Get-Errors (One ('{"name":"n","every":"day","time":"' + $t + '"}')))
         }
     }
     Test-Case 'bad weekday' {
-        Assert-Match 'g 第 1 項：weekday' (Get-Errors (One '{"name":"n","every":"week","time":"22:00","weekday":"wednesday"}'))
+        Assert-Match '^第 1 項：weekday' (Get-Errors (One '{"name":"n","every":"week","time":"22:00","weekday":"wednesday"}'))
     }
     Test-Case 'bad day' {
         foreach ($d in '0', '32', '"first"') {
-            Assert-Match 'g 第 1 項：day' (Get-Errors (One ('{"name":"n","every":"month","time":"12:00","day":' + $d + '}')))
+            Assert-Match '^第 1 項：day' (Get-Errors (One ('{"name":"n","every":"month","time":"12:00","day":' + $d + '}')))
         }
         foreach ($d in '"last"', '31') {
             Assert-Equal 0 (Get-Errors (One ('{"name":"n","every":"month","time":"12:00","day":' + $d + '}'))).Count
@@ -81,20 +71,19 @@ try {
         Assert-Match 'weekdays' (Get-Errors (One '{"name":"n","every":"week","time":"22:00","weekday":"wed","weekdays":"wed"}'))
     }
     Test-Case 'field not for this type' {
-        Assert-Match 'g 第 1 項：weekday' (Get-Errors (One '{"name":"n","every":"day","time":"22:00","weekday":"wed"}'))
+        Assert-Match '^第 1 項：weekday' (Get-Errors (One '{"name":"n","every":"day","time":"22:00","weekday":"wed"}'))
     }
     Test-Case 'control chars' {
         foreach ($esc in '\n', '\t', '\r', '\u0001') {
-            Assert-Match 'g 第 1 項：name' (Get-Errors (One ('{"name":"a' + $esc + 'b","every":"day","time":"22:00"}')))
-            Assert-Match '第 1 個群組：name' (Get-Errors ('{"groups":[{"name":"a' + $esc + 'b","items":[]}]}'))
+            Assert-Match '^第 1 項：name' (Get-Errors (One ('{"name":"a' + $esc + 'b","every":"day","time":"22:00"}')))
         }
     }
     Test-Case 'time with trailing newline rejected' {
-        Assert-Match 'g 第 1 項：time' (Get-Errors (One '{"name":"n","every":"day","time":"22:00\n"}'))
+        Assert-Match '^第 1 項：time' (Get-Errors (One '{"name":"n","every":"day","time":"22:00\n"}'))
     }
     Test-Case 'interval must be 1..99 integer' {
         foreach ($v in '0', '100', '1.5', '"2"') {
-            Assert-Match 'g 第 1 項：interval' (Get-Errors (One ('{"name":"n","every":"day","time":"22:00","interval":' + $v + ',"start":"2026-12-01"}')))
+            Assert-Match '^第 1 項：interval' (Get-Errors (One ('{"name":"n","every":"day","time":"22:00","interval":' + $v + ',"start":"2026-12-01"}')))
         }
         foreach ($v in '1', '99') {
             Assert-Equal 0 (Get-Errors (One ('{"name":"n","every":"day","time":"22:00","interval":' + $v + ',"start":"2026-12-01"}'))).Count
@@ -112,7 +101,7 @@ try {
     Test-Case 'day/week start format' {
         Assert-Equal 0 (Get-Errors (One '{"name":"n","every":"day","time":"12:00","start":"2026-12-03"}')).Count
         foreach ($v in '2026-12', '2026-02-30') {
-            Assert-Match 'g 第 1 項：start' (Get-Errors (One ('{"name":"n","every":"day","time":"12:00","start":"' + $v + '"}')))
+            Assert-Match '^第 1 項：start' (Get-Errors (One ('{"name":"n","every":"day","time":"12:00","start":"' + $v + '"}')))
         }
     }
     Test-Case 'end before start rejected' {
@@ -131,7 +120,7 @@ try {
     Test-Case 'error points to the right item' {
         $errs = Get-Errors (One '{"name":"a","every":"day","time":"22:00"},{"name":"m","every":"day","time":"22:00"},{"name":"x","every":"day","time":"99:99"}')
         Assert-True ($errs.Count -gt 0) 'expected errors'
-        foreach ($e in $errs) { Assert-Match '^g 第 3 項' $e }
+        foreach ($e in $errs) { Assert-Match '^第 3 項' $e }
     }
     Test-Case 'bad json throws' {
         $p = Join-Path $tmp 'bad.json'
@@ -147,9 +136,9 @@ try {
     }
     Test-Case 'utf8 without BOM' {
         $p = Join-Path $tmp 'utf8.json'
-        [IO.File]::WriteAllText($p, '{"groups":[{"name":"楓之谷","items":[{"name":"每日任務","every":"day","time":"22:00"}]}]}', $utf8NoBom)
+        [IO.File]::WriteAllText($p, '{"items":[{"name":"每日任務","every":"day","time":"22:00"}]}', $utf8NoBom)
         $cfg = Read-ReminderConfig -Path $p
-        Assert-Equal '楓之谷' $cfg.groups[0].name
+        Assert-Equal '每日任務' $cfg.items[0].name
     }
     Test-Case 'validate cases' {
         $cases = Get-Content -LiteralPath (Join-Path $here 'validate-cases.json') -Raw -Encoding UTF8 | ConvertFrom-Json
@@ -188,7 +177,7 @@ try {
         Assert-Equal '2027-01-01' (Get-ReminderStartDay -Item $i -Now $now).ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
     }
     Test-Case 'split message' {
-        $short = "【g】a`n【g】b"
+        $short = "a`nb"
         $p = @(Split-ReminderMessage -Message $short -Limit 2000)
         Assert-Equal 1 $p.Count
         Assert-Equal $short $p[0]
@@ -203,12 +192,12 @@ try {
         foreach ($x in $p) { Assert-True ($x.Length -le 2000) 'hard cut too long' }
         Assert-Equal $long ($p -join '')
     }
-    Test-Case 'due reminders merge same time in file order' {
-        $cfg = '{"groups":[{"name":"A","items":[{"name":"a1","every":"day","time":"20:00"},{"name":"a2","every":"day","time":"22:00"}]},{"name":"B","items":[{"name":"b1","every":"month","day":"last","time":"20:00"}]}]}' | ConvertFrom-Json
+    Test-Case 'due reminders follow file order' {
+        $cfg = '{"items":[{"name":"a1","every":"day","time":"20:00"},{"name":"a2","every":"day","time":"22:00"},{"name":"b1","every":"month","day":"last","time":"20:00"}]}' | ConvertFrom-Json
         $r = @(Get-DueReminders -Config $cfg -Date ([datetime]'2026-12-31') -Time '20:00')
-        Assert-Equal 'A/a1,B/b1' (($r | ForEach-Object { "$($_.Group)/$($_.Name)" }) -join ',')
+        Assert-Equal 'a1,b1' (($r | ForEach-Object { $_.Name }) -join ',')
         $r = @(Get-DueReminders -Config $cfg -Date ([datetime]'2026-12-30') -Time '20:00')
-        Assert-Equal 'A/a1' (($r | ForEach-Object { "$($_.Group)/$($_.Name)" }) -join ',')
+        Assert-Equal 'a1' (($r | ForEach-Object { $_.Name }) -join ',')
         Assert-Equal 0 @(Get-DueReminders -Config $cfg -Date ([datetime]'2026-12-30') -Time '21:00').Count
     }
     Test-Case 'format cases' {
@@ -216,7 +205,7 @@ try {
         Assert-True (@($cases).Count -ge 5) 'no cases'
         foreach ($c in $cases) {
             $r = @($c.reminders | ForEach-Object {
-                [pscustomobject]@{ Group = $_.group; Name = $_.name; Role = $(if ($_.PSObject.Properties.Name -contains 'role') { $_.role } else { $null }); Dates = $(if ($_.PSObject.Properties.Name -contains 'dates') { @($_.dates) } else { $null }) }
+                [pscustomobject]@{ Name = $_.name; Role = $(if ($_.PSObject.Properties.Name -contains 'role') { $_.role } else { $null }); Dates = $(if ($_.PSObject.Properties.Name -contains 'dates') { @($_.dates) } else { $null }) }
             })
             $got = @(Get-ReminderMessages -Reminders $r)
             $want = @($c.messages)
@@ -240,10 +229,12 @@ try {
         }
     }
     Test-Case 'due reminders carry role' {
-        $cfg = '{"groups":[{"name":"A","role":"111111111111111111","items":[{"name":"a1","every":"day","time":"20:00"}]},{"name":"B","items":[{"name":"b1","every":"day","time":"20:00"}]}]}' | ConvertFrom-Json
+        $cfg = '{"role":"111111111111111111","items":[{"name":"a1","every":"day","time":"20:00"}]}' | ConvertFrom-Json
         $r = @(Get-DueReminders -Config $cfg -Date ([datetime]'2026-12-30') -Time '20:00')
         Assert-Equal '111111111111111111' $r[0].Role
-        Assert-True ($null -eq $r[1].Role) 'expected null Role'
+        $cfg = '{"items":[{"name":"b1","every":"day","time":"20:00"}]}' | ConvertFrom-Json
+        $r = @(Get-DueReminders -Config $cfg -Date ([datetime]'2026-12-30') -Time '20:00')
+        Assert-True ($null -eq $r[0].Role) 'expected null Role'
     }
     Test-Case 'payload allowed mentions' {
         function Get-PayloadJson([string]$Content, [string[]]$Roles) {
@@ -267,17 +258,17 @@ try {
     Test-Case 'test message' {
         Assert-Equal '【測試】reminders 連線正常' (Format-TestMessage -Roles @())
         Assert-Equal "<@&A> <@&B>`n【測試】reminders 連線正常" (Format-TestMessage -Roles @('A', 'B'))
-        $cfg = '{"groups":[{"name":"A","role":"111111111111111111","items":[]},{"name":"B","role":"111111111111111111","items":[]},{"name":"C","items":[]}]}' | ConvertFrom-Json
+        $cfg = '{"role":"111111111111111111","items":[]}' | ConvertFrom-Json
         $roles = @(Get-ConfigRoles -Config $cfg)
         Assert-Equal 1 $roles.Count
         Assert-Equal '111111111111111111' $roles[0]
     }
     Test-Case 'Get-ConfigWebhook' {
         $url = 'https://discord.com/api/webhooks/123/fake-token'
-        Assert-Equal $url (Get-ConfigWebhook -Config ('{"groups":[],"webhook":"' + $url + '"}' | ConvertFrom-Json))
-        Assert-True ($null -eq (Get-ConfigWebhook -Config ('{"groups":[]}' | ConvertFrom-Json))) 'no field'
-        Assert-True ($null -eq (Get-ConfigWebhook -Config ('{"groups":[],"webhook":"https://discord.com/channels/1/2"}' | ConvertFrom-Json))) 'bad format'
-        Assert-True ($null -eq (Get-ConfigWebhook -Config ('{"groups":[],"webhook":123}' | ConvertFrom-Json))) 'number'
+        Assert-Equal $url (Get-ConfigWebhook -Config ('{"items":[],"webhook":"' + $url + '"}' | ConvertFrom-Json))
+        Assert-True ($null -eq (Get-ConfigWebhook -Config ('{"items":[]}' | ConvertFrom-Json))) 'no field'
+        Assert-True ($null -eq (Get-ConfigWebhook -Config ('{"items":[],"webhook":"https://discord.com/channels/1/2"}' | ConvertFrom-Json))) 'bad format'
+        Assert-True ($null -eq (Get-ConfigWebhook -Config ('{"items":[],"webhook":123}' | ConvertFrom-Json))) 'number'
         Assert-True ($null -eq (Get-ConfigWebhook -Config $null)) 'null config'
         Assert-True ($null -eq (Get-ConfigWebhook -Config @(1, 2))) 'array config'
     }
@@ -326,7 +317,7 @@ try {
         New-Item -ItemType Directory -Path $repo | Out-Null
         $role = '1' * 18
         $cfg = Join-Path $tmp 'hook-config.json'
-        [IO.File]::WriteAllText($cfg, '{"webhook":"http://127.0.0.1:9/' + ('x' * 20) + '","groups":[{"name":"g","role":"' + $role + '","items":[]}]}', $utf8NoBom)
+        [IO.File]::WriteAllText($cfg, '{"webhook":"http://127.0.0.1:9/' + ('x' * 20) + '","role":"' + $role + '","items":[]}', $utf8NoBom)
         function Commit([string]$Content, [string]$Message) {
             [IO.File]::WriteAllText((Join-Path $repo 'a.txt'), $Content, $utf8NoBom)
             & git -C $repo add a.txt
@@ -432,18 +423,18 @@ try {
         Assert-Equal 0 $r.Code
         Assert-True (-not (Test-Path -LiteralPath $r.Log)) 'log should not exist'
     }
-    Test-Case 'send due posts one message per group and keeps going after a failure' {
-        $json = '{"groups":[{"name":"g","items":[{"name":"a","every":"day","time":"20:00"},{"name":"b","every":"day","time":"20:00"}]},{"name":"h","items":[{"name":"c","every":"day","time":"20:00"}]}]}'
+    Test-Case 'send due posts each event and then the checklist, and keeps going after a failure' {
+        $json = '{"items":[{"name":"a","every":"day","time":"20:00"},{"name":"b","every":"day","time":"20:00"}],"events":[{"name":"e","time":"20:00","dates":{"2026-12-02":"x"}}]}'
         $r = Invoke-Send $json @('-Date', '2026-12-02', '-Time', '20:00') 'due'
         Assert-Equal 1 $r.Code
         $lines = @($r.Text -split "`r?`n" | Where-Object { $_ -match 'ERROR 發送失敗（第 1 次）' })
         Assert-Equal 2 $lines.Count
-        Assert-True ($lines[0].Contains('：【g】 | 1. a | 2. b：')) "log: $($r.Text)"
-        Assert-True ($lines[1].Contains('：【h】 | 1. c：')) "log: $($r.Text)"
+        Assert-True ($lines[0].Contains('：e | 12/2 | x：')) "log: $($r.Text)"
+        Assert-True ($lines[1].Contains('：1. a | 2. b：')) "log: $($r.Text)"
         Assert-True (-not $r.Text.Contains('127.0.0.1:9')) 'webhook leaked'
     }
     Test-Case 'send with broken config notifies' {
-        $r = Invoke-Send '{"groups":[{"name":"g"}]}' @('-Date', '2026-12-02', '-Time', '20:00') 'broken'
+        $r = Invoke-Send '{"items":{}}' @('-Date', '2026-12-02', '-Time', '20:00') 'broken'
         Assert-Equal 1 $r.Code
         Assert-Match 'ERROR 設定檔有錯，20:00' $r.Text
         Assert-Match 'ERROR 發送失敗（第 1 次）' $r.Text
@@ -463,9 +454,9 @@ try {
     }
     $leakUrl = 'https://discord.com/api/webhooks/123/fake-token'
     $leakShapes = [ordered]@{
-        'multi-line missing comma' = "{`n  `"webhook`": `"$leakUrl`"`n  `"groups`": []`n}"
-        'one-line missing comma'   = "{`"webhook`": `"$leakUrl`" `"groups`": []}"
-        'unquoted url'             = "{`"webhook`": $leakUrl, `"groups`": []}"
+        'multi-line missing comma' = "{`n  `"webhook`": `"$leakUrl`"`n  `"items`": []`n}"
+        'one-line missing comma'   = "{`"webhook`": `"$leakUrl`" `"items`": []}"
+        'unquoted url'             = "{`"webhook`": $leakUrl, `"items`": []}"
     }
     Test-Case 'parse errors do not echo the webhook url' {
         foreach ($name in $leakShapes.Keys) {
@@ -502,21 +493,21 @@ try {
         return [pscustomobject]@{ Code = $LASTEXITCODE; Text = $out }
     }
     Test-Case 'install -DryRun lists events' {
-        $json = '{"webhook":"http://127.0.0.1:9/","groups":[{"name":"楓之谷","items":[{"name":"n","every":"day","time":"22:00"}],"events":[{"name":"星期天楓之谷","time":"00:00","dates":{"2099-01-04":"a","2099-01-11":"b"}}]}]}'
+        $json = '{"webhook":"http://127.0.0.1:9/","items":[{"name":"n","every":"day","time":"22:00"}],"events":[{"name":"星期天楓之谷","time":"00:00","dates":{"2099-01-04":"a","2099-01-11":"b"}}]}'
         $r = Invoke-DryRunInstall 'evlist' $json
         Assert-Equal 0 $r.Code
-        Assert-Match '楓之谷 星期天楓之谷  活動 00:00  下次：2099-01-04' $r.Text
+        Assert-Match '(?m)^星期天楓之谷  活動 00:00  下次：2099-01-04' $r.Text
         Assert-Match '會建立的排程：00-00, 22-00' $r.Text
     }
     Test-Case 'install -DryRun skips expired events' {
-        $json = '{"webhook":"http://127.0.0.1:9/","groups":[{"name":"楓之谷","items":[{"name":"n","every":"day","time":"22:00"}],"events":[{"name":"舊活動","time":"00:00","dates":{"2000-01-01":"a"}}]}]}'
+        $json = '{"webhook":"http://127.0.0.1:9/","items":[{"name":"n","every":"day","time":"22:00"}],"events":[{"name":"舊活動","time":"00:00","dates":{"2000-01-01":"a"}}]}'
         $r = Invoke-DryRunInstall 'evold' $json
         Assert-Equal 0 $r.Code
         Assert-Match '已過期（2000-01-01 結束），不會發' $r.Text
         Assert-True (-not $r.Text.Contains('00-00')) $r.Text
     }
     Test-Case 'send -Test without webhook only logs' {
-        foreach ($case in @(@('{"groups":[]}', 'testnohook1'), @('{', 'testnohook2'), @($null, 'testnohook3'))) {
+        foreach ($case in @(@('{"items":[]}', 'testnohook1'), @('{', 'testnohook2'), @($null, 'testnohook3'))) {
             $r = Invoke-Send $case[0] @('-Test') $case[1] -NoWebhook
             Assert-Equal 1 $r.Code
             Assert-Match 'ERROR 找不到 webhook（請重新執行 install.ps1）' $r.Text
@@ -559,25 +550,25 @@ try {
         Assert-True (-not $out.Contains('secret-token')) "output: $out"
     }
     Test-Case 'send -Test tags every configured role once' {
-        $json = '{"groups":[{"name":"A","role":"123456789012345678","items":[]},{"name":"B","role":"123456789012345678","items":[]},{"name":"C","items":[]}]}'
+        $json = '{"role":"123456789012345678","items":[]}'
         $r = Invoke-Send $json @('-Test') 'testrole'
         Assert-Equal 1 $r.Code
         Assert-True ($r.Text.Contains('<@&123456789012345678> | 【測試】reminders 連線正常')) "log: $($r.Text)"
     }
     Test-Case 'send -Test without roles has no tag line' {
-        $r = Invoke-Send '{"groups":[{"name":"A","items":[]}]}' @('-Test') 'testnorole'
+        $r = Invoke-Send '{"items":[]}' @('-Test') 'testnorole'
         Assert-Equal 1 $r.Code
         $line = @($r.Text -split "`r?`n" | Where-Object { $_ -match 'ERROR' })[0]
         Assert-Match 'ERROR 發送失敗（第 1 次）：【測試】reminders 連線正常：' $line
         Assert-True (-not $line.Contains('<@&')) "log: $($r.Text)"
     }
     Test-Case 'send requires time or test' {
-        $r = Invoke-Send '{"groups":[]}' @() 'notime'
+        $r = Invoke-Send '{"items":[]}' @() 'notime'
         Assert-Equal 1 $r.Code
         Assert-Match '需要 -Time' $r.Text
     }
     Test-Case 'send rejects bad date' {
-        $r = Invoke-Send '{"groups":[]}' @('-Date', '2026-13-45', '-Time', '20:00') 'baddate'
+        $r = Invoke-Send '{"items":[]}' @('-Date', '2026-13-45', '-Time', '20:00') 'baddate'
         Assert-Equal 1 $r.Code
         Assert-Match 'ERROR -Date 必須是 yyyy-MM-dd：2026-13-45' $r.Text
     }

@@ -7,7 +7,6 @@ export function NameField({
   label,
   name,
   placeholder,
-  groupName,
   value,
   onChange,
   invalid,
@@ -17,7 +16,6 @@ export function NameField({
   label: string
   name: string
   placeholder: string
-  groupName: string
   value: string
   onChange: (name: string) => void
   invalid: boolean
@@ -40,9 +38,6 @@ export function NameField({
         <CharCount id={countId} count={trimName(value).length} max={MAX_NAME} />
       </div>
       <div className="flex min-w-0 flex-1 items-baseline text-lg font-bold">
-        <span className="max-w-[45%] min-w-0 shrink-0 truncate text-gold" aria-hidden>
-          【{groupName || "群組"}】
-        </span>
         <textarea
           id={id}
           ref={ref}

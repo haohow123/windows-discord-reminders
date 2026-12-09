@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
-import { eventErrors, newId, parseAnnouncement, shortDate, type DraftEvent, type DraftEventDate, type DraftGroup } from "@/lib/model"
+import { eventErrors, newId, parseAnnouncement, shortDate, type DraftEvent, type DraftEventDate } from "@/lib/model"
 import { MAX_NOTE, formatDate, parseDate, type LocalNow } from "@/lib/reminders"
 import { CharCount } from "./CharCount"
 import { DeleteButton } from "./DeleteButton"
@@ -16,7 +16,7 @@ import { NameField } from "./NameField"
 import { joinLines, submitOnEnter } from "./oneLine"
 
 interface Props {
-  group: DraftGroup
+  events: DraftEvent[]
   event: DraftEvent
   now: LocalNow
   onChange: (patch: Partial<DraftEvent>) => void
@@ -117,11 +117,11 @@ function NoteField({
   )
 }
 
-export function EventEditor({ group, event, now, onChange, onDelete, focusName }: Props) {
+export function EventEditor({ events, event, now, onChange, onDelete, focusName }: Props) {
   const errorsId = useId()
   const noteCountId = useId()
 
-  const errors = eventErrors(event, group)
+  const errors = eventErrors(event, events)
   const describedBy = (key: string, ...ids: string[]) => [...ids, errors[key] ? errorsId : ""].filter(Boolean).join(" ") || undefined
 
   const changeDate = (id: string, patch: Partial<DraftEventDate>) => onChange({ dates: event.dates.map((d) => (d.id === id ? { ...d, ...patch } : d)) })
@@ -145,7 +145,6 @@ export function EventEditor({ group, event, now, onChange, onDelete, focusName }
         label="活動名稱"
         name="event-name"
         placeholder="例如 星期天楓之谷…"
-        groupName={group.name}
         value={event.name}
         onChange={(name) => onChange({ name })}
         invalid={Boolean(errors.name)}

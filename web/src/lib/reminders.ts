@@ -20,17 +20,14 @@ export interface ReminderEvent {
   dates: Record<string, string>
 }
 
-export interface ReminderGroup {
-  name: string
+export interface ReminderConfig {
+  webhook?: string
   role?: string
   items: ReminderItem[]
   events?: ReminderEvent[]
 }
 
-export interface ReminderConfig {
-  webhook?: string
-  groups: ReminderGroup[]
-}
+const OLD_FORMAT_ERROR = "設定檔：reminders.json 是舊格式，請用網頁匯入後重新下載"
 
 export const WEEKDAYS: readonly Weekday[] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 const WEEKDAY_NUMBER: Record<Weekday, number> = { sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6 }
@@ -136,7 +133,6 @@ export function trimName(s: string): string {
 export const CONTROL_CHARS = /[\x00-\x1F]/
 // 和 lib.ps1 一樣用 UTF-16 長度（PowerShell 的 .Length），兩邊才會算出同樣的字數
 export const MAX_NAME = 50
-export const MAX_GROUP_NAME = 20
 export const MAX_NOTE = 500
 
 class DuplicateKeyError extends Error {}
@@ -387,127 +383,80 @@ export function isRoleId(s: unknown): s is string {
 
 export function validateConfig(config: unknown): string[] {
   const errors: string[] = []
-  const wrapperHint = '設定檔：最外層要寫成 {"groups": [...]}，把群組放進 groups 陣列裡（參考 reminders.example.json）'
-  if (Array.isArray(config) && config.length > 0 && config.every(isObject)) {
-    errors.push(wrapperHint)
-    return errors
-  }
   if (!isObject(config)) {
     errors.push("設定檔：最上層必須是物件")
     return errors
   }
   const top = Object.keys(config)
-  if (top.includes("reminders")) {
-    errors.push("設定檔：格式已改成 groups，請參考 reminders.example.json")
-    return errors
-  }
-  if (!top.includes("groups")) {
-    errors.push(top.includes("items") ? wrapperHint : "設定檔：缺少 groups 陣列")
+  if (top.includes("groups") || top.includes("reminders")) {
+    errors.push(OLD_FORMAT_ERROR)
     return errors
   }
   for (const p of top) {
-    if (p !== "groups" && p !== "webhook") errors.push(`設定檔：${shownKey(config, p)} 不是允許的欄位`)
+    if (!["webhook", "role", "items", "events"].includes(p)) errors.push(`設定檔：${shownKey(config, p)} 不是允許的欄位`)
   }
   if (top.includes("webhook") && !isWebhookUrl(config.webhook)) {
     errors.push("設定檔：webhook 必須是 Discord Webhook 網址（https://discord.com/api/webhooks/ 開頭）")
   }
-  const groups = config.groups
-  if (!Array.isArray(groups)) {
-    errors.push("設定檔：groups 必須是陣列")
-    return errors
+
+  if (top.includes("role")) {
+    const role: unknown = config.role
+    // oxlint-disable-next-line unicorn/no-instanceof-builtins -- 寫成 9.78e17 的 role 會被包成 Number 物件，要跟一般數字一樣提醒
+    if (typeof role === "number" || role instanceof Number) {
+      errors.push(`設定檔：role 要加引號寫成字串，例如 "111111111111111111"（數字太大，不加引號會讀錯）`)
+    } else if (!isRoleId(role)) {
+      errors.push("設定檔：role 必須是 Discord 身分組 ID（17 到 20 位數字）")
+    }
   }
 
-  const seenGroups = new Map<string, number>()
-  groups.forEach((group, i) => {
-    const n = i + 1
-    const gp = `第 ${n} 個群組`
-    if (!isObject(group)) {
-      errors.push(`${gp}：必須是物件`)
-      return
-    }
-    const props = Object.keys(group)
-    for (const p of props) {
-      if (p !== "name" && p !== "items" && p !== "role" && p !== "events") errors.push(`${gp}：${shownKey(group, p)} 不是允許的欄位`)
-    }
-
-    let itemPrefix = gp
-    if (!props.includes("name")) {
-      errors.push(`${gp}：name 必填`)
-    } else if (typeof group.name !== "string" || isBlank(group.name)) {
-      errors.push(`${gp}：name 必須是非空字串`)
-    } else if (CONTROL_CHARS.test(group.name)) {
-      errors.push(`${gp}：name 不可包含控制字元（換行、tab 等）`)
-    } else if (group.name.length > MAX_GROUP_NAME) {
-      errors.push(`${gp}：name 不可超過 ${MAX_GROUP_NAME} 個字`)
-    } else {
-      itemPrefix = group.name
-      const seen = seenGroups.get(group.name)
-      if (seen !== undefined) {
-        errors.push(`${gp}：name 與第 ${seen} 個群組重複`)
-      } else {
-        seenGroups.set(group.name, n)
-      }
-    }
-
-    if (props.includes("role")) {
-      const role: unknown = group.role
-      // oxlint-disable-next-line unicorn/no-instanceof-builtins -- 寫成 9.78e17 的 role 會被包成 Number 物件，要跟一般數字一樣提醒
-      if (typeof role === "number" || role instanceof Number) {
-        errors.push(`${gp}：role 要加引號寫成字串，例如 "111111111111111111"（數字太大，不加引號會讀錯）`)
-      } else if (!isRoleId(role)) {
-        errors.push(`${gp}：role 必須是 Discord 身分組 ID（17 到 20 位數字）`)
-      }
-    }
-
-    const seenItems = new Map<string, number>()
-    if (!props.includes("items")) {
-      errors.push(`${gp}：items 必填`)
-    } else if (!Array.isArray(group.items)) {
-      errors.push(`${gp}：items 必須是陣列`)
-    } else {
-      group.items.forEach((item, j) => {
-        const m = j + 1
-        const ip = `${itemPrefix} 第 ${m} 項`
-        if (!isObject(item)) {
-          errors.push(`${ip}：必須是物件`)
-          return
-        }
-        validateItem(item, ip, errors)
-        if (typeof item.name === "string" && !isBlank(item.name)) {
-          const seen = seenItems.get(item.name)
-          if (seen !== undefined) {
-            errors.push(`${ip}：name 與第 ${seen} 項重複`)
-          } else {
-            seenItems.set(item.name, m)
-          }
-        }
-      })
-    }
-
-    if (!props.includes("events")) return
-    const events = group.events
-    if (!Array.isArray(events)) {
-      errors.push(`${gp}：events 必須是陣列`)
-      return
-    }
-    const seenEvents = new Map<string, number>()
-    events.forEach((event, k) => {
-      const q = k + 1
-      const ep = `${itemPrefix} 第 ${q} 個活動`
-      if (!isObject(event)) {
-        errors.push(`${ep}：必須是物件`)
+  const seenItems = new Map<string, number>()
+  if (!top.includes("items")) {
+    errors.push("設定檔：items 必填")
+  } else if (!Array.isArray(config.items)) {
+    errors.push("設定檔：items 必須是陣列")
+  } else {
+    config.items.forEach((item, j) => {
+      const m = j + 1
+      const ip = `第 ${m} 項`
+      if (!isObject(item)) {
+        errors.push(`${ip}：必須是物件`)
         return
       }
-      validateEvent(event, ep, errors)
-      if (typeof event.name === "string" && !isBlank(event.name)) {
-        const seen = seenEvents.get(event.name)
+      validateItem(item, ip, errors)
+      if (typeof item.name === "string" && !isBlank(item.name)) {
+        const seen = seenItems.get(item.name)
         if (seen !== undefined) {
-          errors.push(`${ep}：name 與第 ${seen} 個活動重複`)
+          errors.push(`${ip}：name 與第 ${seen} 項重複`)
         } else {
-          seenEvents.set(event.name, q)
+          seenItems.set(item.name, m)
         }
       }
     })
+  }
+
+  if (!top.includes("events")) return errors
+  const events = config.events
+  if (!Array.isArray(events)) {
+    errors.push("設定檔：events 必須是陣列")
+    return errors
+  }
+  const seenEvents = new Map<string, number>()
+  events.forEach((event, k) => {
+    const q = k + 1
+    const ep = `第 ${q} 個活動`
+    if (!isObject(event)) {
+      errors.push(`${ep}：必須是物件`)
+      return
+    }
+    validateEvent(event, ep, errors)
+    if (typeof event.name === "string" && !isBlank(event.name)) {
+      const seen = seenEvents.get(event.name)
+      if (seen !== undefined) {
+        errors.push(`${ep}：name 與第 ${seen} 個活動重複`)
+      } else {
+        seenEvents.set(event.name, q)
+      }
+    }
   })
   return errors
 }
@@ -589,7 +538,6 @@ export interface EventDate {
 }
 
 export interface DueReminder {
-  group: string
   name: string
   role?: string
   dates?: EventDate[]
@@ -604,31 +552,18 @@ export const comingDates = (event: ReminderEvent, dayText: string): EventDate[] 
 export function dueReminders(config: ReminderConfig, day: number, time: string): DueReminder[] {
   const dayText = formatDate(day)
   const result: DueReminder[] = []
-  const withRole = (group: ReminderGroup, name: string, dates?: EventDate[]): DueReminder => ({
-    group: group.name,
+  const withRole = (name: string, dates?: EventDate[]): DueReminder => ({
     name,
-    ...(group.role === undefined ? {} : { role: group.role }),
+    ...(config.role === undefined ? {} : { role: config.role }),
     ...(dates === undefined ? {} : { dates }),
   })
-  for (const group of config.groups) {
-    for (const event of group.events ?? []) {
-      if (event.time === time && Object.hasOwn(event.dates, dayText)) result.push(withRole(group, event.name, comingDates(event, dayText)))
-    }
-    for (const item of group.items) {
-      if (item.time === time && isDue(item, day)) result.push(withRole(group, item.name))
-    }
+  for (const event of config.events ?? []) {
+    if (event.time === time && Object.hasOwn(event.dates, dayText)) result.push(withRole(event.name, comingDates(event, dayText)))
+  }
+  for (const item of config.items) {
+    if (item.time === time && isDue(item, day)) result.push(withRole(item.name))
   }
   return result
-}
-
-export function groupReminders(reminders: DueReminder[]): { group: string; reminders: DueReminder[] }[] {
-  const byGroup = new Map<string, DueReminder[]>()
-  for (const r of reminders) {
-    const list = byGroup.get(r.group)
-    if (list) list.push(r)
-    else byGroup.set(r.group, [r])
-  }
-  return [...byGroup].map(([group, list]) => ({ group, reminders: list }))
 }
 
 export const monthDay = (date: string) => `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}`
@@ -641,11 +576,17 @@ function message(lines: string[], roles: string[]) {
 }
 
 export function reminderMessages(reminders: DueReminder[]): { text: string; roles: string[] }[] {
-  return groupReminders(reminders).flatMap(({ group, reminders: list }) => {
-    const events = list.flatMap((r) =>
-      r.dates ? [message([`【${group}】${r.name}`, ...r.dates.flatMap((d) => [monthDay(d.date), ...(d.note ? [d.note] : [])])], uniqueRoles([r]))] : [],
-    )
-    const items = list.filter((r) => !r.dates)
-    return items.length > 0 ? [...events, message([`【${group}】`, ...items.map((r, i) => `${i + 1}. ${r.name}`)], uniqueRoles(items))] : events
-  })
+  const events = reminders.flatMap((r) =>
+    r.dates ? [message([r.name, ...r.dates.flatMap((d) => [monthDay(d.date), ...(d.note ? [d.note] : [])])], uniqueRoles([r]))] : [],
+  )
+  const items = reminders.filter((r) => !r.dates)
+  return items.length > 0
+    ? [
+        ...events,
+        message(
+          items.map((r, i) => `${i + 1}. ${r.name}`),
+          uniqueRoles(items),
+        ),
+      ]
+    : events
 }

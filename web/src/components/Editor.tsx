@@ -15,7 +15,6 @@ import {
   upcomingFor,
   usesStart,
   type Draft,
-  type DraftGroup,
   type DraftItem,
   type Occurrence,
 } from "@/lib/model"
@@ -27,7 +26,6 @@ import { NameField } from "./NameField"
 
 interface Props {
   draft: Draft
-  group: DraftGroup
   item: DraftItem
   now: LocalNow
   onChange: (patch: Partial<DraftItem>) => void
@@ -107,12 +105,12 @@ export function TimeSelect({ label, value, onChange }: { label: string; value: s
 
 const companionText = (o: Occurrence) => o.companions.map((c) => c.name).join("、")
 
-export function ItemEditor({ draft, group, item, now, onChange, onDelete, onDuplicate, focusName }: Props) {
+export function ItemEditor({ draft, item, now, onChange, onDelete, onDuplicate, focusName }: Props) {
   const errorsId = useId()
 
-  const errors = fieldErrors(item, group.items)
+  const errors = fieldErrors(item, draft.items)
   const broken = hasErrors(errors)
-  const occurrences = broken ? [] : upcomingFor(item, group.name, draft, now, 3)
+  const occurrences = broken ? [] : upcomingFor(item, draft, now, 3)
 
   return (
     <section aria-label="編輯提醒" className="flex flex-col gap-4 rounded-lg border border-rim bg-ink/60 p-4">
@@ -120,7 +118,6 @@ export function ItemEditor({ draft, group, item, now, onChange, onDelete, onDupl
         label="提醒名稱"
         name="reminder-name"
         placeholder="例如 每週 BOSS…"
-        groupName={group.name}
         value={item.name}
         onChange={(name) => onChange({ name })}
         invalid={Boolean(errors.name)}
