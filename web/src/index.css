@@ -107,8 +107,14 @@
     color: var(--text);
   }
   input::-webkit-calendar-picker-indicator {
-    filter: invert(78%) sepia(53%) saturate(600%) hue-rotate(350deg);
+    background: var(--gold);
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 2v3M16 2v3M3 9h18'/%3E%3Crect x='3' y='3' width='18' height='18' rx='2'/%3E%3C/svg%3E")
+      no-repeat center / contain;
+    forced-color-adjust: none;
     cursor: pointer;
+    @media (forced-colors: active) {
+      background: CanvasText;
+    }
   }
 }
 
