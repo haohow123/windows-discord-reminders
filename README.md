@@ -1,6 +1,6 @@
 # windows-discord-reminders
 
-用 Windows 工作排程器定時發提醒到 Discord 頻道，例如遊戲的每日、每週、每月重置。訊息格式為 `【群組】名稱`，例如 `【楓之谷】每日任務`。可以幫每個群組 tag 一個 Discord 身分組，不記錄是否完成。
+用 Windows 工作排程器定時發提醒到 Discord 頻道，例如遊戲的每日、每週、每月重置。同一時間到期的提醒，每個群組合成一則訊息：第一行是 `【群組】`，下面每項一行並編號（`1. 每日任務`），可以在訊息上按 1️⃣ 2️⃣ 這類數字表情當作打勾清單。可以幫每個群組 tag 一個 Discord 身分組；工具本身不記錄是否完成。
 
 ## 需求
 
@@ -16,12 +16,12 @@ Windows 10/11。不用裝任何東西，只用內建的 Windows PowerShell，不
 
 **不想手寫 json**：用網頁 <https://haohow123.github.io/windows-discord-reminders/> 新增、修改提醒，在步驟 3 填 Discord Webhook 網址後下載 `reminders.json`，放進這個資料夾。網頁預先放了新楓之谷的重置項目，也可以匯入現有的 `reminders.json` 修改。資料只存在你的瀏覽器裡，不會上傳。網頁的檢查規則跟 `install.ps1` 相同（網頁只接受標準 JSON）。網頁上的提醒依「每天、週一…週日、每月」分段，段裡依時間排；這只是顯示順序，`reminders.json` 和 Discord 訊息裡的順序照原本的不變。
 
-手寫的話，複製 `reminders.example.json` 成 `reminders.json` 再修改。最上層有 `webhook` 和 `groups` 陣列，每個群組有 `name`（訊息開頭 `【】` 內的文字）和 `items`（提醒陣列）。同一個群組裡的提醒 `name` 不能重複。群組還有一個選填的 `role`：Discord 身分組 ID，填了就會在訊息最上面 tag 這個身分組。
+手寫的話，複製 `reminders.example.json` 成 `reminders.json` 再修改。最上層有 `webhook` 和 `groups` 陣列，每個群組有 `name`（訊息裡 `【】` 內的文字）和 `items`（提醒陣列）。同一個群組裡的提醒 `name` 不能重複。群組還有一個選填的 `role`：Discord 身分組 ID，填了就會在這個群組的訊息最上面 tag 這個身分組。
 
 - `webhook` 是 Discord Webhook 網址，寫在最上層，`install.ps1` 需要它。取得方式：頻道設定 → 整合 → Webhook → 複製網址。網址是 `https://discord.com/api/webhooks/` 開頭；頻道連結（`https://discord.com/channels/…`）不能用，`install.ps1` 會報錯。`reminders.json` 已被 `.gitignore` 排除；裡面有這個網址，不要傳給別人，也不要貼到公開的地方。
 - `role` 是 17 到 20 位數字，**一定要加引號**寫成字串，例如 `"123456789012345678"`。不加引號的話數字太大會讀錯，檢查時會直接報錯。
 - 查 ID：Discord 設定 → 進階 → 開發者模式打開；再到伺服器設定 → 身分組 → 身分組右邊的 ⋯ → 複製身分組 ID。
-- 同一則訊息裡有好幾個群組到期時，每個身分組只 tag 一次。
+- 每個群組各發一則訊息，每則只 tag 自己群組的身分組。
 
 每筆提醒的欄位如下：
 
@@ -40,12 +40,15 @@ Windows 10/11。不用裝任何東西，只用內建的 Windows PowerShell，不
 - 群組和提醒的 `name` 不可包含控制字元（換行、tab 等）。
 - 長度上限：群組 `name` 20 個字，提醒和活動的 `name` 50 個字，活動每天的內容 500 個字。這樣訊息的每一行都遠低於 Discord 單則 2000 字元的上限，超過時只會在行與行之間拆成多則，不會把一行切斷。
 - `day` 填 29、30、31 時，沒有那一天的月份不會發。要每月月底提醒請用 `"last"`。
-- 同一天同一時間到期的提醒會合成一則訊息，一行一項，例如：
+- 同一天同一時間到期的提醒，同一個群組的合成一則訊息，一行一項並從 1 開始編號；不同群組分開發，依 `groups` 的順序。例如：
 
   ```
-  【楓之谷】Happy Day 最後一天
-  【楓之谷】Happy Day硬幣要用光
+  【楓之谷】
+  1. Happy Day 最後一天
+  2. Happy Day硬幣要用光
   ```
+
+- Discord 的數字表情只有 1️⃣ 到 🔟。同一則超過 10 項時照樣編號，但第 11 項以後沒有對應的數字表情可以按。
 
 範例（Happy Day 每月最後一天、每 3 個月一次；限期活動；群組 tag 身分組）：
 
@@ -90,7 +93,7 @@ Windows 10/11。不用裝任何東西，只用內建的 Windows PowerShell，不
 ```
 
 - 活動只在 `dates` 列出的日子的 `time` 發。最後一個日期過了以後，`install.ps1` 印出 `已過期`，不會為它建排程。
-- 訊息格式是 `【群組】名稱：內容`，內容是空的就只有 `【群組】名稱`。群組的 `role` 對活動也有效。
+- 活動跟同群組的提醒在同一則訊息裡，那一行是 `編號. 名稱：內容`，內容是空的就只有 `編號. 名稱`。群組的 `role` 對活動也有效。
 - 網頁每個群組有「新增活動」。活動展開後可以改名稱、時間、日期，也可以按「貼上公告」：把官方公告整段貼進去，每個日期（例如 `12/13`）單獨一行，後面的行是那天的內容。預覽沒問題按「套用」，會取代目前的日期清單。同一天有好幾行會用「、」接起來；年份自動判斷（取離今天最近的，跨年會往後算）。
 
 完整範例見 `reminders.example.json`。
@@ -108,7 +111,7 @@ powershell -ExecutionPolicy Bypass -File uninstall.ps1          # 刪除所有�
 ```
 
 - `send.ps1 -Test` 會真的發一則 `【測試】reminders 連線正常` 到頻道。
-- `send.ps1 -Time 20:00 -Date 2026-12-31` 會**真的發到 Discord**：把 12/31 的 20:00 到期的提醒合成一則發出。沒有任何提醒到期就什麼都不發。
+- `send.ps1 -Time 20:00 -Date 2026-12-31` 會**真的發到 Discord**：把 12/31 的 20:00 到期的提醒，每個群組合成一則發出。沒有任何提醒到期就什麼都不發。
 - `install.ps1` 每次都會先清掉資料夾裡舊的排程再依 json 重建。json 有錯或沒有 `webhook` 時會印出錯誤並結束（exit code 1），原本的排程不動。
 - 排程是「每個提醒時間一個」，不是每個提醒一個：所有還沒過期的提醒，時間去掉重複後各建一個每天執行的排程。排程到點時由 `send.ps1` 判斷今天有哪些提醒到期，沒有就不發。
 - 排程放在工作排程器的 `\windows-discord-reminders\` 資料夾，可以用「工作排程器」（`taskschd.msc`）查看。排程名稱格式是 `HH-mm`，例如 `20-00`。
@@ -121,12 +124,12 @@ powershell -ExecutionPolicy Bypass -File uninstall.ps1          # 刪除所有�
 - **要登入 Windows 才會發**。沒登入、關機或睡眠時不會發，**錯過的提醒不補發**。
 - **用過舊版的人**：這個工具原本放在 [game-macros](https://github.com/haohow123/game-macros) 的 `reminders/`，排程資料夾叫 `\game-macros-reminders\`。在新資料夾先執行一次 `powershell -ExecutionPolicy Bypass -File uninstall.ps1 -TaskFolder '\game-macros-reminders\'` 清掉舊排程，再跑 `install.ps1`。
 - **從 `.env` 升級的人**：Discord Webhook 網址不再放在 `.env`，改成 `reminders.json` 最上層的 `"webhook": "網址"`。把 `.env` 裡的網址搬進去再跑 `install.ps1`，`.env` 就可以刪掉。沒有 `webhook` 的話，`install.ps1` 會報錯、排程不動。
-- 同一則訊息裡，活動排在提醒前面（依群組順序，再依活動順序）；有 `role` 的話 tag 那一行還是在最上面。
-- 有設 `role` 的群組，訊息第一行會是 `<@&身分組ID>`，好幾個身分組時用空格隔開。`send.ps1 -Test` 會 tag 已安裝的設定（上次執行 `install.ps1` 時的內容）裡所有的身分組。改了 `role` 要先重跑 `install.ps1`。
+- 同一則訊息裡，活動排在提醒前面（依活動順序，再依提醒順序）；有 `role` 的話 tag 那一行在最上面，下一行是 `【群組】`。
+- 有設 `role` 的群組，它的訊息第一行會是 `<@&身分組ID>`。`send.ps1 -Test` 只發一則，tag 已安裝的設定（上次執行 `install.ps1` 時的內容）裡所有的身分組，好幾個身分組時用空格隔開。改了 `role` 要先重跑 `install.ps1`。
 - 沒有人被通知的話，先確認 `role` 填的是身分組的 ID（不是個人或頻道的 ID）。還是沒有的話，到伺服器設定 → 身分組 → 打開「允許任何人 @提及此身分組」再試一次。
 - 提醒或群組名稱裡的 `@everyone`、`@here` 只是文字，不會通知任何人。只有 `role` 設的身分組會被 tag。
 - 單則訊息超過 Discord 的 2000 字元上限時，會依行拆成多則依序發出。
-- 發送失敗會重試，最多 3 次，間隔 10 秒。
+- 發送失敗會重試，最多 3 次，間隔 10 秒。某個群組的訊息還是失敗的話，其他群組的訊息照樣發，`send.ps1` 最後以 exit code 1 結束。
 - 紀錄寫在 `reminders.log`（與腳本同一個資料夾，不進 git），每行開頭是時間，接著是 `<時間> OK …` 或 `<時間> ERROR …`。
 - 工作排程器裡的「上次執行結果」通常是 0，即使 Discord 發送失敗也一樣（排程透過 `conhost --headless` 隱藏視窗執行，不會傳回 exit code）。要確認有沒有發出去，請看 `reminders.log`。
 

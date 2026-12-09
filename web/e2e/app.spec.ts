@@ -46,6 +46,7 @@ const items = (page: Page) => list(page).locator("[data-item-id]")
 // 另一列的收起動畫還在播時，畫面上會短暫有兩個編輯區
 const editor = (page: Page) => page.locator("[data-item-id][data-open]").getByRole("region", { name: "編輯提醒" })
 const upcoming = (page: Page) => page.getByRole("region", { name: "接下來 7 天" })
+const batches = (page: Page) => upcoming(page).getByRole("list").first().locator(":scope > li")
 // 只比對列名，別列的「同一則訊息還會有」也會出現同樣的名稱
 const row = (page: Page, name: string) => items(page).filter({ has: page.locator("[data-row-name]", { hasText: new RegExp(`^${name}`) }) })
 // 展開動畫還在跑時按下的按鈕會移位，click 會落到外層；等動畫播完再往下操作
@@ -60,21 +61,24 @@ const fakeWebhook = "https://discord.com/api/webhooks/123/fake-token"
 const webhookField = (page: Page) => flow(page).getByLabel("Discord Webhook 網址")
 const fillWebhook = (page: Page) => webhookField(page).fill(fakeWebhook)
 
-test("預設清單：楓之谷的項目，接下來 7 天會合併同時間的提醒", async ({ page }, info) => {
+test("預設清單：楓之谷的項目，接下來 7 天把同時間、同群組的提醒合成一則並編號", async ({ page }, info) => {
   await expect(items(page)).toHaveCount(presetCount)
   await expect(list(page).getByRole("checkbox")).toHaveCount(0)
   await expect(list(page)).toContainText(`共 ${presetCount} 個提醒`)
   await expect(flow(page)).toContainText("目前是楓之谷預設清單")
   await expect(flow(page)).toContainText(`會寫進 reminders.json：${presetCount} 個提醒`)
 
-  const first = upcoming(page).getByRole("listitem").first()
+  const first = batches(page).first()
   await expect(first).toContainText("今天 12/01（二） 22:00")
-  const midnight = upcoming(page).getByRole("listitem").nth(1)
+  const midnight = batches(page).nth(1)
   await expect(midnight).toContainText("明天 12/02（三） 00:00")
-  await expect(midnight.getByText(/^【楓之谷】/)).toHaveCount(2)
-  const wed = upcoming(page).getByRole("listitem").nth(2)
+  await expect(midnight.getByText("【楓之谷】", { exact: true })).toHaveCount(1)
+  await expect(midnight.getByRole("listitem")).toHaveCount(2)
+  const wed = batches(page).nth(2)
   await expect(wed).toContainText("明天 12/02（三） 22:00")
-  await expect(wed.getByText(/^【楓之谷】/)).toHaveCount(5)
+  await expect(wed.getByText("【楓之谷】", { exact: true })).toHaveCount(1)
+  await expect(wed.getByRole("listitem")).toHaveCount(5)
+  await expect(wed.getByRole("listitem").first()).toHaveCSS("list-style-type", "decimal")
 
   await page.screenshot({ path: info.outputPath("home.png"), fullPage: true })
 })
@@ -111,7 +115,7 @@ test("編輯：改成每 3 個月的最後一天，會出現開始月份，清�
   const dates = editor(page).getByRole("listitem")
   await expect(dates.first()).toContainText("12/31（四） 22:00")
   await expect(dates.nth(1)).toContainText("3/31（三） 22:00")
-  await expect(dates.first()).toContainText("同一則訊息還會有：【楓之谷】每日任務")
+  await expect(dates.first()).toContainText("同一則訊息還會有：每日任務")
 
   await editor(page).scrollIntoViewIfNeeded()
   await page.screenshot({ path: info.outputPath("editor.png"), fullPage: true })
@@ -340,7 +344,7 @@ test("群組改名：✎ 一直看得到；Enter 儲存、Esc 取消、清空會
   await input.fill("新楓之谷")
   await page.keyboard.press("Enter")
   await expect(list(page).getByRole("button", { name: "修改群組名稱「新楓之谷」" })).toBeVisible()
-  await expect(upcoming(page)).toContainText("【新楓之谷】每日任務")
+  await expect(batches(page).first().getByText("【新楓之谷】", { exact: true })).toBeVisible()
 })
 
 test("群組改名：用注音選字時按的 Enter 不會儲存", async ({ page }) => {
@@ -702,7 +706,7 @@ const downloadedJson = async (page: Page) => {
 test("群組設身分組 ID：預覽不顯示 ID，下載的 reminders.json 有 role 字串", async ({ page }, info) => {
   await roleField(page).fill(` ${roleId} `)
   await expect(roleField(page)).toHaveValue(roleId)
-  await expect(upcoming(page).getByRole("listitem").first()).toContainText("【楓之谷】")
+  await expect(batches(page).first()).toContainText("【楓之谷】")
   await expect(upcoming(page)).not.toContainText(roleId)
   await expect(flow(page)).toContainText("目前是楓之谷預設清單（已修改）")
   const json = await downloadedJson(page)
@@ -934,8 +938,8 @@ test("新增活動：填名稱、時間、兩個日期和內容，預覽在同�
   await expect(newEventRow(page)).toContainText("活動 22:00 · 2 天")
   await expect(list(page).getByRole("heading", { name: /^(活動|提醒)$/ })).toHaveText(["活動", "提醒"])
   await expect(list(page).locator("[data-event-id], [data-item-id]").first()).toHaveAttribute("data-event-id")
-  const batch = upcoming(page).getByRole("listitem").filter({ hasText: "明天 12/02（三） 22:00" })
-  await expect(batch.locator("div > p").first()).toHaveText("【楓之谷】雙倍活動：經驗值3倍")
+  const batch = batches(page).filter({ hasText: "明天 12/02（三） 22:00" })
+  await expect(batch.getByRole("listitem").first()).toHaveText("雙倍活動：經驗值3倍")
   await expect(list(page).locator("[data-item-id]")).toHaveCount(presetCount)
 
   await page.screenshot({ path: info.outputPath("event-home.png"), fullPage: true })
@@ -1320,4 +1324,19 @@ test("兔兔樂園今晚結算：每週的提醒選開始日 12/6，星期幾跟
   await expect(editor(page).getByRole("combobox", { name: "星期幾" })).toContainText("星期三")
   await editor(page).getByLabel("開始的日期").fill("2026-12-06")
   await expect(editor(page).getByRole("combobox", { name: "星期幾" })).toContainText("星期日")
+})
+
+test("同一時間有兩個群組：接下來 7 天分成兩則、各自從 1 編號；編輯區只列同群組的", async ({ page }) => {
+  await list(page)
+    .getByRole("button", { name: /新增群組/ })
+    .click()
+  await page.keyboard.type("原神")
+  await page.keyboard.press("Enter")
+  const first = batches(page).first()
+  await expect(first).toContainText("今天 12/01（二） 22:00")
+  await expect(first.getByText(/^【.+】$/)).toHaveText(["【楓之谷】", "【原神】"])
+  await expect(first.getByRole("list").last().getByRole("listitem")).toHaveText(["新提醒"])
+
+  await open(page, /^新提醒/)
+  await expect(editor(page).getByRole("listitem").first()).toContainText("這則訊息只有這一項")
 })

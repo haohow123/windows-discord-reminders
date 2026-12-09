@@ -44,7 +44,7 @@ try {
             exit 1
         }
         if (@(Test-ReminderConfig -Config $config).Count -eq 0) { $roles = @(Get-ConfigRoles -Config $config) }
-        $message = Format-TestMessage -Roles $roles
+        $messages = @([pscustomobject]@{ Text = (Format-TestMessage -Roles $roles); Roles = $roles })
     } elseif ($Time -cmatch '^([01][0-9]|2[0-3]):[0-5][0-9]\z') {
         $day = Get-Date
         if ($Date) {
@@ -67,28 +67,29 @@ try {
         $errors = @(Test-ReminderConfig -Config $config)
         if ($errors.Count -gt 0) {
             Write-SafeLog "ERROR 設定檔有錯，$Time 的提醒沒有發出：$($errors[0])"
-            $message = "【reminders】已安裝的設定讀不到，$Time 的提醒沒有發出。請重新執行 install.ps1。"
+            $messages = @([pscustomobject]@{ Text = "【reminders】已安裝的設定讀不到，$Time 的提醒沒有發出。請重新執行 install.ps1。"; Roles = @() })
             $broken = $true
         }
         if (-not $broken) {
             $due = @(Get-DueReminders -Config $config -Date $day -Time $Time)
             if ($due.Count -eq 0) { exit 0 }
-            $message = Format-ReminderBatch -Reminders $due
-            $roles = @(Get-ReminderRoles -Reminders $due)
+            $messages = @(Get-ReminderMessages -Reminders $due)
         }
     } else {
         Write-SafeLog 'ERROR 需要 -Time HH:mm 或 -Test'
         exit 1
     }
 
-    $sent = $true
-    foreach ($part in @(Split-ReminderMessage -Message $message -Limit 2000)) {
-        if (-not (Send-ReminderMessage -Url $url -Message $part -Roles $roles)) { $sent = $false; break }
+    $allSent = $true
+    foreach ($m in $messages) {
+        $sent = $true
+        foreach ($part in @(Split-ReminderMessage -Message $m.Text -Limit 2000)) {
+            if (-not (Send-ReminderMessage -Url $url -Message $part -Roles $m.Roles)) { $sent = $false; break }
+        }
+        if (-not $sent) { $allSent = $false }
+        elseif (-not $broken) { Write-SafeLog ("OK $okLabel" + $m.Text.Replace("`n", ' | ')) }
     }
-    if ($sent -and -not $broken) {
-        Write-SafeLog ("OK $okLabel" + $message.Replace("`n", ' | '))
-        exit 0
-    }
+    if ($allSent -and -not $broken) { exit 0 }
     exit 1
 } catch {
     Write-SafeLog "ERROR 未預期的錯誤：$(Hide-Url $_.Exception.Message)"

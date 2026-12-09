@@ -5,14 +5,13 @@ import {
   dayOfWeek,
   decodeConfigBytes,
   dueReminders,
-  formatBatch,
   formatDate,
   fromDayNumber,
   isDue,
   nextDates,
   parseConfigText,
   parseDate,
-  reminderRoles,
+  reminderMessages,
   startDay,
   toDayNumber,
   validateConfig,
@@ -213,11 +212,11 @@ describe("下次日期", () => {
   })
 })
 
-describe("同一則訊息", () => {
-  it("同一天同一時間的提醒合成一則，照 json 的順序", () => {
+describe("一個群組一則訊息", () => {
+  it("同一天同一時間、同一個群組的提醒合成一則，照 json 的順序編號", () => {
     const config = JSON.parse(repoFile("reminders.example.json")) as ReminderConfig
     const batch = dueReminders(config, day("2026-12-31"), "20:00")
-    expect(formatBatch(batch)).toBe("【楓之谷】Happy Day 最後一天\n【楓之谷】Happy Day硬幣要用光")
+    expect(reminderMessages(batch).map((m) => m.text)).toEqual(["【楓之谷】\n1. Happy Day 最後一天\n2. Happy Day硬幣要用光"])
     expect(dueReminders(config, day("2026-12-31"), "21:00").map((r) => r.name)).toEqual(["冬季活動每日"])
   })
 })
@@ -226,13 +225,11 @@ describe("format-cases.json（跟 PowerShell 共用）", () => {
   const cases = JSON.parse(repoFile("tests/format-cases.json")) as {
     label: string
     reminders: DueReminder[]
-    roles: string[]
-    message: string
+    messages: { roles: string[]; message: string }[]
   }[]
   it("有資料", () => expect(cases.length).toBeGreaterThanOrEqual(5))
   it.each(cases.map((c) => [c.label, c] as const))("%s", (_, c) => {
-    expect(reminderRoles(c.reminders)).toEqual(c.roles)
-    expect(formatBatch(c.reminders)).toBe(c.message)
+    expect(reminderMessages(c.reminders)).toEqual(c.messages.map((m) => ({ text: m.message, roles: m.roles })))
   })
   it("dueReminders 帶群組的 role，沒設就沒有這個欄位", () => {
     const config: ReminderConfig = {
@@ -254,11 +251,11 @@ describe("batch-cases.json（跟 PowerShell 共用）", () => {
     config: ReminderConfig
     date: string
     time: string
-    message: string
+    messages: string[]
   }[]
   it("有資料", () => expect(cases.length).toBeGreaterThan(0))
   it.each(cases.map((c) => [c.label, c] as const))("%s", (_, c) => {
-    expect(formatBatch(dueReminders(c.config, day(c.date), c.time))).toBe(c.message)
+    expect(reminderMessages(dueReminders(c.config, day(c.date), c.time)).map((m) => m.text)).toEqual(c.messages)
   })
 })
 

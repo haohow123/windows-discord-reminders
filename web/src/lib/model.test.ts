@@ -195,6 +195,14 @@ describe("預覽", () => {
     expect(occ.map((o) => formatDate(o.day))).toEqual(["2026-12-09", "2026-12-16"])
     expect(occ[0]!.companions.map((c) => c.name)).toEqual(["每日任務"])
   })
+  it("同一時間別的群組的提醒另外發一則，不算同一則訊息", () => {
+    const other: Draft = {
+      ...draft,
+      groups: [...draft.groups, { id: "o", events: [], name: "原神", items: [blankItem(now, { name: "每日委託", time: "22:00" })] }],
+    }
+    const occ = upcomingFor(other.groups[0]!.items[1]!, "楓之谷", other, at("2026-12-02", "22:00"), 1)
+    expect(occ[0]!.companions.map((c) => `${c.group}/${c.name}`)).toEqual(["楓之谷/每日任務"])
+  })
   it("表單有錯的提醒不放進預覽", () => {
     const broken: Draft = { source: { kind: "preset" }, groups: [{ id: "g", events: [], name: "g", items: [blankItem(now, { name: "", time: "23:00" })] }] }
     expect(upcomingBatches(broken, now)).toEqual([])

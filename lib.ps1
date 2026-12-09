@@ -392,8 +392,6 @@ function Get-DueReminders {
                 [pscustomobject]@{ Group = $group.name; Name = $ev.name; Role = $group.role; Note = $entry.Value }
             }
         }
-    }
-    foreach ($group in @($Config.groups)) {
         foreach ($item in @($group.items)) {
             if ($item.time -ceq $Time -and (Test-ReminderDue -Item $item -Date $Date)) {
                 [pscustomobject]@{ Group = $group.name; Name = $item.name; Role = $group.role; Note = $null }
@@ -412,11 +410,6 @@ function Select-UniqueRoles {
     return $result.ToArray()
 }
 
-function Get-ReminderRoles {
-    param([Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Reminders)
-    return Select-UniqueRoles -Roles @($Reminders | ForEach-Object { $_.Role })
-}
-
 function Get-ConfigRoles {
     param([Parameter(Mandatory)]$Config)
     return Select-UniqueRoles -Roles @(@($Config.groups) | ForEach-Object { $_.role })
@@ -427,12 +420,29 @@ function Format-RoleTags {
     return (@(@($Roles) | Where-Object { $_ } | ForEach-Object { "<@&$_>" }) -join ' ')
 }
 
-function Format-ReminderBatch {
+function Get-ReminderMessages {
     param([Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Reminders)
-    $lines = @($Reminders | ForEach-Object { "【$($_.Group)】$($_.Name)" + $(if ($_.Note) { "：$($_.Note)" } else { '' }) })
-    $tags = Format-RoleTags -Roles (Get-ReminderRoles -Reminders $Reminders)
-    if ($tags) { $lines = @($tags) + $lines }
-    return ($lines -join "`n")
+    $order = New-Object System.Collections.Generic.List[string]
+    $byGroup = New-Object 'System.Collections.Generic.Dictionary[string,System.Collections.Generic.List[object]]' -ArgumentList ([StringComparer]::Ordinal)
+    foreach ($r in $Reminders) {
+        if (-not $byGroup.ContainsKey($r.Group)) {
+            $order.Add($r.Group)
+            $byGroup[$r.Group] = New-Object System.Collections.Generic.List[object]
+        }
+        $byGroup[$r.Group].Add($r)
+    }
+    foreach ($name in $order) {
+        $items = $byGroup[$name]
+        $roles = @(Select-UniqueRoles -Roles @($items | ForEach-Object { $_.Role }))
+        $lines = New-Object System.Collections.Generic.List[string]
+        $tags = Format-RoleTags -Roles $roles
+        if ($tags) { $lines.Add($tags) }
+        $lines.Add("【$name】")
+        for ($i = 0; $i -lt $items.Count; $i++) {
+            $lines.Add("$($i + 1). $($items[$i].Name)" + $(if ($items[$i].Note) { "：$($items[$i].Note)" } else { '' }))
+        }
+        [pscustomobject]@{ Text = ($lines -join "`n"); Roles = $roles }
+    }
 }
 
 function Format-TestMessage {

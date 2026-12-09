@@ -156,7 +156,7 @@ export function App() {
           </p>
         </div>
         <div className="panel px-4 py-3">
-          <p className="text-xs text-text-dim">下一則訊息</p>
+          <p className="text-xs text-text-dim">下次發送</p>
           {next ? (
             <p className="font-display text-lg font-semibold text-mint tabular-nums">
               {shortDate(next.day, now)} {next.time}

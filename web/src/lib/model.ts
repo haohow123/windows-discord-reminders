@@ -429,7 +429,7 @@ export function upcomingFor(d: DraftItem, groupName: string, draft: Draft, now: 
   const config = previewConfig(draft)
   return nextDates(item, startDay(item, now), count).map((day) => ({
     day,
-    companions: dueReminders(config, day, d.time).filter((r) => !(r.note === undefined && r.group === groupName && r.name === d.name)),
+    companions: dueReminders(config, day, d.time).filter((r) => r.group === groupName && !(r.note === undefined && r.name === d.name)),
   }))
 }
 

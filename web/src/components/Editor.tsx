@@ -105,7 +105,7 @@ export function TimeSelect({ label, value, onChange }: { label: string; value: s
   )
 }
 
-const companionText = (o: Occurrence) => o.companions.map((c) => `【${c.group}】${c.name}`).join("、")
+const companionText = (o: Occurrence) => o.companions.map((c) => c.name).join("、")
 
 export function ItemEditor({ draft, group, item, now, onChange, onDelete, onDuplicate, focusName }: Props) {
   const errorsId = useId()
