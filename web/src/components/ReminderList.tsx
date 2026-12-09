@@ -1,20 +1,22 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react"
+import { useEffect, useId, useRef, useState, type Dispatch, type ReactNode } from "react"
 import { CalendarPlus, FolderPlus, Pencil, Plus, ScrollText, Trash2 } from "lucide-react"
 import { cn } from "cn"
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import type { EditorAction, Selection } from "@/lib/editorState"
 import {
+  blankEvent,
+  blankItem,
   describeItem,
   eventErrors,
   fieldErrors,
   freezeLayout,
   hasErrors,
   layoutItems,
+  newId,
   roleError,
   type Draft,
-  type DraftEvent,
-  type DraftItem,
   type FrozenLayout,
 } from "@/lib/model"
 import { CONTROL_CHARS, isBlank, MAX_GROUP_NAME, type LocalNow } from "@/lib/reminders"
@@ -24,30 +26,12 @@ import { EventEditor } from "./EventEditor"
 import { isImeEnter } from "./oneLine"
 import { Panel } from "./Panel"
 
-export interface Selection {
-  groupId: string
-  itemId: string
-  focusName?: boolean
-  pinTop?: boolean
-}
-
 interface Props {
   draft: Draft
   now: LocalNow
   selected: Selection | null
-  onSelect: (s: Selection | null) => void
-  onChangeItem: (groupId: string, itemId: string, patch: Partial<DraftItem>) => void
-  onDeleteItem: (groupId: string, itemId: string) => void
-  onDuplicateItem: (groupId: string, itemId: string) => void
-  onAddItem: (groupId: string) => void
-  onAddEvent: (groupId: string) => void
-  onChangeEvent: (groupId: string, eventId: string, patch: Partial<DraftEvent>) => void
-  onDeleteEvent: (groupId: string, eventId: string) => void
-  onAddGroup: () => void
-  onRenameGroup: (groupId: string, name: string) => void
-  onDeleteGroup: (groupId: string) => void
-  onChangeGroupRole: (groupId: string, role: string) => void
   newGroupId: string | null
+  dispatch: Dispatch<EditorAction>
 }
 
 const focusLater = (selector: string) => requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector<HTMLElement>(selector)?.focus()))
@@ -293,8 +277,8 @@ function Row({
   )
 }
 
-export function ReminderList(props: Props) {
-  const { draft, selected, now } = props
+export function ReminderList({ draft, now, selected, newGroupId, dispatch }: Props) {
+  const select = (selection: Selection | null) => dispatch({ type: "select", selection })
   const total = draft.groups.reduce((n, g) => n + g.items.length, 0)
   const eventTotal = draft.groups.reduce((n, g) => n + g.events.length, 0)
   const listRef = useRef<HTMLDivElement>(null)
@@ -338,15 +322,25 @@ export function ReminderList(props: Props) {
                 <GroupName
                   name={group.name}
                   takenNames={draft.groups.filter((g) => g.id !== group.id).map((g) => g.name)}
-                  startEditing={group.id === props.newGroupId}
-                  onRename={(name) => props.onRenameGroup(group.id, name)}
+                  startEditing={group.id === newGroupId}
+                  onRename={(name) => dispatch({ type: "renameGroup", groupId: group.id, name })}
                 />
                 <div className="ml-auto flex gap-1">
-                  <Button variant="ghost" size="sm" data-add-item={group.id} onClick={() => props.onAddItem(group.id)}>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    data-add-item={group.id}
+                    onClick={() => dispatch({ type: "addItem", groupId: group.id, item: blankItem(now) })}
+                  >
                     <Plus data-icon="inline-start" />
                     新增提醒
                   </Button>
-                  <Button variant="ghost" size="sm" data-add-event={group.id} onClick={() => props.onAddEvent(group.id)}>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    data-add-event={group.id}
+                    onClick={() => dispatch({ type: "addEvent", groupId: group.id, event: blankEvent(now, "") })}
+                  >
                     <CalendarPlus data-icon="inline-start" />
                     新增活動
                   </Button>
@@ -356,7 +350,7 @@ export function ReminderList(props: Props) {
                       size="icon-sm"
                       aria-label={`刪除群組「${group.name}」`}
                       onClick={() => {
-                        props.onDeleteGroup(group.id)
+                        dispatch({ type: "deleteGroup", groupId: group.id })
                         focusLater("[data-add-group]")
                       }}
                     >
@@ -366,7 +360,7 @@ export function ReminderList(props: Props) {
                 </div>
               </div>
 
-              <GroupRole groupName={group.name} role={group.role ?? ""} onChange={(role) => props.onChangeGroupRole(group.id, role)} />
+              <GroupRole groupName={group.name} role={group.role ?? ""} onChange={(role) => dispatch({ type: "changeGroupRole", groupId: group.id, role })} />
 
               {group.items.length === 0 && group.events.length === 0 ? (
                 <p className="rounded-lg border border-dashed border-rim px-3 py-4 text-sm text-text-dim">
@@ -377,7 +371,7 @@ export function ReminderList(props: Props) {
               {group.events.length > 0 ? (
                 <>
                   <h3 className="mt-2 px-0.5 text-sm font-bold text-text-dim">活動</h3>
-                  <Rows groupId={group.id} selected={selected} onSelect={props.onSelect}>
+                  <Rows groupId={group.id} selected={selected} onSelect={select}>
                     {group.events.map((event) => {
                       const open = selected?.itemId === event.id
                       return (
@@ -386,7 +380,7 @@ export function ReminderList(props: Props) {
                           id={event.id}
                           idAttr="data-event-id"
                           open={open}
-                          onDone={() => props.onSelect(null)}
+                          onDone={() => select(null)}
                           label={
                             <RowLabel
                               name={event.name}
@@ -399,11 +393,11 @@ export function ReminderList(props: Props) {
                             group={group}
                             event={event}
                             now={now}
-                            onChange={(patch) => props.onChangeEvent(group.id, event.id, patch)}
+                            onChange={(patch) => dispatch({ type: "changeEvent", groupId: group.id, eventId: event.id, patch })}
                             onDelete={() => {
                               const index = group.events.findIndex((e) => e.id === event.id)
                               const neighbor = group.events[index + 1] ?? group.events[index - 1]
-                              props.onDeleteEvent(group.id, event.id)
+                              dispatch({ type: "deleteEvent", groupId: group.id, eventId: event.id })
                               focusLater(neighbor ? `[data-event-id="${neighbor.id}"] [data-slot=accordion-trigger]` : `[data-add-event="${group.id}"]`)
                             }}
                             focusName={open && selected?.focusName}
@@ -421,7 +415,7 @@ export function ReminderList(props: Props) {
                   {sections.map((section, sectionIndex) => (
                     <div key={section.label ?? `new-${sectionIndex}`} className="flex flex-col gap-1">
                       {section.label ? <h4 className="mt-1 px-0.5 font-display text-xs font-semibold tracking-wide text-gold/80">{section.label}</h4> : null}
-                      <Rows groupId={group.id} selected={selected} onSelect={props.onSelect}>
+                      <Rows groupId={group.id} selected={selected} onSelect={select}>
                         {section.items.map((item) => {
                           const open = selected?.itemId === item.id
                           return (
@@ -430,7 +424,7 @@ export function ReminderList(props: Props) {
                               id={item.id}
                               idAttr="data-item-id"
                               open={open}
-                              onDone={() => props.onSelect(null)}
+                              onDone={() => select(null)}
                               label={<RowLabel name={item.name} summary={describeItem(item)} broken={hasErrors(fieldErrors(item, group.items))} />}
                             >
                               <ItemEditor
@@ -438,14 +432,14 @@ export function ReminderList(props: Props) {
                                 group={group}
                                 item={item}
                                 now={now}
-                                onChange={(patch) => props.onChangeItem(group.id, item.id, patch)}
+                                onChange={(patch) => dispatch({ type: "changeItem", groupId: group.id, itemId: item.id, patch })}
                                 onDelete={() => {
                                   const index = ordered.findIndex((i) => i.id === item.id)
                                   const neighbor = ordered[index + 1] ?? ordered[index - 1]
-                                  props.onDeleteItem(group.id, item.id)
+                                  dispatch({ type: "deleteItem", groupId: group.id, itemId: item.id })
                                   focusLater(neighbor ? `[data-item-id="${neighbor.id}"] [data-slot=accordion-trigger]` : `[data-add-item="${group.id}"]`)
                                 }}
-                                onDuplicate={() => props.onDuplicateItem(group.id, item.id)}
+                                onDuplicate={() => dispatch({ type: "duplicateItem", groupId: group.id, itemId: item.id, newId: newId() })}
                                 focusName={open && selected?.focusName}
                               />
                             </Row>
@@ -461,7 +455,12 @@ export function ReminderList(props: Props) {
         })}
       </div>
 
-      <Button variant="outline" className="mt-5 self-start" data-add-group onClick={props.onAddGroup}>
+      <Button
+        variant="outline"
+        className="mt-5 self-start"
+        data-add-group
+        onClick={() => dispatch({ type: "addGroup", groupId: newId(), item: blankItem(now) })}
+      >
         <FolderPlus data-icon="inline-start" />
         新增群組（例如另一款遊戲）
       </Button>
