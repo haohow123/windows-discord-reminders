@@ -119,7 +119,10 @@ export function blankEvent(now: LocalNow, name: string): DraftEvent {
   return { id: newId(), name, time: "00:00", dates: [{ id: newId(), date: formatDate(now.day + 1), note: "" }] }
 }
 
-export const presetConfig = preset as ReminderConfig
+const isConfig = (v: unknown): v is ReminderConfig => validateConfig(v).length === 0
+
+if (!isConfig(preset)) throw new Error("preset.json 不符合設定檔規則")
+export const presetConfig: ReminderConfig = preset
 
 export function presetDraft(now: LocalNow): Draft {
   return fromConfig(presetConfig, now, { kind: "preset" })
@@ -130,15 +133,17 @@ export function usesStart(d: DraftItem): boolean {
 }
 
 export function toItem(d: DraftItem): ReminderItem {
-  // 不是整數的輸入原樣寫出，讓 validateConfig 報出跟 install.ps1 一樣的錯誤
-  const interval = /^\d+$/.test(d.interval) ? Number(d.interval) : d.interval
-  const out: Record<string, unknown> = { name: trimName(d.name), every: d.every, interval }
-  if (d.every === "week") out.weekday = d.weekday
-  if (d.every === "month") out.day = d.day
-  out.time = d.time
-  if (usesStart(d)) out.start = d.every === "month" ? d.startMonth : d.startDate
-  if (d.hasEnd) out.end = d.end
-  return out as unknown as ReminderItem
+  return {
+    name: trimName(d.name),
+    every: d.every,
+    // 不是整數的輸入給 NaN，讓 validateConfig 報出跟 install.ps1 一樣的錯誤
+    interval: /^\d+$/.test(d.interval) ? Number(d.interval) : Number.NaN,
+    ...(d.every === "week" ? { weekday: d.weekday } : {}),
+    ...(d.every === "month" ? { day: d.day } : {}),
+    time: d.time,
+    ...(usesStart(d) ? { start: d.every === "month" ? d.startMonth : d.startDate } : {}),
+    ...(d.hasEnd ? { end: d.end } : {}),
+  }
 }
 
 const webhookEntry = (webhook: string | undefined) => (webhook ? { webhook } : {})
@@ -329,9 +334,9 @@ export type ConfigCheck = { ok: true; config: ReminderConfig } | { ok: false; pr
 export function checkConfigText(text: string): ConfigCheck {
   const parsed = parseConfigText(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text)
   if (parsed.errors.length > 0) return { ok: false, problem: "unreadable", errors: parsed.errors }
-  const errors = validateConfig(parsed.value)
-  if (errors.length > 0) return { ok: false, problem: "invalid", errors }
-  return { ok: true, config: parsed.value as ReminderConfig }
+  const config = parsed.value
+  if (!isConfig(config)) return { ok: false, problem: "invalid", errors: validateConfig(config) }
+  return { ok: true, config }
 }
 
 export function describeItem(d: DraftItem): string {
@@ -447,10 +452,11 @@ const STORAGE_KEY = "windows-discord-reminders:draft:v1"
 
 const isString = (v: unknown): v is string => typeof v === "string"
 
-function looksLikeItem(i: unknown): i is DraftItem {
-  if (typeof i !== "object" || i === null) return false
-  const d = i as Record<string, unknown>
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null
+
+function looksLikeItem(d: unknown): d is DraftItem {
   return (
+    isRecord(d) &&
     isString(d.id) &&
     isString(d.name) &&
     (d.every === "day" || d.every === "week" || d.every === "month") &&
@@ -466,39 +472,36 @@ function looksLikeItem(i: unknown): i is DraftItem {
   )
 }
 
-function looksLikeEvent(e: unknown): e is DraftEvent {
-  if (typeof e !== "object" || e === null) return false
-  const d = e as Record<string, unknown>
+function looksLikeEvent(d: unknown): d is DraftEvent {
   return (
+    isRecord(d) &&
     isString(d.id) &&
     isString(d.name) &&
     isString(d.time) &&
     Array.isArray(d.dates) &&
-    d.dates.every((r) => typeof r === "object" && r !== null && isString(r.id) && isString(r.date) && isString(r.note))
+    d.dates.every((r) => isRecord(r) && isString(r.id) && isString(r.date) && isString(r.note))
+  )
+}
+
+function looksLikeGroup(g: unknown): g is DraftGroup {
+  return (
+    isRecord(g) &&
+    isString(g.id) &&
+    isString(g.name) &&
+    Array.isArray(g.items) &&
+    g.items.every(looksLikeItem) &&
+    (g.events === undefined || (Array.isArray(g.events) && g.events.every(looksLikeEvent)))
   )
 }
 
 function looksLikeDraft(v: unknown): v is Draft {
-  if (typeof v !== "object" || v === null || !Array.isArray((v as Draft).groups)) return false
-  const groups = (v as Draft).groups
-  const source = (v as { source?: unknown }).source as Record<string, unknown> | undefined
-  const sourceOk =
-    typeof source === "object" && source !== null && (source.kind === "preset" || source.kind === "paste" || (source.kind === "file" && isString(source.name)))
+  if (!isRecord(v) || !Array.isArray(v.groups)) return false
+  const { source, webhook } = v
+  const sourceOk = isRecord(source) && (source.kind === "preset" || source.kind === "paste" || (source.kind === "file" && isString(source.name)))
   if (!sourceOk) return false
-  const webhook = (v as { webhook?: unknown }).webhook
   if (webhook !== undefined && !isString(webhook)) return false
-  const ok = groups.every(
-    (g) =>
-      typeof g === "object" &&
-      g !== null &&
-      isString(g.id) &&
-      isString(g.name) &&
-      Array.isArray(g.items) &&
-      g.items.every(looksLikeItem) &&
-      (g.events === undefined || (Array.isArray(g.events) && g.events.every(looksLikeEvent))),
-  )
-  if (!ok) return false
-  const ids = groups.flatMap((g) => [g.id, ...g.items.map((i) => i.id), ...(g.events ?? []).flatMap((e) => [e.id, ...e.dates.map((r) => r.id)])])
+  if (!v.groups.every(looksLikeGroup)) return false
+  const ids = v.groups.flatMap((g) => [g.id, ...g.items.map((i) => i.id), ...(g.events ?? []).flatMap((e) => [e.id, ...e.dates.map((r) => r.id)])])
   return new Set(ids).size === ids.length
 }
 

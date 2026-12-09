@@ -29,7 +29,7 @@ import {
   type DraftItem,
   type Occurrence,
 } from "@/lib/model"
-import { MAX_NAME, WEEKDAYS, fromDayNumber, parseMonth, trimName, type Every, type LocalNow, type Weekday } from "@/lib/reminders"
+import { MAX_NAME, WEEKDAYS, fromDayNumber, parseMonth, trimName, type LocalNow } from "@/lib/reminders"
 import { CharCount } from "./CharCount"
 import { blockEnter, joinLines } from "./oneLine"
 
@@ -44,7 +44,7 @@ interface Props {
   focusName?: boolean
 }
 
-const EVERY_ITEMS = (Object.keys(EVERY_LABEL) as Every[]).map((value) => ({ value, label: EVERY_LABEL[value] }))
+const EVERY_ITEMS = (["day", "week", "month"] as const).map((value) => ({ value, label: EVERY_LABEL[value] }))
 const WEEKDAY_ITEMS = WEEKDAYS.map((value) => ({ value, label: `星期${WEEKDAY_LABEL[value]}` }))
 const DAY_ITEMS = [...Array.from({ length: 31 }, (_, i) => ({ value: String(i + 1), label: `${i + 1} 號` })), { value: "last", label: "最後一天" }]
 
@@ -67,7 +67,7 @@ function monthItems(now: LocalNow, current: string) {
 const slot = "slot h-10 font-display text-lg font-semibold text-foreground md:text-lg"
 const smallSlot = "slot h-9 px-2.5 text-sm font-medium text-foreground md:text-sm dark:bg-slot"
 
-function SlotSelect({
+function SlotSelect<T extends string>({
   label,
   value,
   items,
@@ -75,9 +75,9 @@ function SlotSelect({
   className,
 }: {
   label: string
-  value: string
-  items: { value: string; label: string }[]
-  onChange: (v: string) => void
+  value: T
+  items: { value: T; label: string }[]
+  onChange: (v: T) => void
   className?: string
 }) {
   return (
@@ -174,11 +174,9 @@ export function ItemEditor({ draft, group, item, now, onChange, onDelete, onDupl
           aria-describedby={errors.interval ? errorsId : undefined}
           className={cn(slot, "w-auto min-w-11 px-3 text-center [field-sizing:content] dark:bg-slot")}
         />
-        <SlotSelect label="單位" value={item.every} items={EVERY_ITEMS} onChange={(v) => onChange({ every: v as Every })} />
+        <SlotSelect label="單位" value={item.every} items={EVERY_ITEMS} onChange={(every) => onChange({ every })} />
         <span>的</span>
-        {item.every === "week" ? (
-          <SlotSelect label="星期幾" value={item.weekday} items={WEEKDAY_ITEMS} onChange={(v) => onChange({ weekday: v as Weekday })} />
-        ) : null}
+        {item.every === "week" ? <SlotSelect label="星期幾" value={item.weekday} items={WEEKDAY_ITEMS} onChange={(weekday) => onChange({ weekday })} /> : null}
         {item.every === "month" ? (
           <SlotSelect label="幾號" value={String(item.day)} items={DAY_ITEMS} onChange={(v) => onChange({ day: v === "last" ? "last" : Number(v) })} />
         ) : null}

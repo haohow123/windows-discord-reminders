@@ -228,7 +228,7 @@ export function parseConfigText(text: string, options: { sourceText?: boolean } 
     const unwrapped = Array.isArray(raw) && raw.length === 1 ? raw[0] : raw
     return { value: normalizeKeys(unwrapped), errors: [] }
   } catch (e) {
-    return { value: undefined, errors: [`設定檔不是有效的 JSON：${(e as Error).message}`] }
+    return { value: undefined, errors: [`設定檔不是有效的 JSON：${e instanceof Error ? e.message : String(e)}`] }
   }
 }
 
@@ -534,7 +534,8 @@ export function isDue(item: Omit<ReminderItem, "name" | "time">, day: number): b
       return date.day === item.day
     }
     case "week": {
-      const target = WEEKDAY_NUMBER[item.weekday as Weekday]
+      if (item.weekday === undefined) return false
+      const target = WEEKDAY_NUMBER[item.weekday]
       if (dayOfWeek(day) !== target) return false
       if (item.start) {
         const s = parseDate(item.start)

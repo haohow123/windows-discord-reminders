@@ -147,7 +147,7 @@ export function FlowBar({ draft, onImport, onReset, onChangeWebhook }: Props) {
     try {
       text = decodeConfigBytes(new Uint8Array(await file.arrayBuffer()))
     } catch (e) {
-      setImportErrors({ title: "讀不到這個檔案：", errors: [(e as Error).message] })
+      setImportErrors({ title: "讀不到這個檔案：", errors: [e instanceof Error ? e.message : String(e)] })
       return
     }
     const result = checkConfigText(text)
