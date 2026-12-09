@@ -1,5 +1,5 @@
 import { useId } from "react"
-import { Check, Copy } from "lucide-react"
+import { Copy } from "lucide-react"
 import { cn } from "cn"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -21,6 +21,7 @@ import {
 } from "@/lib/model"
 import { WEEKDAYS, fromDayNumber, parseMonth, type LocalNow } from "@/lib/reminders"
 import { DeleteButton } from "./DeleteButton"
+import { EditorActions } from "./EditorActions"
 import { ErrorList } from "./ErrorBox"
 import { NameField } from "./NameField"
 
@@ -242,17 +243,13 @@ export function ItemEditor({ draft, group, item, now, onChange, onDelete, onDupl
         </div>
       ) : null}
 
-      <div className="flex flex-wrap items-center gap-2 border-t border-rim/60 pt-3">
+      <EditorActions>
         <Button variant="outline" size="sm" onClick={onDuplicate}>
           <Copy data-icon="inline-start" />
           複製
         </Button>
         <DeleteButton name={item.name} onDelete={onDelete} />
-        <Button type="submit" size="sm" className="ml-auto">
-          <Check data-icon="inline-start" />
-          完成
-        </Button>
-      </div>
+      </EditorActions>
     </section>
   )
 }

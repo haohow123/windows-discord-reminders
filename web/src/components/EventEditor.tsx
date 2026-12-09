@@ -1,5 +1,5 @@
 import { useId, useState, type ComponentProps } from "react"
-import { Check, ClipboardPaste, Plus, X } from "lucide-react"
+import { ClipboardPaste, Plus, X } from "lucide-react"
 import { cn } from "cn"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -10,6 +10,7 @@ import { MAX_NOTE, formatDate, parseDate, type LocalNow } from "@/lib/reminders"
 import { CharCount } from "./CharCount"
 import { DeleteButton } from "./DeleteButton"
 import { TimeSelect } from "./Editor"
+import { EditorActions } from "./EditorActions"
 import { ErrorList } from "./ErrorBox"
 import { NameField } from "./NameField"
 import { joinLines, submitOnEnter } from "./oneLine"
@@ -199,13 +200,9 @@ export function EventEditor({ group, event, now, onChange, onDelete, focusName }
 
       <ErrorList id={errorsId} errors={[...new Set(Object.values(errors))]} />
 
-      <div className="flex flex-wrap items-center gap-2 border-t border-rim/60 pt-3">
+      <EditorActions>
         <DeleteButton name={event.name} onDelete={onDelete} />
-        <Button type="submit" size="sm" className="ml-auto">
-          <Check data-icon="inline-start" />
-          完成
-        </Button>
-      </div>
+      </EditorActions>
     </section>
   )
 }
