@@ -23,7 +23,11 @@ const contrast = (a: string, b: string) => {
 const mix = (top: string, bottom: string, alpha: number) =>
   "#" +
   rgb(top)
-    .map((c, i) => Math.round((c * alpha + rgb(bottom)[i]! * (1 - alpha)) * 255).toString(16).padStart(2, "0"))
+    .map((c, i) =>
+      Math.round((c * alpha + rgb(bottom)[i]! * (1 - alpha)) * 255)
+        .toString(16)
+        .padStart(2, "0"),
+    )
     .join("")
 
 describe("深色主題的對比（WCAG 2.2 AA）", () => {

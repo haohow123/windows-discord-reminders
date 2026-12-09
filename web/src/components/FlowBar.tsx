@@ -15,7 +15,20 @@ import {
 } from "@/components/ui/alert-dialog"
 import { ErrorBox } from "@/components/ErrorBox"
 import { PasteDialog } from "@/components/PasteDialog"
-import { checkConfigText, configToJson, describeSource, eventErrors, exportErrors, fieldErrors, hasErrors, roleError, toConfig, webhookError, type Draft, type DraftSource } from "@/lib/model"
+import {
+  checkConfigText,
+  configToJson,
+  describeSource,
+  eventErrors,
+  exportErrors,
+  fieldErrors,
+  hasErrors,
+  roleError,
+  toConfig,
+  webhookError,
+  type Draft,
+  type DraftSource,
+} from "@/lib/model"
 import { decodeConfigBytes, type ReminderConfig } from "@/lib/reminders"
 
 const REPO = "https://github.com/haohow123/windows-discord-reminders"
@@ -91,7 +104,8 @@ function WebhookField({ webhook, onChange }: { webhook: string; onChange: (webho
         </p>
       ) : null}
       <p id={`${id}-help`} className="text-xs text-text-dim">
-        頻道設定 → 整合 → Webhook → 新 Webhook → 複製 Webhook 網址（https://discord.com/api/webhooks/ 開頭，不是頻道連結）。這個網址會寫進 reminders.json，不要把檔案傳給別人或貼到公開的地方。
+        頻道設定 → 整合 → Webhook → 新 Webhook → 複製 Webhook 網址（https://discord.com/api/webhooks/ 開頭，不是頻道連結）。這個網址會寫進
+        reminders.json，不要把檔案傳給別人或貼到公開的地方。
       </p>
     </div>
   )
@@ -209,7 +223,8 @@ export function FlowBar({ draft, onImport, onReset, onChangeWebhook }: Props) {
       <ol className="grid divide-y divide-rim/60 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,1.25fr)] lg:divide-x lg:divide-y-0">
         <Step n={1} title="開始">
           <p className="mt-1 text-sm text-text-dim">
-            目前是<span className="font-medium [overflow-wrap:anywhere] text-foreground">{describeSource(draft.source)}</span>。已經有 reminders.json 的話，匯入檔案或貼上內容接著改。
+            目前是<span className="font-medium [overflow-wrap:anywhere] text-foreground">{describeSource(draft.source)}</span>。已經有 reminders.json
+            的話，匯入檔案或貼上內容接著改。
           </p>
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <input
@@ -244,7 +259,8 @@ export function FlowBar({ draft, onImport, onReset, onChangeWebhook }: Props) {
         <Step n={2} title="修改">
           <p className="mt-1 text-sm text-text-dim">在下面的清單新增、修改或刪除提醒。</p>
           <p className="mt-3 text-sm">
-            會寫進 reminders.json：<span className="font-display text-lg font-semibold text-gold tabular-nums">{count}</span> 個提醒{eventCount > 0 ? `、${eventCount} 個活動` : ""}
+            會寫進 reminders.json：<span className="font-display text-lg font-semibold text-gold tabular-nums">{count}</span> 個提醒
+            {eventCount > 0 ? `、${eventCount} 個活動` : ""}
           </p>
           {broken > 0 ? <p className="mt-1 text-sm font-medium text-destructive">有 {broken} 個提醒要修正</p> : null}
           {brokenEvents > 0 ? <p className="mt-1 text-sm font-medium text-destructive">有 {brokenEvents} 個活動要修正</p> : null}
@@ -291,9 +307,7 @@ export function FlowBar({ draft, onImport, onReset, onChangeWebhook }: Props) {
             </a>{" "}
             按 Code → Download ZIP 下載並解壓縮。
           </p>
-          <p className="mt-1 text-sm text-text-dim">
-            之後每次改完：把 reminders.json 放進那個資料夾，在資料夾裡開 PowerShell 執行：
-          </p>
+          <p className="mt-1 text-sm text-text-dim">之後每次改完：把 reminders.json 放進那個資料夾，在資料夾裡開 PowerShell 執行：</p>
           <div className="mt-2 flex items-start gap-2">
             <pre translate="no" className="min-w-0 flex-1 rounded bg-ink px-2 py-1.5 text-xs break-words whitespace-pre-wrap">
               {INSTALL}
@@ -317,11 +331,11 @@ export function FlowBar({ draft, onImport, onReset, onChangeWebhook }: Props) {
       <AlertDialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle className="[overflow-wrap:anywhere]">{pending?.kind === "reset" ? "改用楓之谷預設清單？" : `匯入 ${pending?.kind === "import" ? pending.fileName : ""}？`}</AlertDialogTitle>
+            <AlertDialogTitle className="[overflow-wrap:anywhere]">
+              {pending?.kind === "reset" ? "改用楓之谷預設清單？" : `匯入 ${pending?.kind === "import" ? pending.fileName : ""}？`}
+            </AlertDialogTitle>
             <AlertDialogDescription>
-              {pending?.kind === "reset"
-                ? "目前清單會換成楓之谷的預設項目，你做的修改會不見。"
-                : "目前清單會換成這個檔案的內容，你在網頁上做的修改會不見。"}
+              {pending?.kind === "reset" ? "目前清單會換成楓之谷的預設項目，你做的修改會不見。" : "目前清單會換成這個檔案的內容，你在網頁上做的修改會不見。"}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

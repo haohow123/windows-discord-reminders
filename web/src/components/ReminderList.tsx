@@ -4,7 +4,19 @@ import { cn } from "cn"
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { describeItem, eventErrors, fieldErrors, freezeLayout, hasErrors, layoutItems, roleError, type Draft, type DraftEvent, type DraftItem, type FrozenLayout } from "@/lib/model"
+import {
+  describeItem,
+  eventErrors,
+  fieldErrors,
+  freezeLayout,
+  hasErrors,
+  layoutItems,
+  roleError,
+  type Draft,
+  type DraftEvent,
+  type DraftItem,
+  type FrozenLayout,
+} from "@/lib/model"
 import { CONTROL_CHARS, isBlank, MAX_GROUP_NAME, type LocalNow } from "@/lib/reminders"
 import { ItemEditor } from "./Editor"
 import { CharCount } from "./CharCount"
@@ -277,12 +289,12 @@ export function ReminderList(props: Props) {
   const frozenKey = selected && openGroup?.items.some((i) => i.id === selected.itemId) ? `${selected.groupId}:${selected.itemId}` : null
   let layout = frozen?.layout ?? null
   if ((frozen?.key ?? null) !== frozenKey) {
-    const next = selected && openGroup && frozenKey ? { key: frozenKey, layout: freezeLayout(openGroup.items, selected.pinTop ? selected.itemId : undefined) } : null
+    const next =
+      selected && openGroup && frozenKey ? { key: frozenKey, layout: freezeLayout(openGroup.items, selected.pinTop ? selected.itemId : undefined) } : null
     setFrozen(next)
     layout = next?.layout ?? null
   }
-  const focusLater = (selector: string) =>
-    requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector<HTMLElement>(selector)?.focus()))
+  const focusLater = (selector: string) => requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector<HTMLElement>(selector)?.focus()))
 
   useEffect(() => {
     if (!selected) return
@@ -301,9 +313,7 @@ export function ReminderList(props: Props) {
         </span>
       }
     >
-      <p className="mb-4 text-sm text-text-dim">
-        清單裡的提醒都會寫進 reminders.json。點一列展開就能修改，改完直接生效；不需要的提醒在展開後最下面刪除。
-      </p>
+      <p className="mb-4 text-sm text-text-dim">清單裡的提醒都會寫進 reminders.json。點一列展開就能修改，改完直接生效；不需要的提醒在展開後最下面刪除。</p>
 
       <div ref={listRef} className="flex flex-col gap-5">
         {draft.groups.map((group) => {

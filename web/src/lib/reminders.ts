@@ -117,8 +117,8 @@ const isInteger = (v: unknown): v is number => typeof v === "number" && Number.i
 
 // .NET 的 String.IsNullOrWhiteSpace 認定的空白字元（跟 JS 的 trim 不完全一樣）
 const DOTNET_WHITESPACE = new Set([
-  0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x20, 0x85, 0xa0, 0x1680, 0x2000, 0x2001, 0x2002, 0x2003, 0x2004, 0x2005, 0x2006,
-  0x2007, 0x2008, 0x2009, 0x200a, 0x2028, 0x2029, 0x202f, 0x205f, 0x3000,
+  0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x20, 0x85, 0xa0, 0x1680, 0x2000, 0x2001, 0x2002, 0x2003, 0x2004, 0x2005, 0x2006, 0x2007, 0x2008, 0x2009, 0x200a, 0x2028,
+  0x2029, 0x202f, 0x205f, 0x3000,
 ])
 // oxlint-disable-next-line typescript/no-misused-spread -- 逐字檢查是不是 .NET 空白，emoji 拆開也不會被當成空白
 export const isBlank = (s: string) => [...s].every((ch) => DOTNET_WHITESPACE.has(ch.codePointAt(0) ?? 0))
@@ -177,9 +177,9 @@ function markDecimals(text: string): string {
   let i = 0
   while (i < text.length) {
     const ch = text[i]!
-    if (ch === "\"") {
+    if (ch === '"') {
       let j = i + 1
-      while (j < text.length && text[j] !== "\"") j += text[j] === "\\" ? 2 : 1
+      while (j < text.length && text[j] !== '"') j += text[j] === "\\" ? 2 : 1
       out += text.slice(i, j + 1)
       i = j + 1
       continue

@@ -163,9 +163,7 @@ function toGroup(g: DraftGroup, items = g.items, events = g.events): ReminderGro
 export function toConfig(draft: Draft): ReminderConfig {
   return {
     ...webhookEntry(draft.webhook),
-    groups: draft.groups
-      .map((g) => toGroup(g))
-      .filter((g) => g.items.length > 0 || (g.events?.length ?? 0) > 0),
+    groups: draft.groups.map((g) => toGroup(g)).filter((g) => g.items.length > 0 || (g.events?.length ?? 0) > 0),
   }
 }
 
@@ -270,7 +268,8 @@ export function parseAnnouncement(text: string, now: LocalNow): { dates: { date:
     else entries.at(-1)?.lines.push(line)
   }
   if (entries.length === 0) return { error: "沒有找到日期。日期要單獨一行，例如 12/13。" }
-  const dayOf = (year: number, e: { month: number; day: number }) => parseDate(`${String(year).padStart(4, "0")}-${String(e.month).padStart(2, "0")}-${String(e.day).padStart(2, "0")}`)
+  const dayOf = (year: number, e: { month: number; day: number }) =>
+    parseDate(`${String(year).padStart(4, "0")}-${String(e.month).padStart(2, "0")}-${String(e.day).padStart(2, "0")}`)
   const thisYear = fromDayNumber(now.day).year
   const dates: { date: string; note: string }[] = []
   let prev: number | null = null
@@ -363,7 +362,10 @@ export function freezeLayout(items: DraftItem[], pinTopId?: string): FrozenLayou
   const sorted = items
     .filter((i) => i.id !== pinTopId)
     .map((item, order) => ({ item, order }))
-    .toSorted((a, b) => sectionRank(a.item) - sectionRank(b.item) || monthDayRank(a.item) - monthDayRank(b.item) || a.item.time.localeCompare(b.item.time) || a.order - b.order)
+    .toSorted(
+      (a, b) =>
+        sectionRank(a.item) - sectionRank(b.item) || monthDayRank(a.item) - monthDayRank(b.item) || a.item.time.localeCompare(b.item.time) || a.order - b.order,
+    )
     .map(({ item }) => ({ id: item.id, label: itemSection(item) as string | null }))
   return pinTopId !== undefined && items.some((i) => i.id === pinTopId) ? [{ id: pinTopId, label: null }, ...sorted] : sorted
 }
@@ -485,7 +487,16 @@ function looksLikeDraft(v: unknown): v is Draft {
   if (!sourceOk) return false
   const webhook = (v as { webhook?: unknown }).webhook
   if (webhook !== undefined && !isString(webhook)) return false
-  const ok = groups.every((g) => typeof g === "object" && g !== null && isString(g.id) && isString(g.name) && Array.isArray(g.items) && g.items.every(looksLikeItem) && (g.events === undefined || (Array.isArray(g.events) && g.events.every(looksLikeEvent))))
+  const ok = groups.every(
+    (g) =>
+      typeof g === "object" &&
+      g !== null &&
+      isString(g.id) &&
+      isString(g.name) &&
+      Array.isArray(g.items) &&
+      g.items.every(looksLikeItem) &&
+      (g.events === undefined || (Array.isArray(g.events) && g.events.every(looksLikeEvent))),
+  )
   if (!ok) return false
   const ids = groups.flatMap((g) => [g.id, ...g.items.map((i) => i.id), ...(g.events ?? []).flatMap((e) => [e.id, ...e.dates.map((r) => r.id)])])
   return new Set(ids).size === ids.length

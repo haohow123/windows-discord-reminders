@@ -103,7 +103,11 @@ function PasteAnnouncement({ now, onApply }: { now: LocalNow; onApply: (dates: {
   )
 }
 
-function NoteField({ value, onValueChange, ...props }: Omit<ComponentProps<"textarea">, "value" | "onChange"> & { value: string; onValueChange: (v: string) => void }) {
+function NoteField({
+  value,
+  onValueChange,
+  ...props
+}: Omit<ComponentProps<"textarea">, "value" | "onChange"> & { value: string; onValueChange: (v: string) => void }) {
   return (
     <Textarea
       {...props}
@@ -134,8 +138,7 @@ export function EventEditor({ group, event, now, onChange, onDelete, focusName }
   const errorList = [...new Set(Object.values(errors))]
   const describedBy = (key: string, ...ids: string[]) => [...ids, errors[key] ? errorsId : ""].filter(Boolean).join(" ") || undefined
 
-  const changeDate = (id: string, patch: Partial<DraftEventDate>) =>
-    onChange({ dates: event.dates.map((d) => (d.id === id ? { ...d, ...patch } : d)) })
+  const changeDate = (id: string, patch: Partial<DraftEventDate>) => onChange({ dates: event.dates.map((d) => (d.id === id ? { ...d, ...patch } : d)) })
 
   const removeDate = (id: string) => {
     const index = event.dates.findIndex((d) => d.id === id)
@@ -213,12 +216,7 @@ export function EventEditor({ group, event, now, onChange, onDelete, focusName }
               />
               <CharCount id={`${countId}-${d.id}`} count={d.note.length} max={MAX_NOTE} />
             </div>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={`刪除 ${d.date || "空白"} 這一天`}
-              onClick={() => removeDate(d.id)}
-            >
+            <Button variant="ghost" size="icon-sm" aria-label={`刪除 ${d.date || "空白"} 這一天`} onClick={() => removeDate(d.id)}>
               <X />
             </Button>
           </div>
@@ -233,7 +231,11 @@ export function EventEditor({ group, event, now, onChange, onDelete, focusName }
       </div>
 
       {errorList.length > 0 ? (
-        <ul id={errorsId} role="alert" className="flex flex-col gap-1 rounded-lg border border-destructive/50 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+        <ul
+          id={errorsId}
+          role="alert"
+          className="flex flex-col gap-1 rounded-lg border border-destructive/50 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+        >
           {errorList.map((e) => (
             <li key={e}>{e}</li>
           ))}
