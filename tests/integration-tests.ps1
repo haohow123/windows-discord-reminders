@@ -16,12 +16,12 @@ $webhookField = '"webhook":"http://127.0.0.1:9/",'
 
 $future = (Get-Date).AddDays(30).ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
 $yesterday = (Get-Date).AddDays(-1).ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
-$threeTimes = '{' + $webhookField + '"groups":[{"name":"g","items":[' +
+$threeTimes = '{' + $webhookField + '"items":[' +
     '{"name":"a","every":"day","time":"20:00"},' +
     '{"name":"b","every":"day","time":"22:00"},' +
     '{"name":"c","every":"day","time":"21:00","end":"' + $future + '"},' +
-    '{"name":"d","every":"day","time":"20:00"}]}]}'
-$onlyNine = '{' + $webhookField + '"groups":[{"name":"g","items":[{"name":"only","every":"day","time":"09:00"}]}]}'
+    '{"name":"d","every":"day","time":"20:00"}]}'
+$onlyNine = '{' + $webhookField + '"items":[{"name":"only","every":"day","time":"09:00"}]}'
 
 function Get-TestTasks {
     try {
@@ -87,7 +87,7 @@ try {
     Test-Case 'all expired creates no tasks' {
         Clear-TestFolder
         Assert-Equal 0 (Invoke-Install -Config $three).Code
-        $exp = New-Json 'expired.json' ('{' + $webhookField + '"groups":[{"name":"g","items":[{"name":"old","every":"day","time":"09:00","end":"' + $yesterday + '"}]}]}')
+        $exp = New-Json 'expired.json' ('{' + $webhookField + '"items":[{"name":"old","every":"day","time":"09:00","end":"' + $yesterday + '"}]}')
         $r = Invoke-Install -Config $exp
         Assert-Equal 0 $r.Code
         Assert-Equal 0 @(Get-TestTasks).Count
@@ -116,17 +116,17 @@ try {
         $inv = [Globalization.CultureInfo]::InvariantCulture
         $past = $nowDt.AddMinutes(-1).ToString('HH:mm', $inv)
         $today = $nowDt.ToString('yyyy-MM-dd', $inv)
-        $cfg = New-Json 'today.json' ('{' + $webhookField + '"groups":[{"name":"g","items":[{"name":"late","every":"day","time":"' + $past + '","end":"' + $today + '"},{"name":"daily","every":"day","time":"' + $past + '"}]}]}')
+        $cfg = New-Json 'today.json' ('{' + $webhookField + '"items":[{"name":"late","every":"day","time":"' + $past + '","end":"' + $today + '"},{"name":"daily","every":"day","time":"' + $past + '"}]}')
         $r = Invoke-Install -Config $cfg -DryRun
         Assert-Equal 0 $r.Code
-        Assert-Match 'g late  已過期' $r.Output
+        Assert-Match '(?m)^late  已過期' $r.Output
         $tomorrow = $nowDt.AddDays(1).ToString('yyyy-MM-dd', $inv)
-        Assert-Match "g daily .*下次：$tomorrow" $r.Output
+        Assert-Match "(?m)^daily .*下次：$tomorrow" $r.Output
     }
 
     Test-Case 'events add their times' {
         Clear-TestFolder
-        $cfg = New-Json 'events.json' ('{' + $webhookField + '"groups":[{"name":"g","items":[],"events":[{"name":"e","time":"07:30","dates":{"2099-01-01":"x"}}]}]}')
+        $cfg = New-Json 'events.json' ('{' + $webhookField + '"items":[],"events":[{"name":"e","time":"07:30","dates":{"2099-01-01":"x"}}]}')
         $r = Invoke-Install -Config $cfg
         Assert-Equal 0 $r.Code
         Assert-Equal '07-30' (Get-TaskNames)
@@ -137,7 +137,7 @@ try {
         if ($nowDt.Hour -eq 0 -and $nowDt.Minute -eq 0) { return }
         Clear-TestFolder
         $today = $nowDt.ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
-        $cfg = New-Json 'evtoday.json' ('{' + $webhookField + '"groups":[{"name":"g","items":[],"events":[{"name":"e","time":"00:00","dates":{"' + $today + '":"x"}}]}]}')
+        $cfg = New-Json 'evtoday.json' ('{' + $webhookField + '"items":[],"events":[{"name":"e","time":"00:00","dates":{"' + $today + '":"x"}}]}')
         $r = Invoke-Install -Config $cfg
         Assert-Equal 0 $r.Code
         Assert-Equal 0 @(Get-TestTasks).Count
@@ -147,7 +147,7 @@ try {
     Test-Case 'invalid json keeps existing tasks' {
         Clear-TestFolder
         Assert-Equal 0 (Invoke-Install -Config $three).Code
-        $bad = New-Json 'bad.json' '{"groups":[{"name":"g","items":[{"name":"n","every":"hourly","time":"25:00"}]}]}'
+        $bad = New-Json 'bad.json' '{"items":[{"name":"n","every":"hourly","time":"25:00"}]}'
         $r = Invoke-Install -Config $bad
         Assert-Equal 1 $r.Code
         Assert-Match '沒有更動任何排程' $r.Output
@@ -226,7 +226,7 @@ try {
         Clear-TestFolder
         Assert-Equal 0 (Invoke-Install -Config $three).Code
         $before = Get-Content -LiteralPath $snapFile -Raw -Encoding UTF8
-        $bad = New-Json 'bad2.json' '{"groups":[{"name":"g","items":[{"name":"n","every":"hourly","time":"25:00"}]}]}'
+        $bad = New-Json 'bad2.json' '{"items":[{"name":"n","every":"hourly","time":"25:00"}]}'
         $r = Invoke-Install -Config $bad
         Assert-Equal 1 $r.Code
         Assert-Equal $before (Get-Content -LiteralPath $snapFile -Raw -Encoding UTF8)
@@ -246,7 +246,7 @@ try {
         Clear-TestFolder
         if (Test-Path -LiteralPath $logFile) { Remove-Item -LiteralPath $logFile -Force }
         $hhmm = (Get-Date).AddMinutes(2).ToString('HH:mm', [Globalization.CultureInfo]::InvariantCulture)
-        $runJson = '{' + $webhookField + '"groups":[{"name":"g","items":[{"name":"run item","every":"day","time":"' + $hhmm + '"}]}]}'
+        $runJson = '{' + $webhookField + '"items":[{"name":"run item","every":"day","time":"' + $hhmm + '"}]}'
         $cfg = New-Json 'run.json' $runJson
         Assert-Equal 0 (Invoke-Install -Config $cfg).Code
         # 弄壞原本的 json，確認排程讀的是快照
@@ -273,7 +273,7 @@ try {
             Start-Sleep -Milliseconds 500
         }
         Assert-Match 'ERROR 發送失敗' $log
-        Assert-Match '【g】' $log
+        Assert-Match '1\. run item' $log
     }
 } finally {
     try { Clear-TestFolder } catch { Write-Host "cleanup failed: $($_.Exception.Message)" }

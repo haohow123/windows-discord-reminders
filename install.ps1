@@ -30,31 +30,29 @@ if ($errors.Count -gt 0) {
 $now = Get-Date
 $inv = [Globalization.CultureInfo]::InvariantCulture
 $times = @()
-foreach ($group in @($config.groups)) {
-    foreach ($item in @($group.items)) {
-        $prefix = "$($group.name) $($item.name)  "
-        $startDay = Get-ReminderStartDay -Item $item -Now $now
-        if ($item.end -and [datetime]::ParseExact([string]$item.end, 'yyyy-MM-dd', $inv) -lt $startDay) {
-            Write-Host ($prefix + "已過期（$($item.end) 結束），不會發")
-            continue
-        }
-        $times += [string]$item.time
-        $next = @(Get-NextReminderDates -Item $item -From $startDay -Count 1)
-        $nextText = if ($next.Count -gt 0) { $next[0].ToString('yyyy-MM-dd', $inv) } else { '無' }
-        Write-Host ($prefix + (Format-ReminderSchedule -Item $item) + "  下次：$nextText")
+foreach ($item in @($config.items)) {
+    $prefix = "$($item.name)  "
+    $startDay = Get-ReminderStartDay -Item $item -Now $now
+    if ($item.end -and [datetime]::ParseExact([string]$item.end, 'yyyy-MM-dd', $inv) -lt $startDay) {
+        Write-Host ($prefix + "已過期（$($item.end) 結束），不會發")
+        continue
     }
-    foreach ($ev in @($group.events | Where-Object { $null -ne $_ })) {
-        $prefix = "$($group.name) $($ev.name)  "
-        $keys = @($ev.dates.PSObject.Properties.Name | Sort-Object)
-        $start = (Get-ReminderStartDay -Item $ev -Now $now).ToString('yyyy-MM-dd', $inv)
-        if ($keys[-1] -lt $start) {
-            Write-Host ($prefix + "已過期（$($keys[-1]) 結束），不會發")
-            continue
-        }
-        $times += [string]$ev.time
-        $next = @($keys | Where-Object { $_ -ge $start })[0]
-        Write-Host ($prefix + "活動 $($ev.time)  下次：$next")
+    $times += [string]$item.time
+    $next = @(Get-NextReminderDates -Item $item -From $startDay -Count 1)
+    $nextText = if ($next.Count -gt 0) { $next[0].ToString('yyyy-MM-dd', $inv) } else { '無' }
+    Write-Host ($prefix + (Format-ReminderSchedule -Item $item) + "  下次：$nextText")
+}
+foreach ($ev in @($config.events | Where-Object { $null -ne $_ })) {
+    $prefix = "$($ev.name)  "
+    $keys = @($ev.dates.PSObject.Properties.Name | Sort-Object)
+    $start = (Get-ReminderStartDay -Item $ev -Now $now).ToString('yyyy-MM-dd', $inv)
+    if ($keys[-1] -lt $start) {
+        Write-Host ($prefix + "已過期（$($keys[-1]) 結束），不會發")
+        continue
     }
+    $times += [string]$ev.time
+    $next = @($keys | Where-Object { $_ -ge $start })[0]
+    Write-Host ($prefix + "活動 $($ev.time)  下次：$next")
 }
 $times = @($times | Sort-Object -Unique)
 $names = @($times | ForEach-Object { Get-ReminderTaskName -Time $_ })

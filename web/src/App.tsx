@@ -19,8 +19,8 @@ const storageOk = canStore()
 
 export function App() {
   const now = useNow()
-  const [state, dispatch] = useReducer(editorReducer, null, () => ({ draft: loadDraft() ?? presetDraft(localNow()), selected: null, newGroupId: null }))
-  const { draft, selected, newGroupId } = state
+  const [state, dispatch] = useReducer(editorReducer, null, () => ({ draft: loadDraft() ?? presetDraft(localNow()), selected: null }))
+  const { draft, selected } = state
 
   useEffect(() => {
     saveDraft(draft)
@@ -70,7 +70,7 @@ export function App() {
       />
 
       <main className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
-        <ReminderList draft={draft} now={now} selected={selected} newGroupId={newGroupId} dispatch={dispatch} />
+        <ReminderList draft={draft} now={now} selected={selected} dispatch={dispatch} />
         <div className="lg:sticky lg:top-4">
           <UpcomingPanel draft={draft} batches={batches} now={now} />
         </div>

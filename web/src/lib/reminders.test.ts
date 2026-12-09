@@ -32,7 +32,7 @@ const errorsOf = (json: string) => {
   const parsed = parseConfigText(json)
   return parsed.errors.length > 0 ? parsed.errors : validateConfig(parsed.value)
 }
-const one = (itemJson: string) => `{"groups":[{"name":"g","items":[${itemJson}]}]}`
+const one = (itemJson: string) => `{"items":[${itemJson}]}`
 const expectMatch = (pattern: RegExp, errors: string[]) =>
   expect(
     errors.some((e) => pattern.test(e)),
@@ -92,44 +92,36 @@ describe("validateConfig（對應 unit-tests.ps1）", () => {
     const a = '{"name":"Boss","every":"day","time":"22:00"}'
     const b = '{"name":"boss","every":"day","time":"22:00"}'
     expect(errorsOf(one(`${a},${b}`))).toEqual([])
-    expect(errorsOf('{"groups":[{"name":"g","items":[]},{"name":"G","items":[]}]}')).toEqual([])
   })
-  it("old format gets migration hint", () => expectMatch(/格式已改成 groups/, errorsOf('{"reminders":[]}')))
-  it("missing groups", () => expectMatch(/設定檔：缺少 groups/, errorsOf("{}")))
-  it("empty groups and empty items pass", () => {
-    expect(errorsOf('{"groups":[]}')).toEqual([])
-    expect(errorsOf('{"groups":[{"name":"g","items":[]}]}')).toEqual([])
+  it("舊格式（groups 或 reminders）請使用者用網頁轉換", () => {
+    for (const j of ['{"reminders":[]}', '{"groups":[]}', '{"Groups":[{"name":"g","items":[]}]}']) {
+      expect(errorsOf(j)).toEqual(["設定檔：reminders.json 是舊格式，請用網頁匯入後重新下載"])
+    }
   })
-  it("group missing items", () => expectMatch(/第 1 個群組：items/, errorsOf('{"groups":[{"name":"g"}]}')))
-  it("duplicate group name", () => {
-    expectMatch(/第 2 個群組：name/, errorsOf('{"groups":[{"name":"g","items":[]},{"name":"g","items":[]}]}'))
-  })
-  it("duplicate item in group", () => {
+  it("缺少 items", () => expect(errorsOf("{}")).toEqual(["設定檔：items 必填"]))
+  it("空的 items 可以", () => expect(errorsOf('{"items":[]}')).toEqual([]))
+  it("duplicate item", () => {
     const i = '{"name":"n","every":"day","time":"22:00"}'
-    expectMatch(/g 第 2 項：name/, errorsOf(one(`${i},${i}`)))
+    expectMatch(/第 2 項：name/, errorsOf(one(`${i},${i}`)))
   })
-  it("same item name in different groups passes", () => {
-    const i = '{"name":"n","every":"day","time":"22:00"}'
-    expect(errorsOf(`{"groups":[{"name":"a","items":[${i}]},{"name":"b","items":[${i}]}]}`)).toEqual([])
-  })
-  it("item error prefix uses group name", () => {
-    expectMatch(/^g 第 1 項：time/, errorsOf(one('{"name":"n","every":"day","time":"25:00"}')))
+  it("item error prefix", () => {
+    expectMatch(/^第 1 項：time/, errorsOf(one('{"name":"n","every":"day","time":"25:00"}')))
   })
   it("names allow punctuation", () => {
     expect(errorsOf(one('{"name":"-Happy: Day?","every":"day","time":"22:00"}'))).toEqual([])
   })
-  it("missing name", () => expectMatch(/g 第 1 項：name/, errorsOf(one('{"every":"day","time":"22:00"}'))))
+  it("missing name", () => expectMatch(/第 1 項：name/, errorsOf(one('{"every":"day","time":"22:00"}'))))
   it("bad time", () => {
     for (const t of ["25:00", "7:05", "07:5"]) {
-      expectMatch(/g 第 1 項：time/, errorsOf(one(`{"name":"n","every":"day","time":"${t}"}`)))
+      expectMatch(/第 1 項：time/, errorsOf(one(`{"name":"n","every":"day","time":"${t}"}`)))
     }
   })
   it("bad weekday", () => {
-    expectMatch(/g 第 1 項：weekday/, errorsOf(one('{"name":"n","every":"week","time":"22:00","weekday":"wednesday"}')))
+    expectMatch(/第 1 項：weekday/, errorsOf(one('{"name":"n","every":"week","time":"22:00","weekday":"wednesday"}')))
   })
   it("bad day", () => {
     for (const d of ["0", "32", '"first"']) {
-      expectMatch(/g 第 1 項：day/, errorsOf(one(`{"name":"n","every":"month","time":"12:00","day":${d}}`)))
+      expectMatch(/第 1 項：day/, errorsOf(one(`{"name":"n","every":"month","time":"12:00","day":${d}}`)))
     }
     for (const d of ['"last"', "31"]) {
       expect(errorsOf(one(`{"name":"n","every":"month","time":"12:00","day":${d}}`))).toEqual([])
@@ -139,20 +131,19 @@ describe("validateConfig（對應 unit-tests.ps1）", () => {
     expectMatch(/weekdays/, errorsOf(one('{"name":"n","every":"week","time":"22:00","weekday":"wed","weekdays":"wed"}')))
   })
   it("field not for this type", () => {
-    expectMatch(/g 第 1 項：weekday/, errorsOf(one('{"name":"n","every":"day","time":"22:00","weekday":"wed"}')))
+    expectMatch(/第 1 項：weekday/, errorsOf(one('{"name":"n","every":"day","time":"22:00","weekday":"wed"}')))
   })
   it("control chars", () => {
     for (const esc of ["\\n", "\\t", "\\r", "\\u0001"]) {
-      expectMatch(/g 第 1 項：name/, errorsOf(one(`{"name":"a${esc}b","every":"day","time":"22:00"}`)))
-      expectMatch(/第 1 個群組：name/, errorsOf(`{"groups":[{"name":"a${esc}b","items":[]}]}`))
+      expectMatch(/第 1 項：name/, errorsOf(one(`{"name":"a${esc}b","every":"day","time":"22:00"}`)))
     }
   })
   it("time with trailing newline rejected", () => {
-    expectMatch(/g 第 1 項：time/, errorsOf(one('{"name":"n","every":"day","time":"22:00\\n"}')))
+    expectMatch(/第 1 項：time/, errorsOf(one('{"name":"n","every":"day","time":"22:00\\n"}')))
   })
   it("interval must be 1..99 integer", () => {
     for (const v of ["0", "100", "1.5", '"2"']) {
-      expectMatch(/g 第 1 項：interval/, errorsOf(one(`{"name":"n","every":"day","time":"22:00","interval":${v},"start":"2026-12-01"}`)))
+      expectMatch(/第 1 項：interval/, errorsOf(one(`{"name":"n","every":"day","time":"22:00","interval":${v},"start":"2026-12-01"}`)))
     }
     for (const v of ["1", "99"]) {
       expect(errorsOf(one(`{"name":"n","every":"day","time":"22:00","interval":${v},"start":"2026-12-01"}`))).toEqual([])
@@ -170,7 +161,7 @@ describe("validateConfig（對應 unit-tests.ps1）", () => {
   it("day/week start format", () => {
     expect(errorsOf(one('{"name":"n","every":"day","time":"12:00","start":"2026-12-03"}'))).toEqual([])
     for (const v of ["2026-12", "2026-02-30"]) {
-      expectMatch(/g 第 1 項：start/, errorsOf(one(`{"name":"n","every":"day","time":"12:00","start":"${v}"}`)))
+      expectMatch(/第 1 項：start/, errorsOf(one(`{"name":"n","every":"day","time":"12:00","start":"${v}"}`)))
     }
   })
   it("end before start rejected", () => {
@@ -184,12 +175,12 @@ describe("validateConfig（對應 unit-tests.ps1）", () => {
   it("error points to the right item", () => {
     const errs = errorsOf(one('{"name":"a","every":"day","time":"22:00"},{"name":"m","every":"day","time":"22:00"},{"name":"x","every":"day","time":"99:99"}'))
     expect(errs.length).toBeGreaterThan(0)
-    for (const e of errs) expect(e).toMatch(/^g 第 3 項/)
+    for (const e of errs) expect(e).toMatch(/^第 3 項/)
   })
   it("bad json", () => expectMatch(/不是有效的 JSON/, errorsOf("{")))
   it("欄位名稱不分大小寫，跟 PowerShell 的 PSCustomObject 一樣", () => {
-    expect(errorsOf('{"Groups":[{"Name":"g","Items":[{"Name":"n","Every":"day","Time":"22:00"}]}]}')).toEqual([])
-    expectMatch(/不是有效的 JSON/, errorsOf('{"groups":[],"Groups":[]}'))
+    expect(errorsOf('{"Items":[{"Name":"n","Every":"day","Time":"22:00"}]}')).toEqual([])
+    expectMatch(/不是有效的 JSON/, errorsOf('{"items":[],"Items":[]}'))
   })
   it("值仍然分大小寫", () => {
     expectMatch(/every/, errorsOf(one('{"name":"n","every":"Day","time":"22:00"}')))
@@ -212,11 +203,11 @@ describe("下次日期", () => {
   })
 })
 
-describe("一個群組一則訊息", () => {
-  it("同一天同一時間、同一個群組的提醒合成一則，照 json 的順序編號", () => {
+describe("同一批提醒一則訊息", () => {
+  it("同一天同一時間的提醒合成一則，照 json 的順序編號", () => {
     const config = JSON.parse(repoFile("reminders.example.json")) as ReminderConfig
     const batch = dueReminders(config, day("2026-12-31"), "20:00")
-    expect(reminderMessages(batch).map((m) => m.text)).toEqual(["【楓之谷】\n1. Happy Day 最後一天\n2. Happy Day硬幣要用光"])
+    expect(reminderMessages(batch).map((m) => m.text)).toEqual(["1. Happy Day 最後一天\n2. Happy Day硬幣要用光"])
     expect(dueReminders(config, day("2026-12-31"), "21:00").map((r) => r.name)).toEqual(["冬季活動每日"])
   })
 })
@@ -231,17 +222,10 @@ describe("format-cases.json（跟 PowerShell 共用）", () => {
   it.each(cases.map((c) => [c.label, c] as const))("%s", (_, c) => {
     expect(reminderMessages(c.reminders)).toEqual(c.messages.map((m) => ({ text: m.message, roles: m.roles })))
   })
-  it("dueReminders 帶群組的 role，沒設就沒有這個欄位", () => {
-    const config: ReminderConfig = {
-      groups: [
-        { name: "A", role: "111111111111111111", items: [{ name: "a1", every: "day", time: "20:00" }] },
-        { name: "B", items: [{ name: "b1", every: "day", time: "20:00" }] },
-      ],
-    }
-    expect(dueReminders(config, day("2026-12-30"), "20:00")).toEqual([
-      { group: "A", name: "a1", role: "111111111111111111" },
-      { group: "B", name: "b1" },
-    ])
+  it("dueReminders 帶設定檔的 role，沒設就沒有這個欄位", () => {
+    const items: ReminderConfig["items"] = [{ name: "a1", every: "day", time: "20:00" }]
+    expect(dueReminders({ role: "111111111111111111", items }, day("2026-12-30"), "20:00")).toEqual([{ name: "a1", role: "111111111111111111" }])
+    expect(dueReminders({ items }, day("2026-12-30"), "20:00")).toEqual([{ name: "a1" }])
   })
 })
 
@@ -261,21 +245,21 @@ describe("batch-cases.json（跟 PowerShell 共用）", () => {
 
 describe("跟 PowerShell 5.1 的 ConvertFrom-Json 一致", () => {
   it("2.0、15.0、1e1 這種寫法不算整數", () => {
-    expectMatch(/g 第 1 項：interval/, errorsOf(one('{"name":"n","every":"day","time":"22:00","interval":2.0,"start":"2026-12-01"}')))
-    expectMatch(/g 第 1 項：day/, errorsOf(one('{"name":"n","every":"month","time":"22:00","day":15.0}')))
-    expectMatch(/g 第 1 項：interval/, errorsOf(one('{"name":"n","every":"day","time":"22:00","interval":1e1,"start":"2026-12-01"}')))
+    expectMatch(/第 1 項：interval/, errorsOf(one('{"name":"n","every":"day","time":"22:00","interval":2.0,"start":"2026-12-01"}')))
+    expectMatch(/第 1 項：day/, errorsOf(one('{"name":"n","every":"month","time":"22:00","day":15.0}')))
+    expectMatch(/第 1 項：interval/, errorsOf(one('{"name":"n","every":"day","time":"22:00","interval":1e1,"start":"2026-12-01"}')))
     expect(errorsOf(one('{"name":"n","every":"day","time":"22:00","interval":2,"start":"2026-12-01"}'))).toEqual([])
   })
   it("錯誤訊息裡的欄位名稱保留原本的大小寫", () => {
-    expect(errorsOf(one('{"Name":"n","every":"day","time":"22:00","Foo":1}'))).toEqual(["g 第 1 項：Foo 不是允許的欄位"])
+    expect(errorsOf(one('{"Name":"n","every":"day","time":"22:00","Foo":1}'))).toEqual(["第 1 項：Foo 不是允許的欄位"])
   })
   it("__proto__ 也算不允許的欄位", () => {
-    expect(errorsOf('{"groups":[],"__proto__":1}')).toEqual(["設定檔：__proto__ 不是允許的欄位"])
+    expect(errorsOf('{"items":[],"__proto__":1}')).toEqual(["設定檔：__proto__ 不是允許的欄位"])
   })
-  it("只有一個元素的陣列會被拆開；空陣列仍然是錯的，多個物件的陣列提示要包一層 groups", () => {
-    expect(errorsOf('[{"groups":[]}]')).toEqual([])
+  it("只有一個元素的陣列會被拆開；空陣列和多個元素的陣列仍然是錯的", () => {
+    expect(errorsOf('[{"items":[]}]')).toEqual([])
     expectMatch(/最上層必須是物件/, errorsOf("[]"))
-    expectMatch(/最外層要寫成/, errorsOf('[{"groups":[]},{"groups":[]}]'))
+    expectMatch(/最上層必須是物件/, errorsOf('[{"items":[]},{"items":[]}]'))
   })
 })
 
@@ -293,12 +277,12 @@ describe("瀏覽器不支援讀數字原文時的備用做法", () => {
   })
   it("字串裡的數字、跳脫的引號、負數和指數都不受影響", () => {
     const quote = String.fromCharCode(92) + '"'
-    const json = `{"groups":[{"name":"g 2.0 ${quote}1e5${quote}","items":[{"name":"x","every":"day","time":"20:00","interval":1}]}],"extra":-1.5e3}`
+    const json = `{"items":[{"name":"g 2.0 ${quote}1e5${quote}","every":"day","time":"20:00","interval":1}],"extra":-1.5e3}`
     const { withSource, fallback } = both(json)
     expect(fallback).toEqual(withSource)
     expect(fallback).toEqual(["設定檔：extra 不是允許的欄位"])
-    const parsed = parseConfigText(json, { sourceText: false }).value as { groups: { name: string }[] }
-    expect(parsed.groups[0]!.name).toBe('g 2.0 "1e5"')
+    const parsed = parseConfigText(json, { sourceText: false }).value as { items: { name: string }[] }
+    expect(parsed.items[0]!.name).toBe('g 2.0 "1e5"')
   })
   it("reminders.example.json 用兩種做法結果一樣", () => {
     const example = repoFile("reminders.example.json")
@@ -307,7 +291,7 @@ describe("瀏覽器不支援讀數字原文時的備用做法", () => {
 })
 
 describe("檔案編碼", () => {
-  const json = '{"groups":[{"name":"楓之谷","items":[]}]}'
+  const json = '{"items":[{"name":"楓之谷","every":"day","time":"22:00"}]}'
   const utf16 = (text: string, littleEndian: boolean) => {
     const bytes = [littleEndian ? 0xff : 0xfe, littleEndian ? 0xfe : 0xff]
     for (const ch of text) {
