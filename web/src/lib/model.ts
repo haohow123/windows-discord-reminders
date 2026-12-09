@@ -27,7 +27,7 @@ import {
   type ReminderItem,
   type Weekday,
 } from "./reminders"
-import preset from "./preset.json"
+import preset from "./preset.json" with { type: "json" }
 
 export interface DraftItem {
   id: string
@@ -474,7 +474,7 @@ export function upcomingEvents(draft: Draft, now: LocalNow, days = 7): UpcomingE
     .toSorted((a, b) => (a.dates[0]!.date + a.time).localeCompare(b.dates[0]!.date + b.time))
 }
 
-const STORAGE_KEY = "windows-discord-reminders:draft:v1"
+export const STORAGE_KEY = "windows-discord-reminders:draft:v1"
 
 const isString = (v: unknown): v is string => typeof v === "string"
 
