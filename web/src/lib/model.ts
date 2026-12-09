@@ -515,6 +515,16 @@ export function loadDraft(): Draft | null {
   }
 }
 
+export function canStore(): boolean {
+  try {
+    localStorage.setItem(`${STORAGE_KEY}:probe`, "")
+    localStorage.removeItem(`${STORAGE_KEY}:probe`)
+    return true
+  } catch {
+    return false
+  }
+}
+
 export function saveDraft(draft: Draft): boolean {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(draft))
