@@ -136,7 +136,6 @@ export function toItem(d: DraftItem): ReminderItem {
   return {
     name: trimName(d.name),
     every: d.every,
-    // 不是整數的輸入給 NaN，讓 validateConfig 報出跟 install.ps1 一樣的錯誤
     interval: /^\d+$/.test(d.interval) ? Number(d.interval) : Number.NaN,
     ...(d.every === "week" ? { weekday: d.weekday } : {}),
     ...(d.every === "month" ? { day: d.day } : {}),
