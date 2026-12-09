@@ -21,6 +21,7 @@ import { CONTROL_CHARS, isBlank, MAX_GROUP_NAME, type LocalNow } from "@/lib/rem
 import { ItemEditor } from "./Editor"
 import { CharCount } from "./CharCount"
 import { EventEditor } from "./EventEditor"
+import { isImeEnter } from "./oneLine"
 import { Panel } from "./Panel"
 
 export interface Selection {
@@ -126,9 +127,7 @@ function GroupName({
           onKeyDown={(e) => {
             if (e.key === "Enter") {
               e.preventDefault()
-              // oxlint-disable-next-line typescript/no-deprecated -- 注音、倉頡選字時的 Enter 不算儲存（Safari 要靠 keyCode 229 判斷）
-              if (e.nativeEvent.isComposing || e.keyCode === 229) return
-              finish(true, true)
+              if (!isImeEnter(e)) finish(true, true)
             } else if (e.key === "Escape") {
               e.preventDefault()
               cancelled.current = true

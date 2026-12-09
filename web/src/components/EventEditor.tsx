@@ -1,25 +1,17 @@
-import { useEffect, useId, useRef, useState, type ComponentProps } from "react"
-import { ClipboardPaste, Plus, Trash2, X } from "lucide-react"
+import { useId, useState, type ComponentProps } from "react"
+import { ClipboardPaste, Plus, X } from "lucide-react"
 import { cn } from "cn"
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { eventErrors, newId, parseAnnouncement, shortDate, type DraftEvent, type DraftEventDate, type DraftGroup } from "@/lib/model"
-import { MAX_NAME, MAX_NOTE, formatDate, parseDate, trimName, type LocalNow } from "@/lib/reminders"
+import { MAX_NOTE, formatDate, parseDate, type LocalNow } from "@/lib/reminders"
 import { CharCount } from "./CharCount"
+import { DeleteButton } from "./DeleteButton"
 import { TimeSelect } from "./Editor"
+import { ErrorList } from "./ErrorBox"
+import { NameField } from "./NameField"
 import { blockEnter, joinLines } from "./oneLine"
 
 interface Props {
@@ -125,17 +117,10 @@ function NoteField({
 }
 
 export function EventEditor({ group, event, now, onChange, onDelete, focusName }: Props) {
-  const nameId = useId()
-  const nameRef = useRef<HTMLTextAreaElement>(null)
-  useEffect(() => {
-    if (focusName) nameRef.current?.select()
-  }, [focusName, nameRef])
   const errorsId = useId()
-  const countId = useId()
-  const [confirmDelete, setConfirmDelete] = useState(false)
+  const noteCountId = useId()
 
   const errors = eventErrors(event, group)
-  const errorList = [...new Set(Object.values(errors))]
   const describedBy = (key: string, ...ids: string[]) => [...ids, errors[key] ? errorsId : ""].filter(Boolean).join(" ") || undefined
 
   const changeDate = (id: string, patch: Partial<DraftEventDate>) => onChange({ dates: event.dates.map((d) => (d.id === id ? { ...d, ...patch } : d)) })
@@ -155,35 +140,17 @@ export function EventEditor({ group, event, now, onChange, onDelete, focusName }
 
   return (
     <section aria-label="編輯活動" className="flex flex-col gap-4 rounded-lg border border-rim bg-ink/60 p-4">
-      <div className="flex flex-col gap-1">
-        <div className="flex items-baseline justify-between gap-2">
-          <label htmlFor={nameId} className="text-sm text-text-dim">
-            活動名稱
-          </label>
-          <CharCount id={countId} count={trimName(event.name).length} max={MAX_NAME} />
-        </div>
-        <div className="flex min-w-0 flex-1 items-baseline text-lg font-bold">
-          <span className="max-w-[45%] min-w-0 shrink-0 truncate text-gold" aria-hidden>
-            【{group.name || "群組"}】
-          </span>
-          <textarea
-            id={nameId}
-            ref={nameRef}
-            rows={1}
-            enterKeyHint="done"
-            value={event.name}
-            onChange={(e) => onChange({ name: joinLines(e.target.value, " ") })}
-            onKeyDown={blockEnter}
-            aria-invalid={Boolean(errors.name) || undefined}
-            aria-describedby={describedBy("name", countId)}
-            name="event-name"
-            autoComplete="off"
-            spellCheck={false}
-            placeholder="例如 星期天楓之谷…"
-            className="min-w-0 flex-1 resize-none overflow-hidden [field-sizing:content] border-b-2 border-dashed border-rim-bright bg-transparent pb-0.5 outline-none placeholder:text-text-dim focus:border-gold aria-invalid:border-destructive"
-          />
-        </div>
-      </div>
+      <NameField
+        label="活動名稱"
+        name="event-name"
+        placeholder="例如 星期天楓之谷…"
+        groupName={group.name}
+        value={event.name}
+        onChange={(name) => onChange({ name })}
+        invalid={Boolean(errors.name)}
+        errorsId={errorsId}
+        focus={focusName}
+      />
 
       <div className="flex flex-wrap items-center gap-2 text-lg">
         <span>每個活動日的</span>
@@ -212,9 +179,9 @@ export function EventEditor({ group, event, now, onChange, onDelete, focusName }
                 value={d.note}
                 onValueChange={(note) => changeDate(d.id, { note })}
                 aria-invalid={Boolean(errors[`note:${d.id}`]) || undefined}
-                aria-describedby={describedBy(`note:${d.id}`, `${countId}-${d.id}`)}
+                aria-describedby={describedBy(`note:${d.id}`, `${noteCountId}-${d.id}`)}
               />
-              <CharCount id={`${countId}-${d.id}`} count={d.note.length} max={MAX_NOTE} />
+              <CharCount id={`${noteCountId}-${d.id}`} count={d.note.length} max={MAX_NOTE} />
             </div>
             <Button variant="ghost" size="icon-sm" aria-label={`刪除 ${d.date || "空白"} 這一天`} onClick={() => removeDate(d.id)}>
               <X />
@@ -230,43 +197,10 @@ export function EventEditor({ group, event, now, onChange, onDelete, focusName }
         </div>
       </div>
 
-      {errorList.length > 0 ? (
-        <ul
-          id={errorsId}
-          role="alert"
-          className="flex flex-col gap-1 rounded-lg border border-destructive/50 bg-destructive/10 px-3 py-2 text-sm text-destructive"
-        >
-          {errorList.map((e) => (
-            <li key={e}>{e}</li>
-          ))}
-        </ul>
-      ) : null}
+      <ErrorList id={errorsId} errors={[...new Set(Object.values(errors))]} />
 
       <div className="flex flex-wrap items-center gap-2 border-t border-rim/60 pt-3">
-        <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
-          <AlertDialogTrigger render={<Button size="sm" className="bg-danger-solid text-white hover:bg-danger-solid/85" />}>
-            <Trash2 data-icon="inline-start" />
-            刪除
-          </AlertDialogTrigger>
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle className="[overflow-wrap:anywhere]">刪除「{event.name || "（未命名）"}」？</AlertDialogTitle>
-              <AlertDialogDescription>刪除後沒辦法復原，也不會再寫進 reminders.json。</AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel>取消</AlertDialogCancel>
-              <AlertDialogAction
-                className="bg-danger-solid text-white hover:bg-danger-solid/85"
-                onClick={() => {
-                  setConfirmDelete(false)
-                  onDelete()
-                }}
-              >
-                刪除
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
+        <DeleteButton name={event.name} onDelete={onDelete} />
       </div>
     </section>
   )
