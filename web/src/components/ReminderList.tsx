@@ -241,8 +241,8 @@ function Rows({
       className="gap-1"
       value={selected?.groupId === groupId ? [selected.itemId] : []}
       onValueChange={(value) => {
-        const itemId = value[value.length - 1] as string | undefined
-        onSelect(itemId ? { groupId, itemId } : null)
+        const itemId: unknown = value.at(-1)
+        onSelect(typeof itemId === "string" && itemId ? { groupId, itemId } : null)
       }}
     >
       {children}
