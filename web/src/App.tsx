@@ -200,7 +200,7 @@ export function App() {
           onChangeGroupRole={(id, role) => updateGroups((gs) => gs.map((g) => (g.id === id ? { ...g, role } : g)))}
         />
         <div className="lg:sticky lg:top-4">
-          <UpcomingPanel batches={batches} now={now} />
+          <UpcomingPanel draft={draft} batches={batches} now={now} />
         </div>
       </main>
     </div>

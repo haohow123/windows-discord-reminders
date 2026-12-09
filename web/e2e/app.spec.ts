@@ -46,7 +46,8 @@ const items = (page: Page) => list(page).locator("[data-item-id]")
 // 另一列的收起動畫還在播時，畫面上會短暫有兩個編輯區
 const editor = (page: Page) => page.locator("[data-item-id][data-open]").getByRole("region", { name: "編輯提醒" })
 const upcoming = (page: Page) => page.getByRole("region", { name: "接下來 7 天" })
-const batches = (page: Page) => upcoming(page).getByRole("list").first().locator(":scope > li")
+const batches = (page: Page) => upcoming(page).getByRole("list", { name: "提醒", exact: true }).locator(":scope > li")
+const eventCards = (page: Page) => upcoming(page).getByRole("list", { name: "活動", exact: true }).locator(":scope > li")
 // 只比對列名，別列的「同一則訊息還會有」也會出現同樣的名稱
 const row = (page: Page, name: string) => items(page).filter({ has: page.locator("[data-row-name]", { hasText: new RegExp(`^${name}`) }) })
 // 展開動畫還在跑時按下的按鈕會移位，click 會落到外層；等動畫播完再往下操作
@@ -923,7 +924,7 @@ const downloaded = async (page: Page) => {
   return JSON.parse(readFileSync(await (await promise).path(), "utf8"))
 }
 
-test("新增活動：填名稱、時間、兩個日期和內容，預覽在同一時間排第一並顯示內容", async ({ page }, info) => {
+test("新增活動：填名稱、時間、兩個日期和內容，預覽上方多一張活動卡列出每天的內容，提醒的時間軸不列活動", async ({ page }, info) => {
   await addEvent(page)
   await eventEditor(page).getByRole("textbox", { name: "活動名稱" }).fill("雙倍活動")
   await setTime(eventEditor(page), "活動時間", "22:00")
@@ -938,8 +939,11 @@ test("新增活動：填名稱、時間、兩個日期和內容，預覽在同�
   await expect(newEventRow(page)).toContainText("活動 22:00 · 2 天")
   await expect(list(page).getByRole("heading", { name: /^(活動|提醒)$/ })).toHaveText(["活動", "提醒"])
   await expect(list(page).locator("[data-event-id], [data-item-id]").first()).toHaveAttribute("data-event-id")
-  const batch = batches(page).filter({ hasText: "明天 12/02（三） 22:00" })
-  await expect(batch.getByRole("listitem").first()).toHaveText("雙倍活動：經驗值3倍")
+  await expect(eventCards(page)).toHaveCount(1)
+  await expect(eventCards(page).getByRole("paragraph")).toHaveText("【楓之谷】雙倍活動22:00 發送")
+  await expect(eventCards(page).getByRole("term")).toHaveText(["明天 12/02（三）", "12/09（三）"])
+  await expect(eventCards(page).getByRole("definition")).toHaveText(["經驗值3倍", "掉寶2倍"])
+  await expect(batches(page).filter({ hasText: "雙倍活動" })).toHaveCount(0)
   await expect(list(page).locator("[data-item-id]")).toHaveCount(presetCount)
 
   await page.screenshot({ path: info.outputPath("event-home.png"), fullPage: true })
@@ -968,6 +972,23 @@ test("活動日期空白或重複：欄位旁說明、不能下載，步驟 3 �
   await expect(eventEditor(page).getByLabel("第 1 天的日期")).toBeFocused()
   await eventEditor(page).getByRole("button", { name: "刪除 2026-12-08 這一天" }).click()
   await expect(eventEditor(page).getByRole("button", { name: "新增日期" })).toBeFocused()
+})
+
+test("使用者的截圖：12/10 時星期天楓之谷的卡片列出 12/13 起每個星期天，時間軸不再有只有活動的 12/13 00:00", async ({ page }, info) => {
+  await page.clock.setFixedTime(new Date("2026-12-10T21:30:00+08:00"))
+  await page.reload()
+  const card = eventCards(page).filter({ hasText: "星期天楓之谷" })
+  await expect(eventCards(page)).toHaveCount(1)
+  await expect(card.getByRole("term")).toHaveText(["12/13（日）", "12/20（日）", "12/27（日）", "1/03（日）", "1/10（日）"])
+  await expect(card.getByRole("definition").first()).toHaveText("寶藏獵人經驗值3倍、菁英怪物召喚3倍、發送挑戰者幸運箱10個(每個帳號1次)")
+  await expect(batches(page).first()).toContainText("今天 12/10（四） 22:00")
+  await expect(batches(page).filter({ hasText: "12/13（日） 00:00" })).toHaveCount(0)
+  await expect(batches(page).filter({ hasText: "星期天楓之谷" })).toHaveCount(0)
+  await page.screenshot({ path: info.outputPath("event-cards.png"), fullPage: true })
+
+  await page.clock.setFixedTime(new Date("2026-12-20T23:00:00+08:00"))
+  await page.reload()
+  await expect(card.getByRole("term")).toHaveText(["今天 12/20（日）", "12/27（日）", "1/03（日）", "1/10（日）"])
 })
 
 test("下載的 reminders.json：活動寫在 events，dates 依日期排序", async ({ page }) => {

@@ -65,14 +65,25 @@
     ]
   },
   {
-    "label": "a note follows the name after a full-width colon, an empty note does not",
+    "label": "an event is its own message: the group and event name, then each date and its content; an empty content leaves only the date",
     "reminders": [
-      { "group": "楓之谷", "name": "活動", "note": "經驗值3倍" },
-      { "group": "楓之谷", "name": "空內容", "note": "" },
-      { "group": "楓之谷", "name": "提醒" }
+      { "group": "楓之谷", "name": "活動", "dates": [{ "date": "2026-12-13", "note": "經驗值3倍" }, { "date": "2026-12-20", "note": "" }, { "date": "2027-01-03", "note": "掉寶2倍" }] }
     ],
     "messages": [
-      { "roles": [], "message": "【楓之谷】\n1. 活動：經驗值3倍\n2. 空內容\n3. 提醒" }
+      { "roles": [], "message": "【楓之谷】活動\n12/13\n經驗值3倍\n12/20\n1/3\n掉寶2倍" }
+    ]
+  },
+  {
+    "label": "events come before their group's checklist, each in its own message with the group's role",
+    "reminders": [
+      { "group": "楓之谷", "name": "活動A", "role": "111111111111111111", "dates": [{ "date": "2026-12-13", "note": "甲" }] },
+      { "group": "楓之谷", "name": "活動B", "role": "111111111111111111", "dates": [{ "date": "2026-12-13", "note": "乙" }] },
+      { "group": "楓之谷", "name": "每日", "role": "111111111111111111" }
+    ],
+    "messages": [
+      { "roles": ["111111111111111111"], "message": "<@&111111111111111111>\n【楓之谷】活動A\n12/13\n甲" },
+      { "roles": ["111111111111111111"], "message": "<@&111111111111111111>\n【楓之谷】活動B\n12/13\n乙" },
+      { "roles": ["111111111111111111"], "message": "<@&111111111111111111>\n【楓之谷】\n1. 每日" }
     ]
   },
   {
