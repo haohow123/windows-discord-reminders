@@ -657,7 +657,7 @@ test("手機寬 320：身分組欄位不會撐破頁面", async ({ page }, info)
 })
 
 const webhookHelp =
-  "頻道設定 → 整合 → Webhook → 新 Webhook → 複製 Webhook 網址（https://discord.com/api/webhooks/ 開頭，不是頻道連結）。這個網址會寫進 reminders.json，不要把檔案傳給別人或貼到公開的地方。"
+  "不填的話，到時間會在這台電腦跳 Windows 通知。要發到 Discord：頻道設定 → 整合 → Webhook → 新 Webhook → 複製 Webhook 網址（https://discord.com/api/webhooks/ 開頭，不是頻道連結）。這個網址會寫進 reminders.json，不要把檔案傳給別人或貼到公開的地方。"
 const configWith = (extra: object) => ({
   ...extra,
   items: [{ name: "每日任務", every: "day", interval: 1, time: "22:00" }],
@@ -684,17 +684,25 @@ test("Webhook 欄位：預設遮住，按「顯示」才看得到，欄位帶著
   await expect(field).toHaveAttribute("type", "password")
 })
 
-test("Webhook 欄位：沒填就不能下載，欄位下面說明在哪裡複製網址", async ({ page }) => {
+test("Webhook 欄位：選填，沒填也能下載，下載的 JSON 沒有 webhook；欄位下面說明不填會跳 Windows 通知", async ({ page }) => {
   const field = webhookField(page)
-  await expect(downloadButton(page)).toBeDisabled()
-  await expect(field).toHaveAttribute("aria-invalid", "true")
-  const [errorId, helpId] = (await field.getAttribute("aria-describedby"))!.split(" ")
-  await expect(page.locator(`[id="${errorId}"]`)).toHaveText("還沒填 Discord Webhook 網址，填好才能下載。")
-  await expect(page.locator(`[id="${helpId}"]`)).toHaveText(webhookHelp)
-  await fillWebhook(page)
+  await expect(page.getByText("Discord Webhook 網址（選填）")).toBeVisible()
   await expect(field).not.toHaveAttribute("aria-invalid", "true")
-  await expect(downloadButton(page)).toBeEnabled()
-  await expect(flow(page).getByText("還沒填 Discord Webhook 網址")).toHaveCount(0)
+  await expect(field).toHaveAttribute("aria-describedby", /^\S+-help$/)
+  const helpId = (await field.getAttribute("aria-describedby"))!
+  await expect(page.locator(`[id="${helpId}"]`)).toHaveText(webhookHelp)
+  const downloadPromise = page.waitForEvent("download")
+  await downloadButton(page).click()
+  const json = JSON.parse(readFileSync(await (await downloadPromise).path(), "utf8"))
+  expect(json).toEqual(fixture)
+  expect(json).not.toHaveProperty("webhook")
+})
+
+test("複製 JSON：沒填 Webhook 就不用確認，直接複製", async ({ page }) => {
+  await copyButton(page).click()
+  await expect(flow(page)).toContainText("已複製 JSON。")
+  await expect(copyWarning(page)).toHaveCount(0)
+  expect(JSON.parse(await page.evaluate(() => navigator.clipboard.readText()))).toEqual(fixture)
 })
 
 test("Webhook 格式不對：顯示說明、不能下載、欄位標成錯誤，說明在錯誤後面", async ({ page }) => {
@@ -1064,7 +1072,6 @@ const copyButton = (page: Page) => flow(page).getByRole("button", { name: "複�
 const copyWarning = (page: Page) => page.getByRole("alertdialog", { name: "複製的內容包含 Webhook 網址" })
 
 test("複製 JSON：第一次先確認含 Webhook；剪貼簿內容跟下載的檔案一樣", async ({ page }, info) => {
-  await expect(copyButton(page)).toBeDisabled()
   await fillWebhook(page)
 
   await copyButton(page).click()

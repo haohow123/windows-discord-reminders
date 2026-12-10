@@ -1,6 +1,6 @@
 # windows-discord-reminders
 
-用 Windows 工作排程器定時發提醒到 Discord 頻道，例如遊戲的每日、每週、每月重置。同一時間到期的提醒合成一則訊息，每項一行並編號（`1. 每日任務`），可以在訊息上按 1️⃣ 2️⃣ 這類數字表情當作打勾清單。活動另外發一則，列出今天和之後每個活動日的內容，方便提早準備。可以 tag 一個 Discord 身分組；工具本身不記錄是否完成。
+用 Windows 工作排程器定時發提醒到 Discord 頻道，例如遊戲的每日、每週、每月重置。沒有 Discord Webhook 的話，改成在這台電腦跳 Windows 通知。同一時間到期的提醒合成一則訊息，每項一行並編號（`1. 每日任務`），可以在訊息上按 1️⃣ 2️⃣ 這類數字表情當作打勾清單。活動另外發一則，列出今天和之後每個活動日的內容，方便提早準備。可以 tag 一個 Discord 身分組；工具本身不記錄是否完成。
 
 ## 需求
 
@@ -14,11 +14,11 @@ Windows 10/11。不用裝任何東西，只用內建的 Windows PowerShell，不
 
 ### 提醒清單：`reminders.json`
 
-**不想手寫 json**：用網頁 <https://haohow123.github.io/windows-discord-reminders/> 新增、修改提醒，在步驟 3 填 Discord Webhook 網址後下載 `reminders.json`，放進這個資料夾。網頁預先放了新楓之谷的重置項目，也可以匯入現有的 `reminders.json` 修改。這份預設清單也放在 <https://haohow123.github.io/windows-discord-reminders/preset.json>，只有提醒和活動，沒有 webhook 和身分組。資料只存在你的瀏覽器裡，不會上傳。網頁的檢查規則跟 `install.ps1` 相同（網頁只接受標準 JSON）。網頁上的提醒依「每天、週一…週日、每月」分段，段裡依時間排；這只是顯示順序，`reminders.json` 和 Discord 訊息裡的順序照原本的不變。
+**不想手寫 json**：用網頁 <https://haohow123.github.io/windows-discord-reminders/> 新增、修改提醒，在步驟 3 填 Discord Webhook 網址（選填）後下載 `reminders.json`，放進這個資料夾。網頁預先放了新楓之谷的重置項目，也可以匯入現有的 `reminders.json` 修改。這份預設清單也放在 <https://haohow123.github.io/windows-discord-reminders/preset.json>，只有提醒和活動，沒有 webhook 和身分組。資料只存在你的瀏覽器裡，不會上傳。網頁的檢查規則跟 `install.ps1` 相同（網頁只接受標準 JSON）。網頁上的提醒依「每天、週一…週日、每月」分段，段裡依時間排；這只是顯示順序，`reminders.json` 和 Discord 訊息裡的順序照原本的不變。
 
-手寫的話，複製 `reminders.example.json` 成 `reminders.json` 再修改。最上層有 `webhook`、選填的 `role` 和 `items`（提醒陣列）。提醒的 `name` 不能重複。`role` 是 Discord 身分組 ID，填了就會在每則訊息最上面 tag 這個身分組。
+手寫的話，複製 `reminders.example.json` 成 `reminders.json` 再修改。最上層有選填的 `webhook`、選填的 `role` 和 `items`（提醒陣列）。提醒的 `name` 不能重複。`role` 是 Discord 身分組 ID，填了就會在每則訊息最上面 tag 這個身分組。
 
-- `webhook` 是 Discord Webhook 網址，寫在最上層，`install.ps1` 需要它。取得方式：頻道設定 → 整合 → Webhook → 複製網址。網址是 `https://discord.com/api/webhooks/` 開頭；頻道連結（`https://discord.com/channels/…`）不能用，`install.ps1` 會報錯。`reminders.json` 已被 `.gitignore` 排除；裡面有這個網址，不要傳給別人，也不要貼到公開的地方。
+- `webhook` 是 Discord Webhook 網址，寫在最上層。有填就發到那個頻道；沒有 `webhook` 這個欄位的話，到時間會在這台電腦跳 Windows 通知（內容跟 Discord 訊息一樣，但不 tag 身分組）。取得方式：頻道設定 → 整合 → Webhook → 複製網址。網址是 `https://discord.com/api/webhooks/` 開頭；頻道連結（`https://discord.com/channels/…`）不能用，`install.ps1` 會報錯。`reminders.json` 已被 `.gitignore` 排除；裡面有這個網址，不要傳給別人，也不要貼到公開的地方。
 - `role` 是 17 到 20 位數字，**一定要加引號**寫成字串，例如 `"123456789012345678"`。不加引號的話數字太大會讀錯，檢查時會直接報錯。
 - 查 ID：Discord 設定 → 進階 → 開發者模式打開；再到伺服器設定 → 身分組 → 身分組右邊的 ⋯ → 複製身分組 ID。
 
@@ -107,27 +107,28 @@ Windows 10/11。不用裝任何東西，只用內建的 Windows PowerShell，不
 
 ```
 powershell -ExecutionPolicy Bypass -File install.ps1            # 依 reminders.json 建立排程
-powershell -ExecutionPolicy Bypass -File install.ps1 -DryRun    # 只列出每個提醒的下次日期和會建立的排程，不更動任何東西、不需要 webhook
-powershell -ExecutionPolicy Bypass -File send.ps1 -Test         # 發一則測試訊息到已安裝設定的 webhook
+powershell -ExecutionPolicy Bypass -File install.ps1 -DryRun    # 只列出每個提醒的下次日期和會建立的排程，不更動任何東西
+powershell -ExecutionPolicy Bypass -File send.ps1 -Test         # 發一則測試訊息到已安裝設定的 webhook；沒有 webhook 就跳一則 Windows 通知
 powershell -ExecutionPolicy Bypass -File send.ps1 -Time 20:00 -Date 2026-12-31   # 手動補發某天某時間的提醒（會真的發出；要預覽下次日期請用 install.ps1 -DryRun）
 powershell -ExecutionPolicy Bypass -File uninstall.ps1          # 刪除所有提醒排程
 ```
 
-- `send.ps1 -Test` 會真的發一則 `【測試】reminders 連線正常` 到頻道。
-- `send.ps1 -Time 20:00 -Date 2026-12-31` 會**真的發到 Discord**：把 12/31 的 20:00 到期的活動各發一則、提醒合成一則發出。沒有任何提醒到期就什麼都不發。
-- `install.ps1` 每次都會先清掉資料夾裡舊的排程再依 json 重建。json 有錯或沒有 `webhook` 時會印出錯誤並結束（exit code 1），原本的排程不動。
+- `send.ps1 -Test` 會真的發一則 `【測試】reminders 連線正常` 到頻道；沒有 webhook 時跳一則 `【測試】reminders 通知正常` 的 Windows 通知。
+- `send.ps1 -Time 20:00 -Date 2026-12-31` 會**真的發到 Discord**（沒有 webhook 時是跳 Windows 通知）：把 12/31 的 20:00 到期的活動各發一則、提醒合成一則發出。沒有任何提醒到期就什麼都不發。
+- `install.ps1` 每次都會先清掉資料夾裡舊的排程再依 json 重建。json 有錯時會印出錯誤並結束（exit code 1），原本的排程不動。沒有 `webhook` 時會印出 `沒有 webhook：到時間會在這台電腦跳 Windows 通知，不會發到 Discord。`，照樣建立排程。
+- Windows 通知的標題是 `20:00 提醒` 這種格式，通知上的程式名稱會顯示 Windows PowerShell。一則通知最多顯示 4 行，超過的會拆成好幾則，標題加上 `（1/2）` 這種編號。
 - 排程是「每個提醒時間一個」，不是每個提醒一個：所有還沒過期的提醒，時間去掉重複後各建一個每天執行的排程。排程到點時由 `send.ps1` 判斷今天有哪些提醒到期，沒有就不發。
 - 排程放在工作排程器的 `\windows-discord-reminders\` 資料夾，可以用「工作排程器」（`taskschd.msc`）查看。排程名稱格式是 `HH-mm`，例如 `20-00`。
 - 排程以目前登入的使用者身分執行，不存密碼。
 
 ## 注意事項
 
-- **改了 `reminders.json` 要重跑 `install.ps1`**，排程不會自動更新。排程讀的是安裝時驗證過的快照 `reminders.installed.json`（與腳本同一個資料夾，不進 git），不是 `reminders.json` 本身，所以 json 寫錯會在安裝時就發現，不會等到時間到才默默不發。`webhook` 也是從快照讀的，換了網址要重跑 `install.ps1`，`send.ps1 -Test` 才會發到新的頻道。快照裡找不到 `webhook` 時，`send.ps1` 只會在 `reminders.log` 記一行 `ERROR 找不到 webhook（請重新執行 install.ps1）`。
+- **改了 `reminders.json` 要重跑 `install.ps1`**，排程不會自動更新。排程讀的是安裝時驗證過的快照 `reminders.installed.json`（與腳本同一個資料夾，不進 git），不是 `reminders.json` 本身，所以 json 寫錯會在安裝時就發現，不會等到時間到才默默不發。`webhook` 也是從快照讀的，換了網址（或從沒有改成有）要重跑 `install.ps1`，`send.ps1 -Test` 才會發到新的頻道。快照不存在或讀不到時，`send.ps1` 只會在 `reminders.log` 記一行 `ERROR`（例如 `ERROR 讀不到已安裝的設定（請重新執行 install.ps1）`）。
 - **把 repo 資料夾搬到別處要重跑 `install.ps1`**，排程裡記的是 `send.ps1` 和快照的路徑。
 - **要登入 Windows 才會發**。沒登入、關機或睡眠時不會發，**錯過的提醒不補發**。
 - **用過舊版的人**：這個工具原本放在 [game-macros](https://github.com/haohow123/game-macros) 的 `reminders/`，排程資料夾叫 `\game-macros-reminders\`。在新資料夾先執行一次 `powershell -ExecutionPolicy Bypass -File uninstall.ps1 -TaskFolder '\game-macros-reminders\'` 清掉舊排程，再跑 `install.ps1`。
 - **從群組格式升級的人**：`reminders.json` 以前是 `{"groups": [...]}`，現在拿掉群組，只有一份清單。舊格式的檔案 `install.ps1` 會報錯 `設定檔：reminders.json 是舊格式，請用網頁匯入後重新下載`，原本的排程不動。到網頁匯入舊檔會自動轉換：所有群組的提醒和活動依序接成一份，`role` 用第一個有填的群組；名稱重複的會標「要修正」。改好後下載新的 `reminders.json`，再跑 `install.ps1`。
-- **從 `.env` 升級的人**：Discord Webhook 網址不再放在 `.env`，改成 `reminders.json` 最上層的 `"webhook": "網址"`。把 `.env` 裡的網址搬進去再跑 `install.ps1`，`.env` 就可以刪掉。沒有 `webhook` 的話，`install.ps1` 會報錯、排程不動。
+- **從 `.env` 升級的人**：Discord Webhook 網址不再放在 `.env`，改成 `reminders.json` 最上層的 `"webhook": "網址"`。把 `.env` 裡的網址搬進去再跑 `install.ps1`，`.env` 就可以刪掉。沒有搬的話，提醒會改成跳 Windows 通知，不會發到 Discord。
 - 同一時間的訊息先發每個活動（依 `events` 的順序），再發提醒的編號清單。
 - 有設 `role` 的話，每則訊息第一行會是 `<@&身分組ID>`。`send.ps1 -Test` 也會 tag 已安裝的設定（上次執行 `install.ps1` 時的內容）裡的身分組。改了 `role` 要先重跑 `install.ps1`。
 - 沒有人被通知的話，先確認 `role` 填的是身分組的 ID（不是個人或頻道的 ID）。還是沒有的話，到伺服器設定 → 身分組 → 打開「允許任何人 @提及此身分組」再試一次。
@@ -149,7 +150,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests\unit-tests.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File tests\integration-tests.ps1
 ```
 
-整合測試會在工作排程器建立再刪除 `\windows-discord-reminders-test\`，webhook 用的是假的網址，不會發到 Discord。
+整合測試會在工作排程器建立再刪除 `\windows-discord-reminders-test\`，webhook 用的是假的網址，不會發到 Discord。它也會直接把一則 Windows 通知放進通知中心（不跳出來），確認收到後再刪掉。單元測試不會跳 Windows 通知，改成寫進測試資料夾裡的檔案。
 
 要改這個 repo 的話，clone 後先跑一次 `git config core.hooksPath .githooks`。之後每次 push 前，hook 會比對要 push 的 commit 裡有沒有你本機 reminders.json 裡的 Webhook 網址或身分組 ID，有的話就擋下（不會印出內容）。
 
