@@ -153,6 +153,8 @@ powershell -ExecutionPolicy Bypass -File uninstall.ps1          # 刪除所有�
 | 移除排程和快照 | `uninstall.ps1 -SnapshotPath <快照> -Json` | `ok`、`errors`、`removed` |
 | 到點發送／測試 | `send.ps1 -ConfigPath <快照> -LogPath <log> -Time HH:mm`（或 `-Test`） | 沒有輸出，看退出碼和 log |
 
+Go 程式可以直接引入這個 repo：`go get github.com/haohow123/windows-discord-reminders@v0.1.0`，四支腳本在 `reminders.Scripts`（`embed.FS`），寫到磁碟後照上表呼叫。腳本要放在同一個資料夾，`install.ps1`、`send.ps1`、`uninstall.ps1` 都會讀旁邊的 `lib.ps1`。排程直接指向那個資料夾裡的 `send.ps1`，所以要放在固定的位置，不能用暫存資料夾。
+
 `preview` 的規則跟網頁的「接下來 7 天」一樣（兩邊共用 `tests/preview-cases.json`）：從現在算到第 7 天，今天已經過了（含剛好是現在）的時間不列。`names` 裡活動排在提醒前面。
 
 ## 移除
