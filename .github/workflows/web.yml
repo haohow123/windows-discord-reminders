@@ -7,6 +7,8 @@ on:
       - "web/**"
       - "tests/**"
       - "*.ps1"
+      - "*.go"
+      - "go.mod"
       - "reminders.example.json"
       - ".github/workflows/web.yml"
   pull_request:
@@ -14,6 +16,8 @@ on:
       - "web/**"
       - "tests/**"
       - "*.ps1"
+      - "*.go"
+      - "go.mod"
       - "reminders.example.json"
       - ".github/workflows/web.yml"
   workflow_dispatch:
@@ -29,6 +33,17 @@ jobs:
       - name: PowerShell 單元測試（Windows PowerShell 5.1，含 tests/due-cases.json、tests/validate-cases.json）
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File tests\unit-tests.ps1
+
+  go:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: go vet ./...
+      - name: Go 測試（打包進去的腳本）
+        run: go test ./...
 
   build:
     runs-on: ubuntu-latest
