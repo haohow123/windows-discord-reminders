@@ -370,7 +370,7 @@ function Format-RoleTags {
 }
 
 function Get-ReminderMessages {
-    param([Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Reminders)
+    param([Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Reminders, [switch]$NoRoles)
     $events = @($Reminders | Where-Object { $null -ne $_.Dates })
     $items = @($Reminders | Where-Object { $null -eq $_.Dates })
     foreach ($ev in $events) {
@@ -380,12 +380,12 @@ function Get-ReminderMessages {
             $lines.Add(('{0}/{1}' -f [int]$d.Date.Substring(5, 2), [int]$d.Date.Substring(8, 2)))
             if ($d.Note) { $lines.Add($d.Note) }
         }
-        New-ReminderMessage -Lines $lines -Roles @(Select-UniqueRoles -Roles @($ev.Role))
+        New-ReminderMessage -Lines $lines -Roles $(if ($NoRoles) { @() } else { @(Select-UniqueRoles -Roles @($ev.Role)) })
     }
     if ($items.Count -gt 0) {
         $lines = New-Object System.Collections.Generic.List[string]
         for ($i = 0; $i -lt $items.Count; $i++) { $lines.Add("$($i + 1). $($items[$i].Name)") }
-        New-ReminderMessage -Lines $lines -Roles @(Select-UniqueRoles -Roles @($items | ForEach-Object { $_.Role }))
+        New-ReminderMessage -Lines $lines -Roles $(if ($NoRoles) { @() } else { @(Select-UniqueRoles -Roles @($items | ForEach-Object { $_.Role })) })
     }
 }
 
@@ -510,6 +510,41 @@ function New-DiscordPayload {
     $payload = @{ content = $Content; allowed_mentions = @{ parse = @(); roles = @(@($Roles) | Where-Object { $_ }) } }
     $json = $payload | ConvertTo-Json -Compress -Depth 3
     return ,(New-Object System.Text.UTF8Encoding $false).GetBytes($json)
+}
+
+function New-ToastXml {
+    param([Parameter(Mandatory)][string]$Title, [Parameter(Mandatory)][AllowEmptyString()][string]$Body)
+    $t = [Security.SecurityElement]::Escape($Title)
+    $b = [Security.SecurityElement]::Escape($Body)
+    return "<toast><visual><binding template=`"ToastGeneric`"><text>$t</text><text>$b</text></binding></visual></toast>"
+}
+
+# Windows 通知的內文最多顯示 4 行，超過的會被截掉，所以拆成多則
+function ConvertTo-ReminderToasts {
+    param([Parameter(Mandatory)][string]$Title, [Parameter(Mandatory)][string]$Message, [int]$MaxLines = 4)
+    $lines = @($Message -split "`n")
+    $count = [int][math]::Ceiling($lines.Count / $MaxLines)
+    for ($i = 0; $i -lt $count; $i++) {
+        $last = [math]::Min(($i + 1) * $MaxLines, $lines.Count) - 1
+        $part = if ($count -gt 1) { "$Title（$($i + 1)/$count）" } else { $Title }
+        [pscustomobject]@{ Title = $part; Body = ($lines[($i * $MaxLines)..$last] -join "`n") }
+    }
+}
+
+$script:ToastAppId = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe'
+$script:ToastGroup = 'windows-discord-reminders'
+
+function Show-ReminderToast {
+    param([Parameter(Mandatory)][string]$Title, [Parameter(Mandatory)][AllowEmptyString()][string]$Body, [string]$Tag, [switch]$SuppressPopup)
+    $null = [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
+    $null = [Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime]
+    $xml = New-Object Windows.Data.Xml.Dom.XmlDocument
+    $xml.LoadXml((New-ToastXml -Title $Title -Body $Body))
+    $toast = New-Object Windows.UI.Notifications.ToastNotification $xml
+    $toast.Group = $script:ToastGroup
+    if ($Tag) { $toast.Tag = $Tag }
+    $toast.SuppressPopup = [bool]$SuppressPopup
+    [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($script:ToastAppId).Show($toast)
 }
 
 function Write-ReminderLog {

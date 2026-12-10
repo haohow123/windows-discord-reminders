@@ -154,15 +154,31 @@ try {
         Assert-Equal 3 @(Get-TestTasks).Count
     }
 
-    Test-Case 'missing webhook keeps existing tasks' {
+    Test-Case 'install without webhook creates tasks for windows notifications' {
         Clear-TestFolder
-        Assert-Equal 0 (Invoke-Install -Config $three).Code
         $noHook = New-Json 'nohook.json' ($threeTimes -replace [regex]::Escape($webhookField), '')
         $r = Invoke-Install -Config $noHook
-        Assert-Equal 1 $r.Code
-        Assert-Match 'reminders.json 沒有 webhook。到網頁填 Discord Webhook 網址後重新下載，或在檔案最上層加 "webhook": "網址"。以前放在 .env 的網址要搬進 reminders.json。' $r.Output
-        Assert-Match '沒有更動任何排程' $r.Output
+        Assert-Equal 0 $r.Code
+        Assert-Match '沒有 webhook：到時間會在這台電腦跳 Windows 通知，不會發到 Discord。' $r.Output
         Assert-Equal 3 @(Get-TestTasks).Count
+    }
+
+    Test-Case 'windows notification reaches the notification center' {
+        . (Join-Path $scripts 'lib.ps1')
+        $tag = 'itest-' + [guid]::NewGuid().ToString('N').Substring(0, 8)
+        $history = [Windows.UI.Notifications.ToastNotificationManager]::History
+        try {
+            Show-ReminderToast -Title '整合測試' -Body "1. a`n2. b" -Tag $tag -SuppressPopup
+            $shown = @($history.GetHistory($script:ToastAppId) | Where-Object { $_.Tag -eq $tag })
+            Assert-Equal 1 $shown.Count
+            Assert-Equal $script:ToastGroup $shown[0].Group
+            $texts = @($shown[0].Content.GetElementsByTagName('text') | ForEach-Object { $_.InnerText })
+            Assert-Equal '整合測試' $texts[0]
+            Assert-Equal "1. a`n2. b" $texts[1]
+        } finally {
+            $history.Remove($tag, $script:ToastGroup, $script:ToastAppId)
+        }
+        Assert-Equal 0 @($history.GetHistory($script:ToastAppId) | Where-Object { $_.Tag -eq $tag }).Count
     }
 
     Test-Case 'dry run without webhook succeeds' {

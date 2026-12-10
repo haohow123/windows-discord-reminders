@@ -30,6 +30,16 @@ function Send-ReminderMessage([string]$Url, [string]$Message, [string[]]$Roles =
     return $sent
 }
 
+function Show-ReminderToasts([string]$Title, [string]$Message) {
+    try {
+        foreach ($t in @(ConvertTo-ReminderToasts -Title $Title -Message $Message)) { Show-ReminderToast -Title $t.Title -Body $t.Body }
+        return $true
+    } catch {
+        Write-SafeLog "ERROR 通知失敗：$($Message.Replace("`n", ' | '))：$(Hide-Url $_.Exception.Message)"
+        return $false
+    }
+}
+
 $url = $null
 try {
     $okLabel = ''
@@ -38,13 +48,18 @@ try {
     $configError = $null
     try { $config = Read-ReminderConfig -Path $ConfigPath } catch { $configError = Hide-Url $_.Exception.Message }
     if ($config) { $url = Get-ConfigWebhook -Config $config }
+    $toastTitle = 'reminders'
     if ($Test) {
-        if (-not $url) {
-            Write-SafeLog 'ERROR 找不到 webhook（請重新執行 install.ps1）'
+        if ($configError) {
+            Write-SafeLog "ERROR 讀不到已安裝的設定（請重新執行 install.ps1）：$configError"
             exit 1
         }
-        if (@(Test-ReminderConfig -Config $config).Count -eq 0) { $roles = @(Get-ConfigRoles -Config $config) }
-        $messages = @([pscustomobject]@{ Text = (Format-TestMessage -Roles $roles); Roles = $roles })
+        if (-not $url) {
+            $messages = @([pscustomobject]@{ Text = '【測試】reminders 通知正常'; Roles = @() })
+        } else {
+            if (@(Test-ReminderConfig -Config $config).Count -eq 0) { $roles = @(Get-ConfigRoles -Config $config) }
+            $messages = @([pscustomobject]@{ Text = (Format-TestMessage -Roles $roles); Roles = $roles })
+        }
     } elseif ($Time -cmatch '^([01][0-9]|2[0-3]):[0-5][0-9]\z') {
         $day = Get-Date
         if ($Date) {
@@ -56,12 +71,9 @@ try {
             $day = $parsed
         }
         $okLabel = "$Time "
+        $toastTitle = "$Time 提醒"
         if ($configError) {
             Write-SafeLog "ERROR 設定檔有錯，$Time 的提醒沒有發出：$configError"
-            exit 1
-        }
-        if (-not $url) {
-            Write-SafeLog 'ERROR 找不到 webhook（請重新執行 install.ps1）'
             exit 1
         }
         $errors = @(Test-ReminderConfig -Config $config)
@@ -73,7 +85,7 @@ try {
         if (-not $broken) {
             $due = @(Get-DueReminders -Config $config -Date $day -Time $Time)
             if ($due.Count -eq 0) { exit 0 }
-            $messages = @(Get-ReminderMessages -Reminders $due)
+            $messages = @(Get-ReminderMessages -Reminders $due -NoRoles:(-not $url))
         }
     } else {
         Write-SafeLog 'ERROR 需要 -Time HH:mm 或 -Test'
@@ -83,8 +95,12 @@ try {
     $allSent = $true
     foreach ($m in $messages) {
         $sent = $true
-        foreach ($part in @(Split-ReminderMessage -Message $m.Text -Limit 2000)) {
-            if (-not (Send-ReminderMessage -Url $url -Message $part -Roles $m.Roles)) { $sent = $false; break }
+        if ($url) {
+            foreach ($part in @(Split-ReminderMessage -Message $m.Text -Limit 2000)) {
+                if (-not (Send-ReminderMessage -Url $url -Message $part -Roles $m.Roles)) { $sent = $false; break }
+            }
+        } else {
+            $sent = Show-ReminderToasts -Title $toastTitle -Message $m.Text
         }
         if (-not $sent) { $allSent = $false }
         elseif (-not $broken) { Write-SafeLog ("OK $okLabel" + $m.Text.Replace("`n", ' | ')) }

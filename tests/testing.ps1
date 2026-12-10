@@ -41,6 +41,18 @@ function New-ScriptSandbox {
     return $box
 }
 
+function Add-ToastStub {
+    param([Parameter(Mandatory)][string]$Box)
+    $stub = @'
+
+function Show-ReminderToast {
+    param([string]$Title, [string]$Body, [string]$Tag, [switch]$SuppressPopup)
+    [IO.File]::AppendAllText((Join-Path $PSScriptRoot 'toasts.log'), "$Title | $($Body.Replace("`n", ' | '))`r`n", (New-Object Text.UTF8Encoding $false))
+}
+'@
+    [IO.File]::AppendAllText((Join-Path $Box 'lib.ps1'), $stub, (New-Object Text.UTF8Encoding $false))
+}
+
 function Complete-Tests {
     Write-Host "$script:Passed passed, $script:Failed failed"
     if ($script:Failed -gt 0) { exit 1 }

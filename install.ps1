@@ -57,12 +57,8 @@ foreach ($ev in @($config.events | Where-Object { $null -ne $_ })) {
 $times = @($times | Sort-Object -Unique)
 $names = @($times | ForEach-Object { Get-ReminderTaskName -Time $_ })
 
-if (-not $DryRun) {
-    if (-not (Get-ConfigWebhook -Config $config)) {
-        Write-Host 'reminders.json 沒有 webhook。到網頁填 Discord Webhook 網址後重新下載，或在檔案最上層加 "webhook": "網址"。以前放在 .env 的網址要搬進 reminders.json。'
-        Write-Host '沒有更動任何排程。'
-        exit 1
-    }
+if (-not (Get-ConfigWebhook -Config $config)) {
+    Write-Host '沒有 webhook：到時間會在這台電腦跳 Windows 通知，不會發到 Discord。要發到 Discord 的話，到網頁填 Discord Webhook 網址後重新下載。'
 }
 
 if ($DryRun) {

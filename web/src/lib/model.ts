@@ -298,8 +298,7 @@ export function roleError(role: string | undefined): string | null {
 }
 
 export function webhookError(webhook: string | undefined): string | null {
-  if (!webhook) return "還沒填 Discord Webhook 網址，填好才能下載。"
-  if (!isWebhookUrl(webhook)) {
+  if (webhook && !isWebhookUrl(webhook)) {
     return "這不是 Discord Webhook 網址。網址應該是 https://discord.com/api/webhooks/ 開頭，在頻道設定 → 整合 → Webhook 按「複製 Webhook 網址」再貼上。"
   }
   return null

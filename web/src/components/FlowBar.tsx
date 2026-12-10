@@ -76,7 +76,7 @@ function WebhookField({ webhook, onChange }: { webhook: string; onChange: (webho
   return (
     <div className="mt-2 flex flex-col gap-1">
       <label htmlFor={id} className="text-sm font-medium">
-        Discord Webhook 網址
+        Discord Webhook 網址（選填）
       </label>
       <div className="flex items-center gap-2">
         <Input
@@ -104,8 +104,8 @@ function WebhookField({ webhook, onChange }: { webhook: string; onChange: (webho
         </p>
       ) : null}
       <p id={`${id}-help`} className="text-xs text-text-dim">
-        頻道設定 → 整合 → Webhook → 新 Webhook → 複製 Webhook 網址（https://discord.com/api/webhooks/ 開頭，不是頻道連結）。這個網址會寫進
-        reminders.json，不要把檔案傳給別人或貼到公開的地方。
+        不填的話，到時間會在這台電腦跳 Windows 通知。要發到 Discord：頻道設定 → 整合 → Webhook → 新 Webhook → 複製 Webhook
+        網址（https://discord.com/api/webhooks/ 開頭，不是頻道連結）。這個網址會寫進 reminders.json，不要把檔案傳給別人或貼到公開的地方。
       </p>
     </div>
   )
@@ -277,7 +277,7 @@ export function FlowBar({ draft, onImport, onReset, onChangeWebhook }: Props) {
               variant="outline"
               disabled={exportBlocked}
               onClick={() => {
-                if (skipsCopyWarning()) copyJson()
+                if (!draft.webhook || skipsCopyWarning()) copyJson()
                 else {
                   setSkipWarning(false)
                   setCopyWarningOpen(true)

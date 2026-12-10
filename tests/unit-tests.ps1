@@ -6,6 +6,7 @@ $root = Split-Path -Parent $here
 $tmp = Join-Path $env:TEMP ("reminders-test-" + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $tmp | Out-Null
 $scripts = New-ScriptSandbox -Root $root -Dir $tmp
+Add-ToastStub -Box $scripts
 $utf8NoBom = New-Object Text.UTF8Encoding $false
 
 function Get-Errors([string]$Json) {
@@ -415,8 +416,15 @@ try {
             if (-not $NoWebhook) { $ConfigJson = $ConfigJson -replace '^\{', '{"webhook":"http://127.0.0.1:9/",' }
             [IO.File]::WriteAllText($cfg, $ConfigJson, $utf8NoBom)
         }
+        $toasts = Join-Path $ScriptDir 'toasts.log'
+        Remove-Item -LiteralPath $toasts -ErrorAction SilentlyContinue
         & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $ScriptDir 'send.ps1') @SendArgs -ConfigPath $cfg -LogPath $log | Out-Null
-        return [pscustomobject]@{ Code = $LASTEXITCODE; Log = $log; Text = $(if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log -Raw -Encoding UTF8 } else { '' }) }
+        return [pscustomobject]@{
+            Code   = $LASTEXITCODE
+            Log    = $log
+            Text   = $(if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log -Raw -Encoding UTF8 } else { '' })
+            Toasts = @(if (Test-Path -LiteralPath $toasts) { Get-Content -LiteralPath $toasts -Encoding UTF8 })
+        }
     }
     Test-Case 'send nothing due exits 0 silently' {
         $r = Invoke-Send (One '{"name":"a","every":"month","day":1,"time":"20:00"}') @('-Date', '2026-12-02', '-Time', '20:00') 'nothing'
@@ -439,12 +447,52 @@ try {
         Assert-Match 'ERROR 設定檔有錯，20:00' $r.Text
         Assert-Match 'ERROR 發送失敗（第 1 次）' $r.Text
     }
-    Test-Case 'send -Time without webhook only logs' {
-        $r = Invoke-Send (One '{"name":"a","every":"day","time":"20:00"}') @('-Date', '2026-12-02', '-Time', '20:00') 'nohook' -NoWebhook
+    Test-Case 'send -Time without webhook shows windows notifications without role tags' {
+        $json = '{"role":"123456789012345678","items":[{"name":"a","every":"day","time":"20:00"},{"name":"b","every":"day","time":"20:00"}],"events":[{"name":"e","time":"20:00","dates":{"2026-12-02":"x"}}]}'
+        $r = Invoke-Send $json @('-Date', '2026-12-02', '-Time', '20:00') 'nohook' -NoWebhook
+        Assert-Equal 0 $r.Code
+        Assert-Equal 2 $r.Toasts.Count
+        Assert-Equal '20:00 提醒 | e | 12/2 | x' $r.Toasts[0]
+        Assert-Equal '20:00 提醒 | 1. a | 2. b' $r.Toasts[1]
+        Assert-Match 'OK 20:00 1\. a \| 2\. b' $r.Text
+        Assert-True (-not $r.Text.Contains('ERROR')) "log: $($r.Text)"
+    }
+    Test-Case 'send -Time without webhook splits a long checklist into notifications of 4 lines' {
+        $items = @('a', 'b', 'c', 'd', 'e', 'f' | ForEach-Object { "{`"name`":`"$_`",`"every`":`"day`",`"time`":`"20:00`"}" }) -join ','
+        $r = Invoke-Send "{`"items`":[$items]}" @('-Date', '2026-12-02', '-Time', '20:00') 'nohooklong' -NoWebhook
+        Assert-Equal 0 $r.Code
+        Assert-Equal 2 $r.Toasts.Count
+        Assert-Equal '20:00 提醒（1/2） | 1. a | 2. b | 3. c | 4. d' $r.Toasts[0]
+        Assert-Equal '20:00 提醒（2/2） | 5. e | 6. f' $r.Toasts[1]
+    }
+    Test-Case 'send -Time with broken config and no webhook shows the warning as a notification' {
+        $r = Invoke-Send '{"items":{}}' @('-Date', '2026-12-02', '-Time', '20:00') 'brokennohook' -NoWebhook
         Assert-Equal 1 $r.Code
-        $last = @($r.Text -split "`r?`n" | Where-Object { $_ })[-1]
-        Assert-Match 'ERROR 找不到 webhook（請重新執行 install.ps1）$' $last
-        Assert-True (-not $r.Text.Contains('發送失敗')) "log: $($r.Text)"
+        Assert-Equal 1 $r.Toasts.Count
+        Assert-Equal '20:00 提醒 | 【reminders】已安裝的設定讀不到，20:00 的提醒沒有發出。請重新執行 install.ps1。' $r.Toasts[0]
+    }
+    Test-Case 'send with webhook shows no windows notification' {
+        $r = Invoke-Send (One '{"name":"a","every":"day","time":"20:00"}') @('-Date', '2026-12-02', '-Time', '20:00') 'hooknotoast'
+        Assert-Equal 1 $r.Code
+        Assert-Equal 0 $r.Toasts.Count
+        Assert-Match 'ERROR 發送失敗（第 1 次）' $r.Text
+    }
+    Test-Case 'New-ToastXml escapes text and keeps line breaks' {
+        $x = [xml](New-ToastXml -Title 'a<b' -Body "x & `"y`"`nz")
+        $texts = @($x.toast.visual.binding.text)
+        Assert-Equal 'ToastGeneric' $x.toast.visual.binding.template
+        Assert-Equal 'a<b' $texts[0]
+        Assert-Equal "x & `"y`"`nz" $texts[1]
+    }
+    Test-Case 'ConvertTo-ReminderToasts numbers parts only when split' {
+        $one = @(ConvertTo-ReminderToasts -Title 't' -Message "1`n2`n3`n4")
+        Assert-Equal 1 $one.Count
+        Assert-Equal 't' $one[0].Title
+        Assert-Equal "1`n2`n3`n4" $one[0].Body
+        $two = @(ConvertTo-ReminderToasts -Title 't' -Message "1`n2`n3`n4`n5")
+        Assert-Equal 2 $two.Count
+        Assert-Equal 't（2/2）' $two[1].Title
+        Assert-Equal '5' $two[1].Body
     }
     Test-Case 'send -Time with non-json snapshot does not send' {
         $r = Invoke-Send '{' @('-Date', '2026-12-02', '-Time', '20:00') 'notjson'
@@ -506,14 +554,29 @@ try {
         Assert-Match '已過期（2000-01-01 結束），不會發' $r.Text
         Assert-True (-not $r.Text.Contains('00-00')) $r.Text
     }
-    Test-Case 'send -Test without webhook only logs' {
-        foreach ($case in @(@('{"items":[]}', 'testnohook1'), @('{', 'testnohook2'), @($null, 'testnohook3'))) {
+    Test-Case 'send -Test without webhook shows a test notification' {
+        $r = Invoke-Send '{"role":"123456789012345678","items":[]}' @('-Test') 'testnohook1' -NoWebhook
+        Assert-Equal 0 $r.Code
+        Assert-Equal 1 $r.Toasts.Count
+        Assert-Equal 'reminders | 【測試】reminders 通知正常' $r.Toasts[0]
+        Assert-Match 'OK 【測試】reminders 通知正常' $r.Text
+    }
+    Test-Case 'send -Test with unreadable config only logs' {
+        foreach ($case in @(@('{', 'testnohook2'), @($null, 'testnohook3'))) {
             $r = Invoke-Send $case[0] @('-Test') $case[1] -NoWebhook
             Assert-Equal 1 $r.Code
-            Assert-Match 'ERROR 找不到 webhook（請重新執行 install.ps1）' $r.Text
+            Assert-Equal 0 $r.Toasts.Count
+            Assert-Match 'ERROR 讀不到已安裝的設定（請重新執行 install.ps1）：' $r.Text
             Assert-True (-not $r.Text.Contains('發送失敗')) "log: $($r.Text)"
         }
         Assert-True (-not (Test-Path -LiteralPath (Join-Path $tmp 'testnohook3.json'))) 'missing-config case wrote a config file'
+    }
+    Test-Case 'install -DryRun without webhook says it will show windows notifications' {
+        $r = Invoke-DryRunInstall 'drynohook' '{"items":[{"name":"n","every":"day","time":"22:00"}]}'
+        Assert-Equal 0 $r.Code
+        Assert-Match '沒有 webhook：到時間會在這台電腦跳 Windows 通知，不會發到 Discord。' $r.Text
+        $r = Invoke-DryRunInstall 'dryhook' '{"webhook":"http://127.0.0.1:9/","items":[{"name":"n","every":"day","time":"22:00"}]}'
+        Assert-True (-not $r.Text.Contains('Windows 通知')) $r.Text
     }
     function New-FaultySandbox([string]$Tag, [string]$Function) {
         $dir = Join-Path $tmp $Tag
@@ -537,6 +600,13 @@ try {
         $r = Invoke-Send (One '{"name":"a","every":"day","time":"20:00"}') @('-Date', '2026-12-02', '-Time', '20:00') 'unexpected' -ScriptDir $box
         Assert-Equal 1 $r.Code
         Assert-Match 'ERROR 未預期的錯誤：boom <網址>' $r.Text
+        Assert-True (-not $r.Text.Contains('secret-token')) "log: $($r.Text)"
+    }
+    Test-Case 'send notification failure is logged without the url' {
+        $box = New-FaultySandbox 'faultytoast' 'Show-ReminderToast'
+        $r = Invoke-Send (One '{"name":"a","every":"day","time":"20:00"}') @('-Date', '2026-12-02', '-Time', '20:00') 'toastfail' -NoWebhook -ScriptDir $box
+        Assert-Equal 1 $r.Code
+        Assert-Match 'ERROR 通知失敗：1\. a：boom <網址>' $r.Text
         Assert-True (-not $r.Text.Contains('secret-token')) "log: $($r.Text)"
     }
     Test-Case 'install build failure is printed without the url' {
@@ -575,7 +645,7 @@ try {
     Test-Case 'sandbox send without paths never reaches the real config' {
         & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $scripts 'send.ps1') -Test | Out-Null
         Assert-Equal 1 $LASTEXITCODE
-        Assert-Match 'ERROR 找不到 webhook（請重新執行 install.ps1）' (Get-Content -LiteralPath (Join-Path $scripts 'reminders.log') -Raw -Encoding UTF8)
+        Assert-Match 'ERROR 讀不到已安裝的設定（請重新執行 install.ps1）' (Get-Content -LiteralPath (Join-Path $scripts 'reminders.log') -Raw -Encoding UTF8)
     }
 
     Test-Case 'tests run scripts only from the sandbox copy' {
