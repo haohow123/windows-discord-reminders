@@ -18,6 +18,8 @@ import {
   trimName,
   validateConfig,
   CONTROL_CHARS,
+  upcomingDue,
+  type Batch,
   type DueReminder,
   type EventDate,
   type Every,
@@ -27,6 +29,7 @@ import {
   type ReminderItem,
   type Weekday,
 } from "./reminders"
+export type { Batch } from "./reminders"
 import preset from "./preset.json" with { type: "json" }
 
 export interface DraftItem {
@@ -438,24 +441,8 @@ export function upcomingFor(d: DraftItem, draft: Draft, now: LocalNow, count = 5
   }))
 }
 
-export interface Batch {
-  day: number
-  time: string
-  reminders: DueReminder[]
-}
-
 export function upcomingBatches(draft: Draft, now: LocalNow, days = 7): Batch[] {
-  const config = previewConfig(draft)
-  const times = [...new Set([...config.items.map((i) => i.time), ...(config.events ?? []).map((e) => e.time)])].toSorted()
-  const batches: Batch[] = []
-  for (let day = now.day; day < now.day + days; day++) {
-    for (const time of times) {
-      if (day === now.day && time <= now.time) continue
-      const reminders = dueReminders(config, day, time)
-      if (reminders.length > 0) batches.push({ day, time, reminders })
-    }
-  }
-  return batches
+  return upcomingDue(previewConfig(draft), now, days)
 }
 
 export interface UpcomingEvent {

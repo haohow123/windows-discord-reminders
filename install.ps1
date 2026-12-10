@@ -1,6 +1,9 @@
 ﻿param(
     [string]$ConfigPath = (Join-Path $PSScriptRoot 'reminders.json'),
     [switch]$DryRun,
+    [switch]$NoTasks,
+    [switch]$Status,
+    [switch]$Json,
     [string]$TaskFolder = '\windows-discord-reminders\',
     [string]$LogPath = (Join-Path $PSScriptRoot 'reminders.log'),
     [string]$SnapshotPath = (Join-Path $PSScriptRoot 'reminders.installed.json')
@@ -8,24 +11,45 @@
 
 . (Join-Path $PSScriptRoot 'lib.ps1')
 
+function Say([string]$Text) {
+    if (-not $Json) { Write-Host $Text }
+}
+
+function Exit-Failed([string[]]$Errors, [switch]$Untouched) {
+    if ($Json) {
+        Write-JsonResult @{ ok = $false; errors = @($Errors) }
+    } else {
+        foreach ($e in $Errors) { Write-Host $e }
+        if ($Untouched) { Write-Host '沒有更動任何排程。' }
+    }
+    exit 1
+}
+
 $folderName = $TaskFolder.Trim('\')
 if ([string]::IsNullOrWhiteSpace($folderName)) {
-    Write-Host '錯誤：TaskFolder 不能是根目錄。沒有更動任何排程。'
-    exit 1
+    Exit-Failed @('錯誤：TaskFolder 不能是根目錄。沒有更動任何排程。')
+}
+
+if ($Status) {
+    try {
+        $count = @(Get-InstalledTaskNames -FolderName $folderName).Count
+    } catch {
+        Exit-Failed @("讀不到排程：$(Hide-Url $_.Exception.Message)")
+    }
+    if ($Json) { Write-JsonResult @{ ok = $true; installed = ($count -gt 0); tasks = $count } }
+    elseif ($count -gt 0) { Write-Host "已安裝 $count 個排程（$TaskFolder）" }
+    else { Write-Host '沒有已安裝的提醒' }
+    exit 0
 }
 
 try {
     $config = Read-ReminderConfig -Path $ConfigPath
 } catch {
-    Write-Host (Hide-Url $_.Exception.Message)
-    Write-Host '沒有更動任何排程。'
-    exit 1
+    Exit-Failed @(Hide-Url $_.Exception.Message) -Untouched
 }
 $errors = @(Test-ReminderConfig -Config $config)
 if ($errors.Count -gt 0) {
-    foreach ($e in $errors) { Write-Host $e }
-    Write-Host '沒有更動任何排程。'
-    exit 1
+    Exit-Failed $errors -Untouched
 }
 $now = Get-Date
 $inv = [Globalization.CultureInfo]::InvariantCulture
@@ -34,56 +58,62 @@ foreach ($item in @($config.items)) {
     $prefix = "$($item.name)  "
     $startDay = Get-ReminderStartDay -Item $item -Now $now
     if ($item.end -and [datetime]::ParseExact([string]$item.end, 'yyyy-MM-dd', $inv) -lt $startDay) {
-        Write-Host ($prefix + "已過期（$($item.end) 結束），不會發")
+        Say ($prefix + "已過期（$($item.end) 結束），不會發")
         continue
     }
     $times += [string]$item.time
     $next = @(Get-NextReminderDates -Item $item -From $startDay -Count 1)
     $nextText = if ($next.Count -gt 0) { $next[0].ToString('yyyy-MM-dd', $inv) } else { '無' }
-    Write-Host ($prefix + (Format-ReminderSchedule -Item $item) + "  下次：$nextText")
+    Say ($prefix + (Format-ReminderSchedule -Item $item) + "  下次：$nextText")
 }
 foreach ($ev in @($config.events | Where-Object { $null -ne $_ })) {
     $prefix = "$($ev.name)  "
     $keys = @($ev.dates.PSObject.Properties.Name | Sort-Object)
     $start = (Get-ReminderStartDay -Item $ev -Now $now).ToString('yyyy-MM-dd', $inv)
     if ($keys[-1] -lt $start) {
-        Write-Host ($prefix + "已過期（$($keys[-1]) 結束），不會發")
+        Say ($prefix + "已過期（$($keys[-1]) 結束），不會發")
         continue
     }
     $times += [string]$ev.time
     $next = @($keys | Where-Object { $_ -ge $start })[0]
-    Write-Host ($prefix + "活動 $($ev.time)  下次：$next")
+    Say ($prefix + "活動 $($ev.time)  下次：$next")
 }
 $times = @($times | Sort-Object -Unique)
 $names = @($times | ForEach-Object { Get-ReminderTaskName -Time $_ })
+$channel = if (Get-ConfigWebhook -Config $config) { 'discord' } else { 'windows' }
 
-if (-not (Get-ConfigWebhook -Config $config)) {
-    Write-Host '沒有 webhook：到時間會在這台電腦跳 Windows 通知，不會發到 Discord。要發到 Discord 的話，到網頁填 Discord Webhook 網址後重新下載。'
+if ($channel -eq 'windows') {
+    Say '沒有 webhook：到時間會在這台電腦跳 Windows 通知，不會發到 Discord。要發到 Discord 的話，到網頁填 Discord Webhook 網址後重新下載。'
 }
 
 if ($DryRun) {
-    Write-Host ('會建立的排程：' + ($names -join ', '))
+    if ($Json) {
+        $preview = @(Get-UpcomingReminders -Config $config -Now $now -Days 7 | ForEach-Object { @{ date = $_.Date; time = $_.Time; names = @($_.Names) } })
+        Write-JsonResult @{ ok = $true; errors = @(); channel = $channel; times = $times; preview = $preview }
+    } else {
+        Write-Host ('會建立的排程：' + ($names -join ', '))
+    }
     exit 0
 }
 
-# 全部 XML 都能解析才寫快照、刪舊排程，失敗時原本的排程不動
-try {
-    $userId = "$env:USERDOMAIN\$env:USERNAME"
-    $sendScript = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot 'send.ps1')).Path
-    $snapshotFull = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($SnapshotPath)
-    $xmlArgs = @{ ConfigPath = $snapshotFull }
-    if ($PSBoundParameters.ContainsKey('LogPath')) { $xmlArgs.LogPath = $LogPath }
+$snapshotFull = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($SnapshotPath)
 
-    $xmls = @()
-    foreach ($time in $times) {
-        $xml = New-ReminderTaskXml -Time $time -SendScript $sendScript -UserId $userId @xmlArgs
-        [xml]$xml | Out-Null
-        $xmls += $xml
+# 全部 XML 都能解析才寫快照、刪舊排程，失敗時原本的排程不動
+$xmls = @()
+if (-not $NoTasks) {
+    try {
+        $userId = "$env:USERDOMAIN\$env:USERNAME"
+        $sendScript = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot 'send.ps1')).Path
+        $xmlArgs = @{ ConfigPath = $snapshotFull }
+        if ($PSBoundParameters.ContainsKey('LogPath')) { $xmlArgs.LogPath = $LogPath }
+        foreach ($time in $times) {
+            $xml = New-ReminderTaskXml -Time $time -SendScript $sendScript -UserId $userId @xmlArgs
+            [xml]$xml | Out-Null
+            $xmls += $xml
+        }
+    } catch {
+        Exit-Failed @("安裝失敗：$(Hide-Url $_.Exception.Message)") -Untouched
     }
-} catch {
-    Write-Host "安裝失敗：$(Hide-Url $_.Exception.Message)"
-    Write-Host '沒有更動任何排程。'
-    exit 1
 }
 
 $tmpSnapshot = "$snapshotFull.tmp"
@@ -93,9 +123,13 @@ try {
     Move-Item -LiteralPath $tmpSnapshot -Destination $snapshotFull -Force -ErrorAction Stop
 } catch {
     if (Test-Path -LiteralPath $tmpSnapshot) { Remove-Item -LiteralPath $tmpSnapshot -Force -ErrorAction SilentlyContinue }
-    Write-Host "寫入快照失敗：$(Hide-Url $_.Exception.Message)"
-    Write-Host '沒有更動任何排程。'
-    exit 1
+    Exit-Failed @("寫入快照失敗：$(Hide-Url $_.Exception.Message)") -Untouched
+}
+
+if ($NoTasks) {
+    if ($Json) { Write-JsonResult @{ ok = $true; errors = @(); channel = $channel } }
+    else { Write-Host '已寫入設定快照，沒有更動排程。' }
+    exit 0
 }
 
 $oldRemoved = $false
@@ -112,9 +146,14 @@ try {
         Register-ScheduledTask -TaskPath $TaskFolder -TaskName $names[$i] -Xml $xmls[$i] -ErrorAction Stop | Out-Null
     }
 } catch {
-    Write-Host "安裝失敗：$(Hide-Url $_.Exception.Message)"
-    if ($oldRemoved) { Write-Host '舊的排程可能已被清掉，請修正問題後重新執行 install.ps1。' }
-    exit 1
+    $failed = @("安裝失敗：$(Hide-Url $_.Exception.Message)")
+    if ($oldRemoved) { $failed += '舊的排程可能已被清掉，請修正問題後重新執行 install.ps1。' }
+    Exit-Failed $failed
+}
+
+if ($Json) {
+    Write-JsonResult @{ ok = $true; errors = @(); channel = $channel; tasks = $names.Count }
+    exit 0
 }
 
 if ($names.Count -eq 0) {

@@ -566,6 +566,25 @@ export function dueReminders(config: ReminderConfig, day: number, time: string):
   return result
 }
 
+export interface Batch {
+  day: number
+  time: string
+  reminders: DueReminder[]
+}
+
+export function upcomingDue(config: ReminderConfig, now: LocalNow, days = 7): Batch[] {
+  const times = [...new Set([...config.items.map((i) => i.time), ...(config.events ?? []).map((e) => e.time)])].toSorted()
+  const batches: Batch[] = []
+  for (let day = now.day; day < now.day + days; day++) {
+    for (const time of times) {
+      if (day === now.day && time <= now.time) continue
+      const reminders = dueReminders(config, day, time)
+      if (reminders.length > 0) batches.push({ day, time, reminders })
+    }
+  }
+  return batches
+}
+
 export const monthDay = (date: string) => `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}`
 
 const uniqueRoles = (list: DueReminder[]) => [...new Set(list.flatMap((r) => (r.role ? [r.role] : [])))]

@@ -138,6 +138,23 @@ powershell -ExecutionPolicy Bypass -File uninstall.ps1          # 刪除所有�
 - 紀錄寫在 `reminders.log`（與腳本同一個資料夾，不進 git），每行開頭是時間，接著是 `<時間> OK …` 或 `<時間> ERROR …`。
 - 工作排程器裡的「上次執行結果」通常是 0，即使 Discord 發送失敗也一樣（排程透過 `conhost --headless` 隱藏視窗執行，不會傳回 exit code）。要確認有沒有發出去，請看 `reminders.log`。
 
+## 給其他程式呼叫
+
+其他程式（例如 [beanfun-launcher](https://github.com/haohow123/beanfun-launcher)）可以直接呼叫這些腳本，不用自己讀或檢查 `reminders.json`。用 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File <腳本> …` 執行，路徑都用參數指定（`-ConfigPath`、`-SnapshotPath`、`-LogPath`），腳本可以放在 repo 以外的資料夾。
+
+加上 `-Json` 時，stdout 只有一行 UTF-8 的 JSON，不受主控台字碼頁影響。退出碼 0 是成功，1 是失敗。失敗時是 `{"ok":false,"errors":[…]}`，`errors` 的文字跟不加 `-Json` 時印出的一樣。輸出裡不會有 webhook 網址。
+
+| 用途 | 指令 | 成功時的 JSON |
+|---|---|---|
+| 檢查設定、預覽接下來 7 天，不改任何東西 | `install.ps1 -ConfigPath <檔> -DryRun -Json` | `ok`、`errors`、`channel`（`discord` 或 `windows`）、`times`（會建排程的 `HH:mm`）、`preview`（`[{date, time, names}]`） |
+| 只寫快照，不動排程 | `install.ps1 -ConfigPath <檔> -SnapshotPath <快照> -NoTasks -Json` | `ok`、`errors`、`channel` |
+| 安裝排程 | `install.ps1 -ConfigPath <檔> -SnapshotPath <快照> -LogPath <log> -Json` | `ok`、`errors`、`channel`、`tasks`（排程數量） |
+| 有沒有已裝好的排程 | `install.ps1 -Status -Json` | `ok`、`installed`、`tasks` |
+| 移除排程和快照 | `uninstall.ps1 -SnapshotPath <快照> -Json` | `ok`、`errors`、`removed` |
+| 到點發送／測試 | `send.ps1 -ConfigPath <快照> -LogPath <log> -Time HH:mm`（或 `-Test`） | 沒有輸出，看退出碼和 log |
+
+`preview` 的規則跟網頁的「接下來 7 天」一樣（兩邊共用 `tests/preview-cases.json`）：從現在算到第 7 天，今天已經過了（含剛好是現在）的時間不列。`names` 裡活動排在提醒前面。
+
 ## 移除
 
 - 刪掉 repo 資料夾之前，先跑 `uninstall.ps1`。不跑的話，排程會留在 Windows 裡，每天去找已經不存在的 `send.ps1`。

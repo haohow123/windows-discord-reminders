@@ -229,6 +229,16 @@ try {
             if ($got -cne $want) { throw "$($c.label): messages expected [$want] but got [$got]" }
         }
     }
+    Test-Case 'preview cases' {
+        $cases = Get-Content -LiteralPath (Join-Path $here 'preview-cases.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+        Assert-True (@($cases).Count -gt 0) 'no cases'
+        foreach ($c in $cases) {
+            $now = [datetime]::ParseExact($c.now, 'yyyy-MM-dd HH:mm', [Globalization.CultureInfo]::InvariantCulture)
+            $got = @(Get-UpcomingReminders -Config $c.config -Now $now -Days 7 | ForEach-Object { "$($_.Date) $($_.Time) $($_.Names -join ',')" }) -join '|'
+            $want = @($c.preview | ForEach-Object { "$($_.date) $($_.time) $($_.names -join ',')" }) -join '|'
+            if ($got -cne $want) { throw "$($c.label): expected [$want] but got [$got]" }
+        }
+    }
     Test-Case 'due reminders carry role' {
         $cfg = '{"role":"111111111111111111","items":[{"name":"a1","every":"day","time":"20:00"}]}' | ConvertFrom-Json
         $r = @(Get-DueReminders -Config $cfg -Date ([datetime]'2026-12-30') -Time '20:00')
@@ -546,6 +556,65 @@ try {
         Assert-Equal 0 $r.Code
         Assert-Match '(?m)^星期天楓之谷  活動 00:00  下次：2099-01-04' $r.Text
         Assert-Match '會建立的排程：00-00, 22-00' $r.Text
+    }
+    function Invoke-JsonInstall([string]$Name, $Json, [string[]]$InstallArgs) {
+        $cfg = Join-Path $tmp "$Name.json"
+        if ($null -ne $Json) { [IO.File]::WriteAllText($cfg, $Json, $utf8NoBom) }
+        $snap = Join-Path $tmp "$Name.snap.json"
+        $saved = [Console]::OutputEncoding
+        [Console]::OutputEncoding = $utf8NoBom
+        try {
+            $out = @(& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $scripts 'install.ps1') -Json @InstallArgs -ConfigPath $cfg -TaskFolder '\windows-discord-reminders-test\' -SnapshotPath $snap -LogPath (Join-Path $tmp "$Name.log"))
+        } finally {
+            [Console]::OutputEncoding = $saved
+        }
+        return [pscustomobject]@{ Code = $LASTEXITCODE; Lines = $out; Result = $(if ($out.Count -eq 1) { $out[0] | ConvertFrom-Json }); Snapshot = $snap }
+    }
+    Test-Case 'install -DryRun -Json prints one json line with channel, times and preview' {
+        $r = Invoke-JsonInstall 'jsondry' '{"items":[{"name":"每日","every":"day","time":"22:00"},{"name":"每週","every":"week","weekday":"mon","time":"09:00"}],"events":[{"name":"舊活動","time":"00:00","dates":{"2000-01-01":"a"}}]}' @('-DryRun')
+        Assert-Equal 0 $r.Code
+        Assert-Equal 1 $r.Lines.Count
+        Assert-Equal $true $r.Result.ok
+        Assert-Equal 0 @($r.Result.errors).Count
+        Assert-Equal 'windows' $r.Result.channel
+        Assert-Equal '09:00,22:00' (@($r.Result.times) -join ',')
+        $preview = @($r.Result.preview)
+        Assert-True ($preview.Count -ge 6 -and $preview.Count -le 8) "preview: $($r.Lines[0])"
+        Assert-Equal 1 @($preview | Where-Object { $_.time -eq '09:00' -and @($_.names) -join ',' -eq '每週' }).Count
+        Assert-True (@($preview | Where-Object { $_.time -eq '22:00' }).Count -ge 6) "preview: $($r.Lines[0])"
+        Assert-True (-not (Test-Path -LiteralPath $r.Snapshot)) 'dry run wrote a snapshot'
+    }
+    Test-Case 'install -Json says discord when there is a webhook, and never prints it' {
+        $r = Invoke-JsonInstall 'jsonhook' '{"webhook":"http://127.0.0.1:9/secret-token","items":[{"name":"a","every":"day","time":"22:00"}]}' @('-DryRun')
+        Assert-Equal 'discord' $r.Result.channel
+        Assert-True (-not $r.Lines[0].Contains('secret-token')) $r.Lines[0]
+    }
+    Test-Case 'install -Json with errors prints ok false and the same messages' {
+        $r = Invoke-JsonInstall 'jsonbad' '{"groups":[]}' @('-DryRun')
+        Assert-Equal 1 $r.Code
+        Assert-Equal 1 $r.Lines.Count
+        Assert-Equal $false $r.Result.ok
+        Assert-Equal '設定檔：reminders.json 是舊格式，請用網頁匯入後重新下載' (@($r.Result.errors) -join '|')
+        $r = Invoke-JsonInstall 'jsonmissing' $null @('-DryRun')
+        Assert-Equal 1 $r.Code
+        Assert-Equal $false $r.Result.ok
+        Assert-Equal 1 @($r.Result.errors).Count
+    }
+    Test-Case 'install -NoTasks -Json writes the snapshot without touching tasks' {
+        $json = '{"items":[{"name":"a","every":"day","time":"22:00"}]}'
+        $r = Invoke-JsonInstall 'jsonnotasks' $json @('-NoTasks')
+        Assert-Equal 0 $r.Code
+        Assert-Equal $true $r.Result.ok
+        Assert-Equal 'windows' $r.Result.channel
+        Assert-Equal $json ([IO.File]::ReadAllText($r.Snapshot))
+        Assert-True (-not (Test-Path -LiteralPath (Join-Path $tmp 'jsonnotasks.snap.json.tmp'))) 'tmp snapshot left behind'
+    }
+    Test-Case 'install -NoTasks with errors keeps the old snapshot' {
+        $snap = Join-Path $tmp 'jsonkeep.snap.json'
+        [IO.File]::WriteAllText($snap, 'old', $utf8NoBom)
+        $r = Invoke-JsonInstall 'jsonkeep' '{"items":{}}' @('-NoTasks')
+        Assert-Equal 1 $r.Code
+        Assert-Equal 'old' ([IO.File]::ReadAllText($snap))
     }
     Test-Case 'install -DryRun skips expired events' {
         $json = '{"webhook":"http://127.0.0.1:9/","items":[{"name":"n","every":"day","time":"22:00"}],"events":[{"name":"舊活動","time":"00:00","dates":{"2000-01-01":"a"}}]}'

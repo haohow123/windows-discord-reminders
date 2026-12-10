@@ -163,6 +163,42 @@ try {
         Assert-Equal 3 @(Get-TestTasks).Count
     }
 
+    Test-Case 'json install, status and uninstall report task counts' {
+        function Invoke-JsonScript([string]$Script, [string[]]$ScriptArgs) {
+            $saved = [Console]::OutputEncoding
+            [Console]::OutputEncoding = $utf8NoBom
+            try { $out = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $Script -Json -TaskFolder $testFolder @ScriptArgs) }
+            finally { [Console]::OutputEncoding = $saved }
+            Assert-Equal 1 $out.Count
+            return [pscustomobject]@{ Code = $LASTEXITCODE; Result = ($out[0] | ConvertFrom-Json) }
+        }
+        Clear-TestFolder
+        $r = Invoke-JsonScript $install @('-Status')
+        Assert-Equal 0 $r.Code
+        Assert-Equal $false $r.Result.installed
+        Assert-Equal 0 $r.Result.tasks
+
+        $r = Invoke-JsonScript $install @('-ConfigPath', $three, '-SnapshotPath', $snapFile, '-LogPath', $logFile)
+        Assert-Equal 0 $r.Code
+        Assert-Equal $true $r.Result.ok
+        Assert-Equal 'discord' $r.Result.channel
+        Assert-Equal 3 $r.Result.tasks
+        Assert-Equal 3 @(Get-TestTasks).Count
+
+        $r = Invoke-JsonScript $install @('-Status')
+        Assert-Equal $true $r.Result.installed
+        Assert-Equal 3 $r.Result.tasks
+
+        $r = Invoke-JsonScript $uninstall @('-SnapshotPath', $snapFile)
+        Assert-Equal 0 $r.Code
+        Assert-Equal $true $r.Result.ok
+        Assert-Equal 3 $r.Result.removed
+        Assert-True (-not (Test-FolderExists)) 'folder still exists'
+
+        $r = Invoke-JsonScript $uninstall @('-SnapshotPath', $snapFile)
+        Assert-Equal 0 $r.Result.removed
+    }
+
     Test-Case 'windows notification reaches the notification center' {
         . (Join-Path $scripts 'lib.ps1')
         $tag = 'itest-' + [guid]::NewGuid().ToString('N').Substring(0, 8)
