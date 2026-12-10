@@ -349,6 +349,24 @@ function Get-DueReminders {
     }
 }
 
+function Get-UpcomingReminders {
+    param([Parameter(Mandatory)]$Config, [Parameter(Mandatory)][datetime]$Now, [int]$Days = 7)
+    $inv = [Globalization.CultureInfo]::InvariantCulture
+    $times = [string[]]@(@($Config.items) + @($Config.events | Where-Object { $null -ne $_ }) | ForEach-Object { [string]$_.time } | Select-Object -Unique)
+    [Array]::Sort($times, [StringComparer]::Ordinal)
+    $nowTime = $Now.ToString('HH:mm', $inv)
+    for ($i = 0; $i -lt $Days; $i++) {
+        $day = $Now.Date.AddDays($i)
+        foreach ($time in $times) {
+            if ($i -eq 0 -and [string]::CompareOrdinal($time, $nowTime) -le 0) { continue }
+            $due = @(Get-DueReminders -Config $Config -Date $day -Time $time)
+            if ($due.Count -gt 0) {
+                [pscustomobject]@{ Date = $day.ToString('yyyy-MM-dd', $inv); Time = $time; Names = @($due | ForEach-Object { [string]$_.Name }) }
+            }
+        }
+    }
+}
+
 function Select-UniqueRoles {
     param([AllowNull()][object[]]$Roles)
     $seen = New-Object 'System.Collections.Generic.HashSet[string]'
@@ -545,6 +563,24 @@ function Show-ReminderToast {
     if ($Tag) { $toast.Tag = $Tag }
     $toast.SuppressPopup = [bool]$SuppressPopup
     [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($script:ToastAppId).Show($toast)
+}
+
+function Get-InstalledTaskNames {
+    param([Parameter(Mandatory)][string]$FolderName)
+    $svc = New-Object -ComObject Schedule.Service
+    $svc.Connect()
+    try { $folder = $svc.GetFolder('\').GetFolder($FolderName) } catch [System.IO.FileNotFoundException] { return }
+    foreach ($t in @($folder.GetTasks(1))) { $t.Name }
+}
+
+# 直接寫 UTF-8 位元組到 stdout：Write-Host／Write-Output 會照主控台字碼頁（繁中是 cp950）編碼，呼叫端讀到的中文會亂掉
+function Write-JsonResult {
+    param([Parameter(Mandatory)][hashtable]$Result)
+    $text = (ConvertTo-Json -InputObject $Result -Compress -Depth 6) + "`n"
+    $bytes = (New-Object System.Text.UTF8Encoding $false).GetBytes($text)
+    $out = [Console]::OpenStandardOutput()
+    $out.Write($bytes, 0, $bytes.Length)
+    $out.Flush()
 }
 
 function Write-ReminderLog {

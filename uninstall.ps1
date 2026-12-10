@@ -1,12 +1,26 @@
 ﻿param(
     [string]$TaskFolder = '\windows-discord-reminders\',
-    [string]$SnapshotPath = (Join-Path $PSScriptRoot 'reminders.installed.json')
+    [string]$SnapshotPath = (Join-Path $PSScriptRoot 'reminders.installed.json'),
+    [switch]$Json
 )
+
+. (Join-Path $PSScriptRoot 'lib.ps1')
+
+function Exit-Done([int]$Removed, [string]$Text) {
+    if ($Json) { Write-JsonResult @{ ok = $true; errors = @(); removed = $Removed } }
+    else { Write-Host $Text }
+    exit 0
+}
+
+function Exit-Failed([string]$Text) {
+    if ($Json) { Write-JsonResult @{ ok = $false; errors = @($Text) } }
+    else { Write-Host $Text }
+    exit 1
+}
 
 $name = $TaskFolder.Trim('\')
 if ([string]::IsNullOrWhiteSpace($name)) {
-    Write-Host '錯誤：TaskFolder 不能是根目錄。'
-    exit 1
+    Exit-Failed '錯誤：TaskFolder 不能是根目錄。'
 }
 
 try {
@@ -17,8 +31,7 @@ try {
     try {
         $folder = $root.GetFolder($name)
     } catch [System.IO.FileNotFoundException] {
-        Write-Host '沒有已安裝的提醒'
-        exit 0
+        Exit-Done 0 '沒有已安裝的提醒'
     }
     $count = 0
     foreach ($t in @($folder.GetTasks(1))) {
@@ -26,9 +39,7 @@ try {
         $count++
     }
     $root.DeleteFolder($name, 0)
-    Write-Host "已刪除 $count 個提醒排程與資料夾 $TaskFolder"
-    exit 0
+    Exit-Done $count "已刪除 $count 個提醒排程與資料夾 $TaskFolder"
 } catch {
-    Write-Host "錯誤：$($_.Exception.Message)"
-    exit 1
+    Exit-Failed "錯誤：$(Hide-Url $_.Exception.Message)"
 }

@@ -14,6 +14,7 @@ import {
   reminderMessages,
   startDay,
   toDayNumber,
+  upcomingDue,
   validateConfig,
   type DueReminder,
   type ReminderConfig,
@@ -240,6 +241,21 @@ describe("batch-cases.json（跟 PowerShell 共用）", () => {
   it("有資料", () => expect(cases.length).toBeGreaterThan(0))
   it.each(cases.map((c) => [c.label, c] as const))("%s", (_, c) => {
     expect(reminderMessages(dueReminders(c.config, day(c.date), c.time)).map((m) => m.text)).toEqual(c.messages)
+  })
+})
+
+describe("preview-cases.json（跟 PowerShell 共用：接下來 7 天）", () => {
+  const cases = JSON.parse(repoFile("tests/preview-cases.json")) as {
+    label: string
+    now: string
+    config: ReminderConfig
+    preview: { date: string; time: string; names: string[] }[]
+  }[]
+  it("有資料", () => expect(cases.length).toBeGreaterThan(0))
+  it.each(cases.map((c) => [c.label, c] as const))("%s", (_, c) => {
+    const [date, time] = c.now.split(" ") as [string, string]
+    const got = upcomingDue(c.config, { day: day(date), time }).map((b) => ({ date: formatDate(b.day), time: b.time, names: b.reminders.map((r) => r.name) }))
+    expect(got).toEqual(c.preview)
   })
 })
 
