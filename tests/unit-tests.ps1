@@ -405,6 +405,45 @@ try {
         $a = $x.SelectSingleNode('//t:Arguments', (Get-XmlNs $x)).InnerText
         Assert-True ($a.Contains('-File "C:\A&B <x>\send.ps1"')) "File arg: $a"
     }
+    Test-Case 'Get-TaskActionPaths 讀出排程參數裡的路徑，沒寫的用 send.ps1 旁邊的預設值' {
+        $x = [xml](New-ReminderTaskXml -Time '20:00' -SendScript 'D:\我的 提醒\send.ps1' -UserId 'PC\me' -ConfigPath 'E:\快照 目錄\snap.json' -LogPath 'E:\log s\r.log')
+        $p = Get-TaskActionPaths -Arguments $x.SelectSingleNode('//t:Arguments', (Get-XmlNs $x)).InnerText
+        Assert-Equal 'D:\我的 提醒\send.ps1' $p.Script
+        Assert-Equal 'E:\快照 目錄\snap.json' $p.Config
+        Assert-Equal 'E:\log s\r.log' $p.Log
+
+        $p = Get-TaskActionPaths -Arguments '--headless powershell.exe -NoProfile -File "C:\r\send.ps1" -Time "20:00" -LogPath "C:\l\r.log"'
+        Assert-Equal 'C:\r\reminders.installed.json' $p.Config
+        Assert-Equal 'C:\l\r.log' $p.Log
+
+        $p = Get-TaskActionPaths -Arguments '--headless powershell.exe -NoProfile -File "C:\r\send.ps1" -Time "20:00" -ConfigPath "C:\s\snap.json"'
+        Assert-Equal 'C:\s\snap.json' $p.Config
+        Assert-Equal 'C:\r\reminders.log' $p.Log
+
+        $p = Get-TaskActionPaths -Arguments '-File "C:\a -LogPath b\send.ps1" -Time "20:00"'
+        Assert-Equal 'C:\a -LogPath b\send.ps1' $p.Script
+        Assert-Equal 'C:\a -LogPath b\reminders.log' $p.Log
+    }
+    Test-Case 'Get-TaskActionPaths 解析不了的路徑是 null' {
+        foreach ($a in '', 'garbage', '-File', '-File "relative\send.ps1"', '-File "C:\r\send.ps1') {
+            $p = Get-TaskActionPaths -Arguments $a
+            Assert-True ($null -eq $p.Script -and $null -eq $p.Config -and $null -eq $p.Log) "args <$a>: $($p | ConvertTo-Json -Compress)"
+        }
+        $p = Get-TaskActionPaths -Arguments 'x.exe -ConfigPath "C:\s\snap.json"'
+        Assert-True ($null -eq $p.Script -and $null -eq $p.Log) 'no script'
+        Assert-Equal 'C:\s\snap.json' $p.Config
+    }
+    Test-Case 'Test-SddlAllowsDelete 依 DACL 判斷目前使用者能不能刪排程' {
+        $me = 'S-1-5-21-1-2-3-1001'
+        $sids = @($me, 'S-1-1-0', 'S-1-5-11')
+        Assert-Equal $true (Test-SddlAllowsDelete -Sddl "D:(A;ID;0x1f019f;;;BA)(A;ID;0x1f019f;;;SY)(A;ID;FA;;;$me)(A;;FR;;;$me)" -Sids $sids)
+        Assert-Equal $false (Test-SddlAllowsDelete -Sddl "D:(A;ID;0x1f019f;;;BA)(A;ID;0x1f019f;;;SY)(A;;FR;;;$me)" -Sids $sids)
+        Assert-Equal $false (Test-SddlAllowsDelete -Sddl "D:(A;ID;FA;;;$me)(D;;SD;;;AU)" -Sids $sids)
+        Assert-Equal $true (Test-SddlAllowsDelete -Sddl "D:(A;ID;FA;;;$me)(D;OIIO;SD;;;AU)" -Sids $sids)
+        Assert-Equal $true (Test-SddlAllowsDelete -Sddl 'D:(A;;GA;;;WD)' -Sids $sids)
+        Assert-Equal $true (Test-SddlAllowsDelete -Sddl 'D:(A;;0x10000;;;AU)' -Sids $sids)
+        Assert-Equal $false (Test-SddlAllowsDelete -Sddl 'D:(A;;FA;;;BA)' -Sids $sids)
+    }
     Test-Case 'payload is utf8' {
         $bytes = New-DiscordPayload -Content '【楓之谷】每日任務'
         Assert-True ($bytes -is [byte[]]) 'expected byte[]'

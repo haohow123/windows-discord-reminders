@@ -32,11 +32,12 @@ if ([string]::IsNullOrWhiteSpace($folderName)) {
 
 if ($Status) {
     try {
-        $count = @(Get-InstalledTaskNames -FolderName $folderName).Count
+        $details = @(Get-InstalledTaskDetails -FolderName $folderName)
     } catch {
         Exit-Failed @("讀不到排程：$(Hide-Url $_.Exception.Message)")
     }
-    if ($Json) { Write-JsonResult @{ ok = $true; installed = ($count -gt 0); tasks = $count } }
+    $count = $details.Count
+    if ($Json) { Write-JsonResult @{ ok = $true; installed = ($count -gt 0); tasks = $count; details = $details } }
     elseif ($count -gt 0) { Write-Host "已安裝 $count 個排程（$TaskFolder）" }
     else { Write-Host '沒有已安裝的提醒' }
     exit 0
