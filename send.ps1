@@ -41,6 +41,13 @@ function Exit-Test($Failure) {
     exit 0
 }
 
+function Exit-TimeFailed([string]$Reason) {
+    if (-not $NoFailureToast) {
+        Show-ReminderToasts -Title "提醒沒有送出（$Time）" -Message (Get-SendFailureText $Reason) | Out-Null
+    }
+    exit 1
+}
+
 function Show-ReminderToasts([string]$Title, [string]$Message) {
     try {
         foreach ($t in @(ConvertTo-ReminderToasts -Title $Title -Message $Message)) { Show-ReminderToast -Title $t.Title -Body $t.Body }
@@ -53,6 +60,7 @@ function Show-ReminderToasts([string]$Title, [string]$Message) {
 
 $url = $null
 $channel = $null
+$failure = $null
 try {
     $okLabel = ''
     $roles = @()
@@ -83,7 +91,7 @@ try {
             $parsed = [datetime]::MinValue
             if (-not [datetime]::TryParseExact($Date, 'yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::None, [ref]$parsed)) {
                 Write-SafeLog "ERROR -Date 必須是 yyyy-MM-dd：$Date"
-                exit 1
+                Exit-TimeFailed 'other'
             }
             $day = $parsed
         }
@@ -91,12 +99,13 @@ try {
         $toastTitle = "$Time 提醒"
         if ($configError) {
             Write-SafeLog "ERROR 設定檔有錯，$Time 的提醒沒有發出：$configError"
-            exit 1
+            Exit-TimeFailed 'no_config'
         }
         $errors = @(Test-ReminderConfig -Config $config)
         if ($errors.Count -gt 0) {
             Write-SafeLog "ERROR 設定檔有錯，$Time 的提醒沒有發出：$($errors[0])"
-            $messages = @([pscustomobject]@{ Text = "【reminders】已安裝的設定讀不到，$Time 的提醒沒有發出。請重新執行 install.ps1。"; Roles = @() })
+            $failure = [pscustomobject]@{ Reason = 'no_config'; Status = $null }
+            $messages = @(if ($url) { [pscustomobject]@{ Text = "【reminders】已安裝的設定讀不到，$Time 的提醒沒有發出。請重新執行 install.ps1。"; Roles = @() } })
             $broken = $true
         }
         if (-not $broken) {
@@ -109,7 +118,6 @@ try {
         exit 1
     }
 
-    $failure = $null
     foreach ($m in $messages) {
         $messageFailure = $null
         if ($url) {
@@ -124,13 +132,12 @@ try {
         elseif (-not $broken) { Write-SafeLog ("OK $okLabel" + $m.Text.Replace("`n", ' | ')) }
     }
     if ($Test) { Exit-Test $failure }
-    if ($failure -and $url -and -not $NoFailureToast) {
-        Show-ReminderToasts -Title "提醒沒有送出（$Time）" -Message (Get-SendFailureText $failure.Reason) | Out-Null
-    }
-    if ($failure -or $broken) { exit 1 }
+    if ($failure.Reason -eq 'toast_failed') { exit 1 }
+    if ($failure) { Exit-TimeFailed $failure.Reason }
     exit 0
 } catch {
     Write-SafeLog "ERROR 未預期的錯誤：$(Hide-Url $_.Exception.Message)"
     if ($Test) { Exit-Test ([pscustomobject]@{ Reason = 'other'; Status = $null }) }
+    if ($Time) { Exit-TimeFailed 'other' }
     exit 1
 }

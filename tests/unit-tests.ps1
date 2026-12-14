@@ -419,11 +419,11 @@ try {
         Assert-Equal 1 $lines.Count
         Assert-Match '^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d 測試$' $lines[0]
     }
-    function Invoke-Send($ConfigJson, [string[]]$SendArgs, [string]$Tag, [switch]$NoWebhook, [string]$ScriptDir = $scripts) {
+    function Invoke-Send($ConfigJson, [string[]]$SendArgs, [string]$Tag, [switch]$NoWebhook, [string]$ScriptDir = $scripts, [string]$Webhook = 'http://127.0.0.1:9/') {
         $cfg = Join-Path $tmp "$Tag.json"
         $log = Join-Path $tmp "$Tag.log"
         if ($null -ne $ConfigJson) {
-            if (-not $NoWebhook) { $ConfigJson = $ConfigJson -replace '^\{', '{"webhook":"http://127.0.0.1:9/",' }
+            if (-not $NoWebhook) { $ConfigJson = $ConfigJson -replace '^\{', ('{"webhook":"' + $Webhook + '",') }
             [IO.File]::WriteAllText($cfg, $ConfigJson, $utf8NoBom)
         }
         $toasts = Join-Path $ScriptDir 'toasts.log'
@@ -471,6 +471,8 @@ try {
         Assert-Equal 1 $r.Code
         Assert-Match 'ERROR 設定檔有錯，20:00' $r.Text
         Assert-Match 'ERROR 發送失敗（第 1 次）' $r.Text
+        Assert-Equal 1 $r.Toasts.Count
+        Assert-Equal '提醒沒有送出（20:00） | 讀不到設定，請重新選擇設定檔。' $r.Toasts[0]
     }
     Test-Case 'send -Time without webhook shows windows notifications without role tags' {
         $json = '{"role":"123456789012345678","items":[{"name":"a","every":"day","time":"20:00"},{"name":"b","every":"day","time":"20:00"}],"events":[{"name":"e","time":"20:00","dates":{"2026-12-02":"x"}}]}'
@@ -490,11 +492,16 @@ try {
         Assert-Equal '20:00 提醒（1/2） | 1. a | 2. b | 3. c | 4. d' $r.Toasts[0]
         Assert-Equal '20:00 提醒（2/2） | 5. e | 6. f' $r.Toasts[1]
     }
-    Test-Case 'send -Time with broken config and no webhook shows the warning as a notification' {
-        $r = Invoke-Send '{"items":{}}' @('-Date', '2026-12-02', '-Time', '20:00') 'brokennohook' -NoWebhook
+    Test-Case 'send -Time 讀不到、找不到或設定有錯時只跳一則失敗通知' {
+        foreach ($case in @(@('{"items":{}}', 'brokennohook'), @('{', 'unreadabletoast'), @($null, 'missingtoast'))) {
+            $r = Invoke-Send $case[0] @('-Date', '2026-12-02', '-Time', '20:00') $case[1] -NoWebhook
+            Assert-Equal 1 $r.Code
+            Assert-Equal 1 $r.Toasts.Count
+            Assert-Equal '提醒沒有送出（20:00） | 讀不到設定，請重新選擇設定檔。' $r.Toasts[0]
+        }
+        $r = Invoke-Send '{' @('-Date', '2026-12-02', '-Time', '20:00', '-NoFailureToast') 'unreadablenotoast' -NoWebhook
         Assert-Equal 1 $r.Code
-        Assert-Equal 1 $r.Toasts.Count
-        Assert-Equal '20:00 提醒 | 【reminders】已安裝的設定讀不到，20:00 的提醒沒有發出。請重新執行 install.ps1。' $r.Toasts[0]
+        Assert-Equal 0 $r.Toasts.Count
     }
     Test-Case 'send with webhook shows no windows notification' {
         $r = Invoke-Send (One '{"name":"a","every":"day","time":"20:00"}') @('-Date', '2026-12-02', '-Time', '20:00', '-NoFailureToast') 'hooknotoast'
@@ -668,6 +675,7 @@ try {
         $dir = Join-Path $tmp $Tag
         New-Item -ItemType Directory -Path $dir | Out-Null
         $box = New-ScriptSandbox -Root $root -Dir $dir
+        Add-ToastStub -Box $box
         $override = "`r`nfunction $Function { throw 'boom http://127.0.0.1:9/secret-token' }`r`n"
         [IO.File]::AppendAllText((Join-Path $box 'lib.ps1'), $override, $utf8NoBom)
         return $box
@@ -687,6 +695,8 @@ try {
         Assert-Equal 1 $r.Code
         Assert-Match 'ERROR 未預期的錯誤：boom <網址>' $r.Text
         Assert-True (-not $r.Text.Contains('secret-token')) "log: $($r.Text)"
+        Assert-Equal 1 $r.Toasts.Count
+        Assert-Equal '提醒沒有送出（20:00） | 沒有送出，原因不明。' $r.Toasts[0]
     }
     Test-Case 'send notification failure is logged without the url' {
         $box = New-FaultySandbox 'faultytoast' 'Show-ReminderToast'
@@ -761,24 +771,86 @@ try {
         Assert-Equal 'toast_failed' $r.Result.reason
         Assert-True (-not $r.Lines[0].Contains('secret-token')) $r.Lines[0]
     }
-    Test-Case 'webhook 失效時不重試，到點失敗只跳一則通知' {
-        $dir = Join-Path $tmp 'gone'
-        New-Item -ItemType Directory -Path $dir | Out-Null
-        $box = New-ScriptSandbox -Root $root -Dir $dir
-        Add-ToastStub -Box $box
-        [IO.File]::AppendAllText((Join-Path $box 'lib.ps1'), "`r`nfunction Get-SendFailure { [pscustomobject]@{ Reason = 'webhook_gone'; Status = 404 } }`r`n", $utf8NoBom)
-        $json = '{"items":[{"name":"a","every":"day","time":"20:00"}],"events":[{"name":"e","time":"20:00","dates":{"2026-12-02":"x"}}]}'
-        $r = Invoke-Send $json @('-Date', '2026-12-02', '-Time', '20:00') 'gone' -ScriptDir $box
+    function Start-FakeDiscord([string]$StatusLine) {
+        $listener = New-Object Net.Sockets.TcpListener ([Net.IPAddress]::Loopback), 0
+        $listener.Start()
+        $state = [hashtable]::Synchronized(@{ Requests = 0 })
+        $shell = [PowerShell]::Create()
+        $null = $shell.AddScript({
+            param($Listener, $StatusLine, $State)
+            $deadline = (Get-Date).AddSeconds(60)
+            while ((Get-Date) -lt $deadline) {
+                if (-not $Listener.Pending()) { Start-Sleep -Milliseconds 20; continue }
+                $client = $Listener.AcceptTcpClient()
+                try {
+                    $stream = $client.GetStream()
+                    $stream.ReadTimeout = 5000
+                    $head = New-Object Text.StringBuilder
+                    while (-not $head.ToString().EndsWith("`r`n`r`n")) {
+                        $b = $stream.ReadByte()
+                        if ($b -lt 0) { break }
+                        $null = $head.Append([char]$b)
+                    }
+                    $text = $head.ToString()
+                    # .NET Framework 的 POST 預設帶 Expect: 100-continue，不回 100 的話它會等一下才送內容
+                    if ($text -match '(?im)^Expect:\s*100-continue') {
+                        $go = [Text.Encoding]::ASCII.GetBytes("HTTP/1.1 100 Continue`r`n`r`n")
+                        $stream.Write($go, 0, $go.Length)
+                    }
+                    $left = if ($text -match '(?im)^Content-Length:\s*(\d+)') { [int]$Matches[1] } else { 0 }
+                    $buf = New-Object byte[] 4096
+                    while ($left -gt 0) {
+                        $n = $stream.Read($buf, 0, [math]::Min($buf.Length, $left))
+                        if ($n -le 0) { break }
+                        $left -= $n
+                    }
+                    $State.Requests++
+                    $reply = [Text.Encoding]::ASCII.GetBytes("HTTP/1.1 $StatusLine`r`nContent-Length: 0`r`nConnection: close`r`n`r`n")
+                    $stream.Write($reply, 0, $reply.Length)
+                } catch {
+                } finally {
+                    $client.Close()
+                }
+            }
+        }).AddArgument($listener).AddArgument($StatusLine).AddArgument($state)
+        $null = $shell.BeginInvoke()
+        return [pscustomobject]@{ Url = "http://127.0.0.1:$($listener.LocalEndpoint.Port)/"; Listener = $listener; Shell = $shell; State = $state }
+    }
+    function Stop-FakeDiscord($Server) {
+        $Server.Listener.Stop()
+        $Server.Shell.Stop()
+        $Server.Shell.Dispose()
+    }
+    Test-Case 'send -Test -Json 依 Discord 回的狀態碼回報原因，只送一次' {
+        foreach ($case in @(@(404, 'Not Found', 'webhook_gone'), @(429, 'Too Many Requests', 'rate_limited'), @(500, 'Internal Server Error', 'server_error'))) {
+            $server = Start-FakeDiscord "$($case[0]) $($case[1])"
+            try {
+                $r = Invoke-Send '{"items":[]}' @('-Test', '-Json') "http$($case[0])" -Webhook $server.Url
+            } finally {
+                Stop-FakeDiscord $server
+            }
+            Assert-Equal 1 $r.Code
+            Assert-Equal 1 $r.Lines.Count
+            Assert-Equal $case[2] $r.Result.reason
+            Assert-Equal $case[0] $r.Result.status
+            Assert-Equal 1 $server.State.Requests
+            Assert-Equal 1 (Get-SendErrorLines $r).Count
+        }
+    }
+    Test-Case 'Discord 回 404 時到點發送不重試，只跳一則失敗通知' {
+        $server = Start-FakeDiscord '404 Not Found'
+        try {
+            $json = '{"items":[{"name":"a","every":"day","time":"20:00"}],"events":[{"name":"e","time":"20:00","dates":{"2026-12-02":"x"}}]}'
+            $r = Invoke-Send $json @('-Date', '2026-12-02', '-Time', '20:00') 'http404time' -Webhook $server.Url
+        } finally {
+            Stop-FakeDiscord $server
+        }
         Assert-Equal 1 $r.Code
-        $lines = Get-SendErrorLines $r
-        Assert-Equal 2 $lines.Count
-        Assert-True (-not $r.Text.Contains('第 2 次')) "log: $($r.Text)"
+        Assert-Equal 2 $server.State.Requests
+        Assert-Equal 2 (Get-SendErrorLines $r).Count
         Assert-True ($r.Seconds -lt 10) "took $($r.Seconds) s"
         Assert-Equal 1 $r.Toasts.Count
         Assert-Equal '提醒沒有送出（20:00） | Discord 找不到這個 webhook，可能已經被刪除。到 reminders 網頁換一個 webhook，重新下載設定檔後再選一次。' $r.Toasts[0]
-        $r = Invoke-Send '{"items":[]}' @('-Test', '-Json') 'gonetest' -ScriptDir $box
-        Assert-Equal 'webhook_gone' $r.Result.reason
-        Assert-Equal 404 $r.Result.status
     }
     Test-Case 'install build failure is printed without the url' {
         $box = New-FaultySandbox 'faultyinstall' 'New-ReminderTaskXml'

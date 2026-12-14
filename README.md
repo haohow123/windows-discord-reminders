@@ -123,7 +123,7 @@ powershell -ExecutionPolicy Bypass -File uninstall.ps1          # 刪除所有�
 
 ## 注意事項
 
-- **改了 `reminders.json` 要重跑 `install.ps1`**，排程不會自動更新。排程讀的是安裝時驗證過的快照 `reminders.installed.json`（與腳本同一個資料夾，不進 git），不是 `reminders.json` 本身，所以 json 寫錯會在安裝時就發現，不會等到時間到才默默不發。`webhook` 也是從快照讀的，換了網址（或從沒有改成有）要重跑 `install.ps1`，`send.ps1 -Test` 才會發到新的頻道。快照不存在或讀不到時，`send.ps1` 只會在 `reminders.log` 記一行 `ERROR`（例如 `ERROR 讀不到已安裝的設定（請重新執行 install.ps1）`）。
+- **改了 `reminders.json` 要重跑 `install.ps1`**，排程不會自動更新。排程讀的是安裝時驗證過的快照 `reminders.installed.json`（與腳本同一個資料夾，不進 git），不是 `reminders.json` 本身，所以 json 寫錯會在安裝時就發現，不會等到時間到才默默不發。`webhook` 也是從快照讀的，換了網址（或從沒有改成有）要重跑 `install.ps1`，`send.ps1 -Test` 才會發到新的頻道。快照不存在、讀不到或內容有錯時，`send.ps1` 會在 `reminders.log` 記一行 `ERROR`（例如 `ERROR 讀不到已安裝的設定（請重新執行 install.ps1）`），到點執行時再跳一則失敗通知（見下面）。
 - **把 repo 資料夾搬到別處要重跑 `install.ps1`**，排程裡記的是 `send.ps1` 和快照的路徑。
 - **要登入 Windows 才會發**。沒登入、關機或睡眠時不會發，**錯過的提醒不補發**。
 - **用過舊版的人**：這個工具原本放在 [game-macros](https://github.com/haohow123/game-macros) 的 `reminders/`，排程資料夾叫 `\game-macros-reminders\`。在新資料夾先執行一次 `powershell -ExecutionPolicy Bypass -File uninstall.ps1 -TaskFolder '\game-macros-reminders\'` 清掉舊排程，再跑 `install.ps1`。
@@ -135,7 +135,7 @@ powershell -ExecutionPolicy Bypass -File uninstall.ps1          # 刪除所有�
 - 提醒或活動名稱裡的 `@everyone`、`@here` 只是文字，不會通知任何人。只有 `role` 設的身分組會被 tag。
 - 單則訊息超過 Discord 的 2000 字元上限時，會依行拆成多則依序發出。
 - 發送失敗會重試，最多 3 次，間隔 10 秒。Discord 回應 401、403、404（webhook 被刪掉或失效）時不重試。某則訊息還是失敗的話，其他訊息照樣發，`send.ps1` 最後以 exit code 1 結束。
-- 到點發 Discord 失敗時（重試完仍然失敗），會在這台電腦跳一則 Windows 通知，標題是 `提醒沒有送出（20:00）`，內文是下面「發送失敗的原因」表裡的說明。同一次執行不管幾則訊息失敗，只跳一則。沒有 webhook 的設定如果連 Windows 通知都跳不出來，就只記在 log。
+- 到點執行沒有把提醒送出時（Discord 重試完仍然失敗、讀不到設定、或其他錯誤），會在這台電腦跳一則 Windows 通知，標題是 `提醒沒有送出（20:00）`，內文是下面「發送失敗的原因」表裡的說明。同一次執行不管幾則訊息失敗，只跳一則，原因用第一個失敗的。設定有錯但有 webhook 時，還是會照舊發一則「已安裝的設定讀不到」到頻道。沒有 webhook 的設定如果是 Windows 通知本身跳不出來，就只記在 log。
 - 紀錄寫在 `reminders.log`（與腳本同一個資料夾，不進 git），每行開頭是時間，接著是 `<時間> OK …` 或 `<時間> ERROR …`。
 - 工作排程器裡的「上次執行結果」通常是 0，即使 Discord 發送失敗也一樣（排程透過 `conhost --headless` 隱藏視窗執行，不會傳回 exit code）。發送失敗會跳上面那則通知；詳細原因看 `reminders.log`。
 
@@ -166,7 +166,7 @@ powershell -ExecutionPolicy Bypass -File uninstall.ps1          # 刪除所有�
 | `server_error` | Discord 回 5xx | Discord 暫時有問題，稍後再試。 |
 | `network` | 沒有收到 HTTP 回應（連不上、逾時） | 連不上 Discord，檢查網路後再試。 |
 | `toast_failed` | 沒有 webhook，Windows 通知跳不出來 | Windows 通知跳不出來，檢查 Windows 的通知設定。 |
-| `no_config` | 設定檔不存在或不是有效的 JSON | 讀不到設定，請重新選擇設定檔。 |
+| `no_config` | 設定檔不存在、不是有效的 JSON，或到點執行時內容沒通過檢查 | 讀不到設定，請重新選擇設定檔。 |
 | `other` | 其他 | 沒有送出，原因不明。 |
 
 `send.ps1 -NoFailureToast` 只給測試用：到點發送失敗時不跳上面那則 Windows 通知，避免測試在桌面跳通知。
