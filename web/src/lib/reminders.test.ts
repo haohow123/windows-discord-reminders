@@ -14,11 +14,13 @@ import {
   reminderMessages,
   startDay,
   toDayNumber,
-  upcomingDue,
+  upcomingEvents,
+  upcomingTimeline,
   validateConfig,
   type DueReminder,
   type ReminderConfig,
   type ReminderItem,
+  type UpcomingEvent,
 } from "./reminders"
 
 const repoFile = (path: string) => readFileSync(fileURLToPath(new URL(`../../../${path}`, import.meta.url)), "utf8")
@@ -250,12 +252,15 @@ describe("preview-cases.json（跟 PowerShell 共用：接下來 7 天）", () =
     now: string
     config: ReminderConfig
     preview: { date: string; time: string; names: string[] }[]
+    events: UpcomingEvent[]
   }[]
   it("有資料", () => expect(cases.length).toBeGreaterThan(0))
   it.each(cases.map((c) => [c.label, c] as const))("%s", (_, c) => {
     const [date, time] = c.now.split(" ") as [string, string]
-    const got = upcomingDue(c.config, { day: day(date), time }).map((b) => ({ date: formatDate(b.day), time: b.time, names: b.reminders.map((r) => r.name) }))
+    const now = { day: day(date), time }
+    const got = upcomingTimeline(c.config, now).map((b) => ({ date: formatDate(b.day), time: b.time, names: b.reminders.map((r) => r.name) }))
     expect(got).toEqual(c.preview)
+    expect(upcomingEvents(c.config, now)).toEqual(c.events)
   })
 })
 
