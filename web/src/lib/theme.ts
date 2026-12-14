@@ -22,6 +22,10 @@ const listeners = new Set<() => void>()
 function apply(scheme: Scheme) {
   const el = meta()
   if (el) el.content = scheme
+  for (const m of document.querySelectorAll<HTMLMetaElement>("meta[name=theme-color]")) {
+    const s = m.dataset.scheme
+    m.media = scheme === "light dark" ? `(prefers-color-scheme: ${s})` : scheme === s ? "all" : "not all"
+  }
   for (const notify of listeners) notify()
 }
 
