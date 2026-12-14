@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useReducer, useState } from "react"
 import { FlowBar } from "@/components/FlowBar"
 import { ReminderList } from "@/components/ReminderList"
+import { ThemeSwitch } from "@/components/ThemeSwitch"
 import { UpcomingPanel } from "@/components/UpcomingPanel"
 import { editorReducer } from "@/lib/editorState"
 import { canStore, fromConfig, keepWebhook, loadDraft, presetDraft, saveDraft, watchDraft, shortDate, upcomingBatches, type Draft } from "@/lib/model"
@@ -40,25 +41,28 @@ export function App() {
       <header className="mb-8 flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
         <div className="max-w-2xl">
           <h1 className="font-display text-3xl font-bold tracking-tight text-balance sm:text-4xl">遊戲重置提醒產生器</h1>
-          <p className="mt-2 text-text-dim">
+          <p className="mt-2 text-dim">
             匯入你的 reminders.json，或從楓之谷的預設項目開始，改好後下載回去安裝。時間到了，電腦會自動發訊息到你的 Discord 頻道。
           </p>
         </div>
-        <div className="panel px-4 py-3">
-          <p className="text-xs text-text-dim">下次發送</p>
-          {next ? (
-            <p className="font-display text-lg font-semibold text-mint tabular-nums">
-              {shortDate(next.day, now)} {next.time}
-              <span className="ml-2 font-sans text-sm font-normal text-foreground">共 {next.reminders.length} 個提醒</span>
-            </p>
-          ) : (
-            <p className="text-sm">7 天內沒有</p>
-          )}
+        <div className="flex flex-col items-start gap-3 lg:items-end">
+          <ThemeSwitch />
+          <div className="panel px-4 py-3">
+            <p className="text-xs text-dim">下次發送</p>
+            {next ? (
+              <p className="font-display text-lg font-semibold text-success tabular-nums">
+                {shortDate(next.day, now)} {next.time}
+                <span className="ml-2 font-sans text-sm font-normal text-foreground">共 {next.reminders.length} 個提醒</span>
+              </p>
+            ) : (
+              <p className="text-sm">7 天內沒有</p>
+            )}
+          </div>
         </div>
       </header>
 
       {!storageOk ? (
-        <p role="alert" className="mb-4 rounded-lg border border-gold/60 bg-gold/10 px-4 py-2 text-sm text-gold">
+        <p role="alert" className="mb-4 rounded-lg border border-warning/60 bg-warning/10 px-4 py-2 text-sm text-warning">
           這個瀏覽器不讓網頁存資料（例如無痕模式或封鎖了網站資料），重新整理或關掉網頁後，修改就會不見。改完記得先下載。
         </p>
       ) : null}

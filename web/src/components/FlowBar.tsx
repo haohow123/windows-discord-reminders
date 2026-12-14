@@ -55,7 +55,7 @@ type Pending = { kind: "import"; config: ReminderConfig; fileName: string } | { 
 function Step({ n, title, children }: { n: number; title: string; children: ReactNode }) {
   return (
     <li className="flex min-w-0 gap-4 p-5">
-      <span className="font-display text-4xl leading-none font-bold text-gold tabular-nums" aria-hidden>
+      <span className="font-display text-4xl leading-none font-bold text-highlight tabular-nums" aria-hidden>
         {n}
       </span>
       <div className="flex min-w-0 flex-1 flex-col">
@@ -103,7 +103,7 @@ function WebhookField({ webhook, onChange }: { webhook: string; onChange: (webho
           {error}
         </p>
       ) : null}
-      <p id={`${id}-help`} className="text-xs text-text-dim">
+      <p id={`${id}-help`} className="text-xs text-dim">
         不填的話，到時間會在這台電腦跳 Windows 通知。要發到 Discord：頻道設定 → 整合 → Webhook → 新 Webhook → 複製 Webhook
         網址（https://discord.com/api/webhooks/ 開頭，不是頻道連結）。這個網址會寫進 reminders.json，不要把檔案傳給別人或貼到公開的地方。
       </p>
@@ -221,7 +221,7 @@ export function FlowBar({ draft, onImport, onReset, onChangeWebhook }: Props) {
       </h2>
       <ol className="grid divide-y divide-rim/60 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,1.25fr)] lg:divide-x lg:divide-y-0">
         <Step n={1} title="開始">
-          <p className="mt-1 text-sm text-text-dim">
+          <p className="mt-1 text-sm text-dim">
             目前是<span className="font-medium [overflow-wrap:anywhere] text-foreground">{describeSource(draft.source)}</span>。已經有 reminders.json
             的話，匯入檔案或貼上內容接著改。
           </p>
@@ -250,15 +250,15 @@ export function FlowBar({ draft, onImport, onReset, onChangeWebhook }: Props) {
             </Button>
           </div>
           {importErrors ? <ErrorBox title={importErrors.title} errors={importErrors.errors} /> : null}
-          <p aria-live="polite" className="mt-2 text-sm [overflow-wrap:anywhere] text-mint">
+          <p aria-live="polite" className="mt-2 text-sm [overflow-wrap:anywhere] text-success">
             {importStatus}
           </p>
         </Step>
 
         <Step n={2} title="修改">
-          <p className="mt-1 text-sm text-text-dim">在下面的清單新增、修改或刪除提醒。</p>
+          <p className="mt-1 text-sm text-dim">在下面的清單新增、修改或刪除提醒。</p>
           <p className="mt-3 text-sm">
-            會寫進 reminders.json：<span className="font-display text-lg font-semibold text-gold tabular-nums">{count}</span> 個提醒
+            會寫進 reminders.json：<span className="font-display text-lg font-semibold text-highlight tabular-nums">{count}</span> 個提醒
             {eventCount > 0 ? `、${eventCount} 個活動` : ""}
           </p>
           {broken > 0 ? <p className="mt-1 text-sm font-medium text-destructive">有 {broken} 個提醒要修正</p> : null}
@@ -297,18 +297,18 @@ export function FlowBar({ draft, onImport, onReset, onChangeWebhook }: Props) {
           ) : errors.length > 0 ? (
             <ErrorBox title="先修正這些地方才能下載：" errors={errors} />
           ) : null}
-          <p className="mt-3 text-sm text-text-dim">
+          <p className="mt-3 text-sm text-dim">
             第一次用：到{" "}
-            <a href={REPO} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 text-gold underline underline-offset-4">
+            <a href={REPO} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 text-highlight underline underline-offset-4">
               windows-discord-reminders
               <ExternalLink className="size-3" aria-hidden />
               <span className="sr-only">（在新分頁開啟）</span>
             </a>{" "}
             按 Code → Download ZIP 下載並解壓縮。
           </p>
-          <p className="mt-1 text-sm text-text-dim">之後每次改完：把 reminders.json 放進那個資料夾，在資料夾裡開 PowerShell 執行：</p>
+          <p className="mt-1 text-sm text-dim">之後每次改完：把 reminders.json 放進那個資料夾，在資料夾裡開 PowerShell 執行：</p>
           <div className="mt-2 flex items-start gap-2">
-            <pre translate="no" className="min-w-0 flex-1 rounded bg-ink px-2 py-1.5 text-xs break-words whitespace-pre-wrap">
+            <pre translate="no" className="min-w-0 flex-1 rounded bg-page px-2 py-1.5 text-xs break-words whitespace-pre-wrap">
               {INSTALL}
             </pre>
             <Button
@@ -320,8 +320,8 @@ export function FlowBar({ draft, onImport, onReset, onChangeWebhook }: Props) {
               <Copy />
             </Button>
           </div>
-          <p className="mt-1 text-sm text-text-dim">沒有重跑的話，電腦上的排程還是照舊的設定發提醒。</p>
-          <p aria-live="polite" className="mt-2 text-sm [overflow-wrap:anywhere] text-mint">
+          <p className="mt-1 text-sm text-dim">沒有重跑的話，電腦上的排程還是照舊的設定發提醒。</p>
+          <p aria-live="polite" className="mt-2 text-sm [overflow-wrap:anywhere] text-success">
             {exportStatus}
           </p>
         </Step>

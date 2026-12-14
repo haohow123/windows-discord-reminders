@@ -1,13 +1,15 @@
 import { readFileSync } from "node:fs"
-import { fileURLToPath } from "node:url"
+import { createRequire } from "node:module"
 import { describe, expect, it } from "vitest"
 
-const css = readFileSync(fileURLToPath(new URL("./index.css", import.meta.url)), "utf8")
+const css = readFileSync(createRequire(import.meta.url).resolve("@haohow123/design-language/tokens.css"), "utf8")
 
-function token(name: string): string {
-  const match = new RegExp(`--${name}:\\s*(#[0-9a-fA-F]{6})`).exec(css)
-  if (!match) throw new Error(`index.css 找不到 --${name}`)
-  return match[1]!
+const THEMES = ["淺色", "深色"] as const
+
+function token(name: string, theme: (typeof THEMES)[number]): string {
+  const match = new RegExp(`--${name}:\\s*(?:light-dark\\((#[0-9a-fA-F]{6}),\\s*(#[0-9a-fA-F]{6})\\)|(#[0-9a-fA-F]{6}))`).exec(css)
+  if (!match) throw new Error(`tokens.css 找不到 --${name}`)
+  return (match[3] ?? (theme === "淺色" ? match[1] : match[2]))!
 }
 
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
@@ -30,22 +32,26 @@ const mix = (top: string, bottom: string, alpha: number) =>
     )
     .join("")
 
-describe("深色主題的對比（WCAG 2.2 AA）", () => {
+describe.each(THEMES)("%s主題：這個頁面自己混出來的底色（WCAG 2.2 AA）", (theme) => {
+  const t = (name: string) => token(name, theme)
   const backgrounds = {
-    面板: token("panel"),
-    展開的列: token("accent"),
-    編輯區: mix(token("ink"), token("accent"), 0.6),
+    "編輯區（bg-page/60 疊在展開的列上）": mix(t("page"), t("hover"), 0.6),
+    "接下來 7 天的卡片（bg-page/70 疊在面板上）": mix(t("page"), t("panel"), 0.7),
   }
 
   it.each(Object.entries(backgrounds))("勾選框和填空格的框線對%s至少 3:1", (_, background) => {
-    expect(contrast(token("rim-bright"), background)).toBeGreaterThanOrEqual(3)
+    expect(contrast(t("rim-strong"), background)).toBeGreaterThanOrEqual(3)
   })
 
-  it.each(Object.entries(backgrounds))("次要文字對%s至少 4.5:1", (_, background) => {
-    expect(contrast(token("text-dim"), background)).toBeGreaterThanOrEqual(4.5)
-  })
+  const texts = ["text", "text-dim", "highlight", "success", "danger"]
+  it.each(Object.entries(backgrounds).flatMap(([where, background]) => texts.map((name) => [name, where, background])))(
+    "--%s 當文字顏色對%s至少 4.5:1",
+    (name, _, background) => {
+      expect(contrast(t(name), background)).toBeGreaterThanOrEqual(4.5)
+    },
+  )
 
-  it("刪除按鈕的白字對紅底至少 4.5:1", () => {
-    expect(contrast("#ffffff", token("danger-solid"))).toBeGreaterThanOrEqual(4.5)
+  it("瀏覽器不能存資料的提示條：warning 字對 bg-warning/10 至少 4.5:1", () => {
+    expect(contrast(t("warning"), mix(t("warning"), t("page"), 0.1))).toBeGreaterThanOrEqual(4.5)
   })
 })

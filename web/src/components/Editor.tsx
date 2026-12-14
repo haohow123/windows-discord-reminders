@@ -55,7 +55,7 @@ function monthItems(now: LocalNow, current: string) {
 }
 
 const slot = "slot h-10 font-display text-lg font-semibold text-foreground md:text-lg"
-const smallSlot = "slot h-9 px-2.5 text-sm font-medium text-foreground md:text-sm dark:bg-slot"
+const smallSlot = "slot h-9 px-2.5 text-sm font-medium text-foreground md:text-sm bg-slot dark:bg-slot"
 
 function SlotSelect<T extends string>({
   label,
@@ -72,7 +72,10 @@ function SlotSelect<T extends string>({
 }) {
   return (
     <Select items={items} value={value} onValueChange={(v) => v !== null && onChange(v)}>
-      <SelectTrigger aria-label={label} className={cn(slot, "gap-2 px-3 data-[size=default]:h-10 dark:bg-slot dark:hover:bg-accent", className)}>
+      <SelectTrigger
+        aria-label={label}
+        className={cn(slot, "gap-2 px-3 data-[size=default]:h-10 bg-slot hover:bg-accent dark:bg-slot dark:hover:bg-accent", className)}
+      >
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
@@ -113,7 +116,7 @@ export function ItemEditor({ draft, item, now, onChange, onDelete, onDuplicate, 
   const occurrences = broken ? [] : upcomingFor(item, draft, now, 3)
 
   return (
-    <section aria-label="編輯提醒" className="flex flex-col gap-4 rounded-lg border border-rim bg-ink/60 p-4">
+    <section aria-label="編輯提醒" className="flex flex-col gap-4 rounded-lg border border-rim bg-page/60 p-4">
       <NameField
         label="提醒名稱"
         name="reminder-name"
@@ -136,7 +139,7 @@ export function ItemEditor({ draft, item, now, onChange, onDelete, onDuplicate, 
           onChange={(e) => onChange({ interval: e.target.value.replace(/[^\d]/g, "") })}
           aria-invalid={Boolean(errors.interval) || undefined}
           aria-describedby={errors.interval ? errorsId : undefined}
-          className={cn(slot, "w-auto min-w-11 px-3 text-center [field-sizing:content] dark:bg-slot")}
+          className={cn(slot, "w-auto min-w-11 px-3 text-center [field-sizing:content] bg-slot dark:bg-slot")}
         />
         <SlotSelect label="單位" value={item.every} items={EVERY_ITEMS} onChange={(every) => onChange({ every })} />
         <span>的</span>
@@ -148,7 +151,7 @@ export function ItemEditor({ draft, item, now, onChange, onDelete, onDuplicate, 
       </div>
 
       {typeof item.day === "number" && item.day >= 29 && item.every === "month" ? (
-        <p className="-mt-2 text-sm text-text-dim">沒有 {item.day} 號的月份不會發。要每月月底提醒，請選「最後一天」。</p>
+        <p className="-mt-2 text-sm text-dim">沒有 {item.day} 號的月份不會發。要每月月底提醒，請選「最後一天」。</p>
       ) : null}
 
       <div className="flex flex-col gap-2.5 text-sm">
@@ -217,20 +220,20 @@ export function ItemEditor({ draft, item, now, onChange, onDelete, onDuplicate, 
       {!broken ? (
         <div className="border-t border-rim/60 pt-3 text-sm">
           {occurrences.length === 0 ? (
-            <p className="text-text-dim">之後都不會再發。檢查開始日和結束日。</p>
+            <p className="text-dim">之後都不會再發。檢查開始日和結束日。</p>
           ) : (
             <>
-              <h4 className="mb-1.5 font-bold text-text-dim">下次</h4>
+              <h4 className="mb-1.5 font-bold text-dim">下次</h4>
               <ol className="flex flex-col gap-1.5">
                 {occurrences.map((o, i) => {
                   const text = companionText(o)
                   const changed = i === 0 || text !== companionText(occurrences[i - 1]!)
                   return (
                     <li key={o.day}>
-                      <span className="font-display font-semibold whitespace-nowrap text-mint tabular-nums">
+                      <span className="font-display font-semibold whitespace-nowrap text-success tabular-nums">
                         {shortDate(o.day, now)} {item.time}
                       </span>
-                      {changed ? <p className="text-text-dim">{text ? `同一則訊息還會有：${text}` : "這則訊息只有這一項"}</p> : null}
+                      {changed ? <p className="text-dim">{text ? `同一則訊息還會有：${text}` : "這則訊息只有這一項"}</p> : null}
                     </li>
                   )
                 })}

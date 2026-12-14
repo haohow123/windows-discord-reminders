@@ -29,7 +29,7 @@ export function DeleteButton({ name, onDelete }: { name: string; onDelete: () =>
         <AlertDialogFooter>
           <AlertDialogCancel>取消</AlertDialogCancel>
           <AlertDialogAction
-            className="bg-danger-solid text-white hover:bg-danger-solid/85"
+            className="bg-danger-solid text-on-danger-solid hover:bg-danger-solid/85"
             onClick={() => {
               setOpen(false)
               onDelete()

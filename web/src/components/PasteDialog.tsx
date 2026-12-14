@@ -76,7 +76,7 @@ function PasteForm({ textRef, onImport }: { textRef: RefObject<HTMLTextAreaEleme
           placeholder='{"items": [ … ]}'
           aria-invalid={problem ? true : undefined}
           aria-describedby={problem ? `${id}-error` : `${id}-desc`}
-          className="slot max-h-[45dvh] min-h-40 overflow-auto font-mono text-xs md:text-xs dark:bg-slot"
+          className="slot max-h-[45dvh] min-h-40 overflow-auto font-mono text-xs md:text-xs bg-slot dark:bg-slot"
         />
         {problem ? <ErrorBox id={`${id}-error`} title={problem.title} errors={problem.errors} /> : null}
       </div>

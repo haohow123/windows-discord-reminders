@@ -15,6 +15,10 @@
           {
             "type": "command",
             "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/modern-web-reminder.mjs\""
+          },
+          {
+            "type": "command",
+            "command": "f=\"$CLAUDE_PROJECT_DIR/web/node_modules/@haohow123/design-language/hooks/design-reminder.mjs\"; if [ -f \"$f\" ]; then node \"$f\" || true; fi"
           }
         ]
       }
