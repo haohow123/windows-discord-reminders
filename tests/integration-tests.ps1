@@ -8,6 +8,7 @@ $utf8NoBom = New-Object Text.UTF8Encoding $false
 $tmp = Join-Path $env:TEMP ("reminders-itest-" + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $tmp | Out-Null
 $scripts = New-ScriptSandbox -Root $root -Dir $tmp
+Add-ToastStub -Box $scripts
 $install = Join-Path $scripts 'install.ps1'
 $uninstall = Join-Path $scripts 'uninstall.ps1'
 $logFile = Join-Path $tmp 'reminders.log'
@@ -200,7 +201,7 @@ try {
     }
 
     Test-Case 'windows notification reaches the notification center' {
-        . (Join-Path $scripts 'lib.ps1')
+        . (Join-Path $root 'lib.ps1')
         $tag = 'itest-' + [guid]::NewGuid().ToString('N').Substring(0, 8)
         $history = [Windows.UI.Notifications.ToastNotificationManager]::History
         try {
@@ -326,6 +327,9 @@ try {
         }
         Assert-Match 'ERROR 發送失敗' $log
         Assert-Match '1\. run item' $log
+        $toasts = @(Get-Content -LiteralPath (Join-Path $scripts 'toasts.log') -Encoding UTF8 -ErrorAction SilentlyContinue)
+        Assert-Equal 1 $toasts.Count
+        Assert-Equal "提醒沒有送出（$hhmm） | 連不上 Discord，檢查網路後再試。" $toasts[0]
     }
 } finally {
     try { Clear-TestFolder } catch { Write-Host "cleanup failed: $($_.Exception.Message)" }

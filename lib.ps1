@@ -530,6 +530,38 @@ function New-DiscordPayload {
     return ,(New-Object System.Text.UTF8Encoding $false).GetBytes($json)
 }
 
+function Get-SendFailureReason {
+    param([AllowNull()][Nullable[int]]$Status)
+    if ($null -eq $Status) { return 'network' }
+    if (@(401, 403, 404) -contains $Status) { return 'webhook_gone' }
+    if ($Status -eq 429) { return 'rate_limited' }
+    if ($Status -ge 500 -and $Status -le 599) { return 'server_error' }
+    return 'other'
+}
+
+function Get-SendFailure {
+    param([Parameter(Mandatory)][Exception]$Exception)
+    if ($Exception -isnot [Net.WebException]) { return [pscustomobject]@{ Reason = 'other'; Status = $null } }
+    $status = if ($Exception.Response) { [int]$Exception.Response.StatusCode } else { $null }
+    return [pscustomobject]@{ Reason = (Get-SendFailureReason $status); Status = $status }
+}
+
+# beanfun-launcher 用 reason 顯示同一套文字，改字要兩邊一起改
+$script:SendFailureTexts = @{
+    webhook_gone = 'Discord 找不到這個 webhook，可能已經被刪除。到 reminders 網頁換一個 webhook，重新下載設定檔後再選一次。'
+    rate_limited = 'Discord 暫時限制發送，過一分鐘再試。'
+    server_error = 'Discord 暫時有問題，稍後再試。'
+    network      = '連不上 Discord，檢查網路後再試。'
+    toast_failed = 'Windows 通知跳不出來，檢查 Windows 的通知設定。'
+    no_config    = '讀不到設定，請重新選擇設定檔。'
+    other        = '沒有送出，原因不明。'
+}
+
+function Get-SendFailureText {
+    param([Parameter(Mandatory)][string]$Reason)
+    return $script:SendFailureTexts[$Reason]
+}
+
 function New-ToastXml {
     param([Parameter(Mandatory)][string]$Title, [Parameter(Mandatory)][AllowEmptyString()][string]$Body)
     $t = [Security.SecurityElement]::Escape($Title)

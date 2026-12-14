@@ -2,6 +2,8 @@
     [string]$Time,
     [string]$Date,
     [switch]$Test,
+    [switch]$Json,
+    [switch]$NoFailureToast,
     [string]$ConfigPath = (Join-Path $PSScriptRoot 'reminders.installed.json'),
     [string]$LogPath = (Join-Path $PSScriptRoot 'reminders.log')
 )
@@ -12,22 +14,31 @@ function Write-SafeLog([string]$Message) {
     try { Write-ReminderLog -Path $LogPath -Message $Message } catch { }
 }
 
-function Send-ReminderMessage([string]$Url, [string]$Message, [string[]]$Roles = @()) {
+function Send-ReminderMessage([string]$Url, [string]$Message, [string[]]$Roles = @(), [int]$MaxAttempts = 3) {
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
     $body = New-DiscordPayload -Content $Message -Roles $Roles
-    $maxAttempts = 3
-    $sent = $false
-    for ($attempt = 1; $attempt -le $maxAttempts -and -not $sent; $attempt++) {
+    for ($attempt = 1; $attempt -le $MaxAttempts; $attempt++) {
         try {
             Invoke-RestMethod -Uri $Url -Method Post -ContentType 'application/json; charset=utf-8' -Body $body -UseBasicParsing -TimeoutSec 30 | Out-Null
-            $sent = $true
+            return $null
         } catch {
-            $err = Hide-Url $_.Exception.Message
-            Write-SafeLog "ERROR 發送失敗（第 $attempt 次）：$($Message.Replace("`n", ' | '))：$err"
-            if ($attempt -lt $maxAttempts) { Start-Sleep -Seconds 10 }
+            $failure = Get-SendFailure $_.Exception
+            Write-SafeLog "ERROR 發送失敗（第 $attempt 次）：$($Message.Replace("`n", ' | '))：$(Hide-Url $_.Exception.Message)"
+            if ($failure.Reason -eq 'webhook_gone') { break }
+            if ($attempt -lt $MaxAttempts) { Start-Sleep -Seconds 10 }
         }
     }
-    return $sent
+    return $failure
+}
+
+function Exit-Test($Failure) {
+    if ($Json) {
+        $result = @{ ok = (-not $Failure); channel = $channel }
+        if ($Failure) { $result.reason = $Failure.Reason; $result.status = $Failure.Status }
+        Write-JsonResult $result
+    }
+    if ($Failure) { exit 1 }
+    exit 0
 }
 
 function Show-ReminderToasts([string]$Title, [string]$Message) {
@@ -41,19 +52,25 @@ function Show-ReminderToasts([string]$Title, [string]$Message) {
 }
 
 $url = $null
+$channel = $null
 try {
     $okLabel = ''
     $roles = @()
     $config = $null
     $configError = $null
     try { $config = Read-ReminderConfig -Path $ConfigPath } catch { $configError = Hide-Url $_.Exception.Message }
-    if ($config) { $url = Get-ConfigWebhook -Config $config }
+    if ($config) {
+        $url = Get-ConfigWebhook -Config $config
+        $channel = if ($url) { 'discord' } else { 'windows' }
+    }
     $toastTitle = 'reminders'
+    $maxAttempts = 3
     if ($Test) {
         if ($configError) {
             Write-SafeLog "ERROR 讀不到已安裝的設定（請重新執行 install.ps1）：$configError"
-            exit 1
+            Exit-Test ([pscustomobject]@{ Reason = 'no_config'; Status = $null })
         }
+        $maxAttempts = 1
         if (-not $url) {
             $messages = @([pscustomobject]@{ Text = '【測試】reminders 通知正常'; Roles = @() })
         } else {
@@ -92,22 +109,28 @@ try {
         exit 1
     }
 
-    $allSent = $true
+    $failure = $null
     foreach ($m in $messages) {
-        $sent = $true
+        $messageFailure = $null
         if ($url) {
             foreach ($part in @(Split-ReminderMessage -Message $m.Text -Limit 2000)) {
-                if (-not (Send-ReminderMessage -Url $url -Message $part -Roles $m.Roles)) { $sent = $false; break }
+                $messageFailure = Send-ReminderMessage -Url $url -Message $part -Roles $m.Roles -MaxAttempts $maxAttempts
+                if ($messageFailure) { break }
             }
-        } else {
-            $sent = Show-ReminderToasts -Title $toastTitle -Message $m.Text
+        } elseif (-not (Show-ReminderToasts -Title $toastTitle -Message $m.Text)) {
+            $messageFailure = [pscustomobject]@{ Reason = 'toast_failed'; Status = $null }
         }
-        if (-not $sent) { $allSent = $false }
+        if ($messageFailure) { if (-not $failure) { $failure = $messageFailure } }
         elseif (-not $broken) { Write-SafeLog ("OK $okLabel" + $m.Text.Replace("`n", ' | ')) }
     }
-    if ($allSent -and -not $broken) { exit 0 }
-    exit 1
+    if ($Test) { Exit-Test $failure }
+    if ($failure -and $url -and -not $NoFailureToast) {
+        Show-ReminderToasts -Title "提醒沒有送出（$Time）" -Message (Get-SendFailureText $failure.Reason) | Out-Null
+    }
+    if ($failure -or $broken) { exit 1 }
+    exit 0
 } catch {
     Write-SafeLog "ERROR 未預期的錯誤：$(Hide-Url $_.Exception.Message)"
+    if ($Test) { Exit-Test ([pscustomobject]@{ Reason = 'other'; Status = $null }) }
     exit 1
 }
