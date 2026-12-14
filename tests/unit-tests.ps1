@@ -585,10 +585,12 @@ try {
         Assert-True ($preview.Count -ge 6 -and $preview.Count -le 8) "preview: $($r.Lines[0])"
         Assert-Equal 1 @($preview | Where-Object { $_.time -eq '09:00' -and @($_.names) -join ',' -eq '每週' }).Count
         Assert-True (@($preview | Where-Object { $_.time -eq '22:00' }).Count -ge 6) "preview: $($r.Lines[0])"
-        Assert-True ($r.Lines[0].Contains('"events":[]')) $r.Lines[0]
         Assert-True (-not (Test-Path -LiteralPath $r.Snapshot)) 'dry run wrote a snapshot'
     }
-    Test-Case 'install -DryRun -Json lists events separately with every coming date' {
+    Test-Case 'install -DryRun -Json：活動另外列，帶之後所有的日期；沒有活動時是空陣列' {
+        $r = Invoke-JsonInstall 'jsonnoevents' '{"items":[{"name":"每日","every":"day","time":"22:00"}],"events":[{"name":"舊活動","time":"00:00","dates":{"2000-01-01":"a"}}]}' @('-DryRun')
+        Assert-Equal 0 $r.Code
+        Assert-True ($r.Lines[0].Contains('"events":[]')) $r.Lines[0]
         $d1 = (Get-Date).AddDays(1).ToString('yyyy-MM-dd')
         $d2 = (Get-Date).AddDays(2).ToString('yyyy-MM-dd')
         $d20 = (Get-Date).AddDays(20).ToString('yyyy-MM-dd')
