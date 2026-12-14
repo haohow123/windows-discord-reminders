@@ -333,13 +333,17 @@ function Get-ReminderStartDay {
     return $Now.Date.AddDays(1)
 }
 
+function Get-ComingDates {
+    param([Parameter(Mandatory)]$Evt, [Parameter(Mandatory)][string]$From)
+    $Evt.dates.PSObject.Properties | Where-Object { [string]::CompareOrdinal($_.Name, $From) -ge 0 } | Sort-Object -Property Name | ForEach-Object { [pscustomobject]@{ Date = $_.Name; Note = $_.Value } }
+}
+
 function Get-DueReminders {
     param([Parameter(Mandatory)]$Config, [Parameter(Mandatory)][datetime]$Date, [Parameter(Mandatory)][string]$Time)
     $dayText = $Date.ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
     foreach ($ev in @($Config.events | Where-Object { $null -ne $_ })) {
         if ($ev.time -ceq $Time -and $ev.dates.PSObject.Properties[$dayText]) {
-            $coming = @($ev.dates.PSObject.Properties | Where-Object { [string]::CompareOrdinal($_.Name, $dayText) -ge 0 } | Sort-Object -Property Name | ForEach-Object { [pscustomobject]@{ Date = $_.Name; Note = $_.Value } })
-            [pscustomobject]@{ Name = $ev.name; Role = $Config.role; Dates = $coming }
+            [pscustomobject]@{ Name = $ev.name; Role = $Config.role; Dates = @(Get-ComingDates -Evt $ev -From $dayText) }
         }
     }
     foreach ($item in @($Config.items)) {
@@ -352,19 +356,35 @@ function Get-DueReminders {
 function Get-UpcomingReminders {
     param([Parameter(Mandatory)]$Config, [Parameter(Mandatory)][datetime]$Now, [int]$Days = 7)
     $inv = [Globalization.CultureInfo]::InvariantCulture
-    $times = [string[]]@(@($Config.items) + @($Config.events | Where-Object { $null -ne $_ }) | ForEach-Object { [string]$_.time } | Select-Object -Unique)
+    $times = [string[]]@(@($Config.items) | ForEach-Object { [string]$_.time } | Select-Object -Unique)
     [Array]::Sort($times, [StringComparer]::Ordinal)
     $nowTime = $Now.ToString('HH:mm', $inv)
     for ($i = 0; $i -lt $Days; $i++) {
         $day = $Now.Date.AddDays($i)
         foreach ($time in $times) {
             if ($i -eq 0 -and [string]::CompareOrdinal($time, $nowTime) -le 0) { continue }
-            $due = @(Get-DueReminders -Config $Config -Date $day -Time $time)
+            $due = @(Get-DueReminders -Config $Config -Date $day -Time $time | Where-Object { $null -eq $_.Dates })
             if ($due.Count -gt 0) {
                 [pscustomobject]@{ Date = $day.ToString('yyyy-MM-dd', $inv); Time = $time; Names = @($due | ForEach-Object { [string]$_.Name }) }
             }
         }
     }
+}
+
+function Get-UpcomingEvents {
+    param([Parameter(Mandatory)]$Config, [Parameter(Mandatory)][datetime]$Now, [int]$Days = 7)
+    $inv = [Globalization.CultureInfo]::InvariantCulture
+    $today = $Now.ToString('yyyy-MM-dd', $inv)
+    $windowEnd = $Now.Date.AddDays($Days).ToString('yyyy-MM-dd', $inv)
+    $index = 0
+    $found = foreach ($ev in @($Config.events | Where-Object { $null -ne $_ })) {
+        $index++
+        $coming = @(Get-ComingDates -Evt $ev -From $today)
+        if ($coming.Count -gt 0 -and [string]::CompareOrdinal($coming[0].Date, $windowEnd) -lt 0) {
+            [pscustomobject]@{ Key = $coming[0].Date + ' ' + $ev.time; Index = $index; Event = [pscustomobject]@{ Name = $ev.name; Time = $ev.time; Dates = $coming } }
+        }
+    }
+    @($found) | Sort-Object -Property Key, Index | ForEach-Object { $_.Event }
 }
 
 function Select-UniqueRoles {

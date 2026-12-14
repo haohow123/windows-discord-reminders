@@ -89,7 +89,8 @@ if ($channel -eq 'windows') {
 if ($DryRun) {
     if ($Json) {
         $preview = @(Get-UpcomingReminders -Config $config -Now $now -Days 7 | ForEach-Object { @{ date = $_.Date; time = $_.Time; names = @($_.Names) } })
-        Write-JsonResult @{ ok = $true; errors = @(); channel = $channel; times = $times; preview = $preview }
+        $events = @(Get-UpcomingEvents -Config $config -Now $now -Days 7 | ForEach-Object { [ordered]@{ name = $_.Name; time = $_.Time; dates = @($_.Dates | ForEach-Object { [ordered]@{ date = $_.Date; note = $_.Note } }) } })
+        Write-JsonResult @{ ok = $true; errors = @(); channel = $channel; times = $times; events = $events; preview = $preview }
     } else {
         Write-Host ('會建立的排程：' + ($names -join ', '))
     }
