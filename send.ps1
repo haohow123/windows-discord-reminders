@@ -36,15 +36,24 @@ function Exit-Test($Failure) {
         $result = @{ ok = (-not $Failure); channel = $channel }
         if ($Failure) { $result.reason = $Failure.Reason; $result.status = $Failure.Status }
         Write-JsonResult $result
+    } elseif ($Failure) {
+        Write-Host "沒有送出：$(Get-SendFailureText $Failure.Reason)"
+    } else {
+        Write-Host '已送出'
     }
-    if ($Failure) { exit 1 }
-    exit 0
+    if (-not $Failure) { exit 0 }
+    if ($Failure.Reason -ne 'toast_failed') { Show-FailureToast '測試訊息' $Failure.Reason }
+    exit 1
+}
+
+function Show-FailureToast([string]$When, [string]$Reason) {
+    if (-not $NoFailureToast) {
+        Show-ReminderToasts -Title "提醒沒有送出（$When）" -Message (Get-SendFailureText $Reason) | Out-Null
+    }
 }
 
 function Exit-TimeFailed([string]$Reason) {
-    if (-not $NoFailureToast) {
-        Show-ReminderToasts -Title "提醒沒有送出（$Time）" -Message (Get-SendFailureText $Reason) | Out-Null
-    }
+    Show-FailureToast $Time $Reason
     exit 1
 }
 
@@ -105,7 +114,7 @@ try {
         if ($errors.Count -gt 0) {
             Write-SafeLog "ERROR 設定檔有錯，$Time 的提醒沒有發出：$($errors[0])"
             $failure = [pscustomobject]@{ Reason = 'no_config'; Status = $null }
-            $messages = @(if ($url) { [pscustomobject]@{ Text = "【reminders】已安裝的設定讀不到，$Time 的提醒沒有發出。請重新執行 install.ps1。"; Roles = @() } })
+            $messages = @(if ($url) { [pscustomobject]@{ Text = "【reminders】讀不到設定，$Time 的提醒沒有發出。重新把設定檔套用到 launcher，或重新執行 install.ps1。"; Roles = @() } })
             $broken = $true
         }
         if (-not $broken) {

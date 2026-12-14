@@ -482,7 +482,7 @@ try {
             Code    = $LASTEXITCODE
             Seconds = ((Get-Date) - $started).TotalSeconds
             Lines   = $out
-            Result  = $(if ($out.Count -eq 1) { $out[0] | ConvertFrom-Json })
+            Result  = $(if ($out.Count -eq 1 -and $out[0].StartsWith('{')) { $out[0] | ConvertFrom-Json })
             Log     = $log
             Text    = $(if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log -Raw -Encoding UTF8 } else { '' })
             Toasts  = @(if (Test-Path -LiteralPath $toasts) { Get-Content -LiteralPath $toasts -Encoding UTF8 })
@@ -512,9 +512,9 @@ try {
         $r = Invoke-Send '{"items":{}}' @('-Date', '2026-12-02', '-Time', '20:00') 'broken'
         Assert-Equal 1 $r.Code
         Assert-Match 'ERROR 設定檔有錯，20:00' $r.Text
-        Assert-Match 'ERROR 發送失敗（第 1 次）' $r.Text
+        Assert-True ($r.Text.Contains('ERROR 發送失敗（第 1 次）：【reminders】讀不到設定，20:00 的提醒沒有發出。重新把設定檔套用到 launcher，或重新執行 install.ps1。：')) "log: $($r.Text)"
         Assert-Equal 1 $r.Toasts.Count
-        Assert-Equal '提醒沒有送出（20:00） | 讀不到設定，請重新選擇設定檔。' $r.Toasts[0]
+        Assert-Equal '提醒沒有送出（20:00） | 讀不到設定。重新把設定檔套用到 launcher，或重新執行 install.ps1。' $r.Toasts[0]
     }
     Test-Case 'send -Time without webhook shows windows notifications without role tags' {
         $json = '{"role":"123456789012345678","items":[{"name":"a","every":"day","time":"20:00"},{"name":"b","every":"day","time":"20:00"}],"events":[{"name":"e","time":"20:00","dates":{"2026-12-02":"x"}}]}'
@@ -539,7 +539,7 @@ try {
             $r = Invoke-Send $case[0] @('-Date', '2026-12-02', '-Time', '20:00') $case[1] -NoWebhook
             Assert-Equal 1 $r.Code
             Assert-Equal 1 $r.Toasts.Count
-            Assert-Equal '提醒沒有送出（20:00） | 讀不到設定，請重新選擇設定檔。' $r.Toasts[0]
+            Assert-Equal '提醒沒有送出（20:00） | 讀不到設定。重新把設定檔套用到 launcher，或重新執行 install.ps1。' $r.Toasts[0]
         }
         $r = Invoke-Send '{' @('-Date', '2026-12-02', '-Time', '20:00', '-NoFailureToast') 'unreadablenotoast' -NoWebhook
         Assert-Equal 1 $r.Code
@@ -711,11 +711,12 @@ try {
         Assert-Equal 'reminders | 【測試】reminders 通知正常' $r.Toasts[0]
         Assert-Match 'OK 【測試】reminders 通知正常' $r.Text
     }
-    Test-Case 'send -Test with unreadable config only logs' {
+    Test-Case 'send -Test 讀不到設定時記 log 並跳一則失敗通知' {
         foreach ($case in @(@('{', 'testnohook2'), @($null, 'testnohook3'))) {
             $r = Invoke-Send $case[0] @('-Test') $case[1] -NoWebhook
             Assert-Equal 1 $r.Code
-            Assert-Equal 0 $r.Toasts.Count
+            Assert-Equal 1 $r.Toasts.Count
+            Assert-Equal '提醒沒有送出（測試訊息） | 讀不到設定。重新把設定檔套用到 launcher，或重新執行 install.ps1。' $r.Toasts[0]
             Assert-Match 'ERROR 讀不到已安裝的設定（請重新執行 install.ps1）：' $r.Text
             Assert-True (-not $r.Text.Contains('發送失敗')) "log: $($r.Text)"
         }
@@ -779,12 +780,12 @@ try {
     }
     Test-Case '發送失敗的說明文字跟 launcher 的一字不差' {
         $expected = [ordered]@{
-            webhook_gone = 'Discord 找不到這個 webhook，可能已經被刪除。到 reminders 網頁換一個 webhook，重新下載設定檔後再選一次。'
+            webhook_gone = 'Discord 找不到這個 webhook，可能已經被刪除。到 reminders 網頁換一個 webhook，重新下載設定檔，再套用到 launcher 或重新執行 install.ps1。'
             rate_limited = 'Discord 暫時限制發送，過一分鐘再試。'
             server_error = 'Discord 暫時有問題，稍後再試。'
             network      = '連不上 Discord，檢查網路後再試。'
             toast_failed = 'Windows 通知跳不出來，檢查 Windows 的通知設定。'
-            no_config    = '讀不到設定，請重新選擇設定檔。'
+            no_config    = '讀不到設定。重新把設定檔套用到 launcher，或重新執行 install.ps1。'
             other        = '沒有送出，原因不明。'
         }
         foreach ($k in $expected.Keys) { Assert-Equal $expected[$k] (Get-SendFailureText $k) }
@@ -799,8 +800,20 @@ try {
         Assert-Match '"status":null' $r.Lines[0]
         Assert-Equal 1 (Get-SendErrorLines $r).Count
         Assert-True ($r.Seconds -lt 40) "took $($r.Seconds) s"
-        Assert-Equal 0 $r.Toasts.Count
+        Assert-Equal 1 $r.Toasts.Count
+        Assert-Equal '提醒沒有送出（測試訊息） | 連不上 Discord，檢查網路後再試。' $r.Toasts[0]
         Assert-True (-not $r.Text.Contains('127.0.0.1') -and -not $r.Lines[0].Contains('127.0.0.1')) "leaked: $($r.Lines[0]) $($r.Text)"
+    }
+    Test-Case 'send -Test 沒有 -Json 時印出沒有送出的原因，-NoFailureToast 不跳通知' {
+        $r = Invoke-Send '{"items":[]}' @('-Test') 'testconsolefail'
+        Assert-Equal 1 $r.Code
+        Assert-Equal 1 $r.Lines.Count
+        Assert-Equal '沒有送出：連不上 Discord，檢查網路後再試。' $r.Lines[0]
+        Assert-Equal 1 $r.Toasts.Count
+        Assert-Equal '提醒沒有送出（測試訊息） | 連不上 Discord，檢查網路後再試。' $r.Toasts[0]
+        $r = Invoke-Send '{"items":[]}' @('-Test', '-NoFailureToast') 'testconsolenotoast'
+        Assert-Equal 1 $r.Code
+        Assert-Equal 0 $r.Toasts.Count
     }
     Test-Case 'send -Test -Json 沒有 webhook 時跳通知並回報 windows' {
         $r = Invoke-Send '{"items":[]}' @('-Test', '-Json') 'testjsonwin' -NoWebhook
@@ -894,6 +907,20 @@ try {
         Assert-Equal 'discord' $r.Result.channel
         Assert-True (-not $r.Lines[0].Contains('reason')) $r.Lines[0]
         Assert-Equal 1 $server.State.Requests
+        Assert-Equal 0 $r.Toasts.Count
+    }
+    Test-Case 'send -Test 沒有 -Json 時成功印出已送出' {
+        $server = Start-FakeDiscord '204 No Content'
+        try {
+            $r = Invoke-Send '{"items":[]}' @('-Test') 'http204console' -Webhook $server.Url
+        } finally {
+            Stop-FakeDiscord $server
+        }
+        Assert-Equal 0 $r.Code
+        Assert-Equal 1 $r.Lines.Count
+        Assert-Equal '已送出' $r.Lines[0]
+        Assert-Equal 0 $r.Toasts.Count
+        Assert-Equal 1 $server.State.Requests
     }
     Test-Case 'send -Test -Json 依 Discord 回的狀態碼回報原因，只送一次' {
         foreach ($case in @(@(404, 'Not Found', 'webhook_gone'), @(429, 'Too Many Requests', 'rate_limited'), @(500, 'Internal Server Error', 'server_error'))) {
@@ -924,7 +951,7 @@ try {
         Assert-Equal 2 (Get-SendErrorLines $r).Count
         Assert-True ($r.Seconds -lt 10) "took $($r.Seconds) s"
         Assert-Equal 1 $r.Toasts.Count
-        Assert-Equal '提醒沒有送出（20:00） | Discord 找不到這個 webhook，可能已經被刪除。到 reminders 網頁換一個 webhook，重新下載設定檔後再選一次。' $r.Toasts[0]
+        Assert-Equal '提醒沒有送出（20:00） | Discord 找不到這個 webhook，可能已經被刪除。到 reminders 網頁換一個 webhook，重新下載設定檔，再套用到 launcher 或重新執行 install.ps1。' $r.Toasts[0]
     }
     Test-Case 'install build failure is printed without the url' {
         $box = New-FaultySandbox 'faultyinstall' 'New-ReminderTaskXml'

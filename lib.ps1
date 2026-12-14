@@ -568,12 +568,12 @@ function Get-SendFailure {
 
 # beanfun-launcher 用 reason 顯示同一套文字，改字要兩邊一起改
 $script:SendFailureTexts = @{
-    webhook_gone = 'Discord 找不到這個 webhook，可能已經被刪除。到 reminders 網頁換一個 webhook，重新下載設定檔後再選一次。'
+    webhook_gone = 'Discord 找不到這個 webhook，可能已經被刪除。到 reminders 網頁換一個 webhook，重新下載設定檔，再套用到 launcher 或重新執行 install.ps1。'
     rate_limited = 'Discord 暫時限制發送，過一分鐘再試。'
     server_error = 'Discord 暫時有問題，稍後再試。'
     network      = '連不上 Discord，檢查網路後再試。'
     toast_failed = 'Windows 通知跳不出來，檢查 Windows 的通知設定。'
-    no_config    = '讀不到設定，請重新選擇設定檔。'
+    no_config    = '讀不到設定。重新把設定檔套用到 launcher，或重新執行 install.ps1。'
     other        = '沒有送出，原因不明。'
 }
 
