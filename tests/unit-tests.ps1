@@ -465,22 +465,35 @@ try {
         Assert-Equal 1 $lines.Count
         Assert-Match '^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d 測試$' $lines[0]
     }
-    function Invoke-Send($ConfigJson, [string[]]$SendArgs, [string]$Tag, [switch]$NoWebhook, [string]$ScriptDir = $scripts) {
+    function Invoke-Send($ConfigJson, [string[]]$SendArgs, [string]$Tag, [switch]$NoWebhook, [string]$ScriptDir = $scripts, [string]$Webhook = 'http://127.0.0.1:9/') {
         $cfg = Join-Path $tmp "$Tag.json"
         $log = Join-Path $tmp "$Tag.log"
         if ($null -ne $ConfigJson) {
-            if (-not $NoWebhook) { $ConfigJson = $ConfigJson -replace '^\{', '{"webhook":"http://127.0.0.1:9/",' }
+            if (-not $NoWebhook) { $ConfigJson = $ConfigJson -replace '^\{', ('{"webhook":"' + $Webhook + '",') }
             [IO.File]::WriteAllText($cfg, $ConfigJson, $utf8NoBom)
         }
         $toasts = Join-Path $ScriptDir 'toasts.log'
         Remove-Item -LiteralPath $toasts -ErrorAction SilentlyContinue
-        & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $ScriptDir 'send.ps1') @SendArgs -ConfigPath $cfg -LogPath $log | Out-Null
-        return [pscustomobject]@{
-            Code   = $LASTEXITCODE
-            Log    = $log
-            Text   = $(if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log -Raw -Encoding UTF8 } else { '' })
-            Toasts = @(if (Test-Path -LiteralPath $toasts) { Get-Content -LiteralPath $toasts -Encoding UTF8 })
+        $saved = [Console]::OutputEncoding
+        [Console]::OutputEncoding = $utf8NoBom
+        $started = Get-Date
+        try {
+            $out = @(& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $ScriptDir 'send.ps1') @SendArgs -ConfigPath $cfg -LogPath $log)
+        } finally {
+            [Console]::OutputEncoding = $saved
         }
+        return [pscustomobject]@{
+            Code    = $LASTEXITCODE
+            Seconds = ((Get-Date) - $started).TotalSeconds
+            Lines   = $out
+            Result  = $(if ($out.Count -eq 1 -and $out[0].StartsWith('{')) { $out[0] | ConvertFrom-Json })
+            Log     = $log
+            Text    = $(if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log -Raw -Encoding UTF8 } else { '' })
+            Toasts  = @(if (Test-Path -LiteralPath $toasts) { Get-Content -LiteralPath $toasts -Encoding UTF8 })
+        }
+    }
+    function Get-SendErrorLines($Result) {
+        return @($Result.Text -split "`r?`n" | Where-Object { $_ -match 'ERROR 發送失敗' })
     }
     Test-Case 'send nothing due exits 0 silently' {
         $r = Invoke-Send (One '{"name":"a","every":"month","day":1,"time":"20:00"}') @('-Date', '2026-12-02', '-Time', '20:00') 'nothing'
@@ -496,12 +509,16 @@ try {
         Assert-True ($lines[0].Contains('：e | 12/2 | x：')) "log: $($r.Text)"
         Assert-True ($lines[1].Contains('：1. a | 2. b：')) "log: $($r.Text)"
         Assert-True (-not $r.Text.Contains('127.0.0.1:9')) 'webhook leaked'
+        Assert-Equal 1 $r.Toasts.Count
+        Assert-Equal '提醒沒有送出（20:00） | 連不上 Discord，檢查網路後再試。' $r.Toasts[0]
     }
     Test-Case 'send with broken config notifies' {
         $r = Invoke-Send '{"items":{}}' @('-Date', '2026-12-02', '-Time', '20:00') 'broken'
         Assert-Equal 1 $r.Code
         Assert-Match 'ERROR 設定檔有錯，20:00' $r.Text
-        Assert-Match 'ERROR 發送失敗（第 1 次）' $r.Text
+        Assert-True ($r.Text.Contains('ERROR 發送失敗（第 1 次）：【reminders】讀不到設定，20:00 的提醒沒有發出。重新把設定檔套用到 launcher，或重新執行 install.ps1。：')) "log: $($r.Text)"
+        Assert-Equal 1 $r.Toasts.Count
+        Assert-Equal '提醒沒有送出（20:00） | 讀不到設定。重新把設定檔套用到 launcher，或重新執行 install.ps1。' $r.Toasts[0]
     }
     Test-Case 'send -Time without webhook shows windows notifications without role tags' {
         $json = '{"role":"123456789012345678","items":[{"name":"a","every":"day","time":"20:00"},{"name":"b","every":"day","time":"20:00"}],"events":[{"name":"e","time":"20:00","dates":{"2026-12-02":"x"}}]}'
@@ -521,17 +538,24 @@ try {
         Assert-Equal '20:00 提醒（1/2） | 1. a | 2. b | 3. c | 4. d' $r.Toasts[0]
         Assert-Equal '20:00 提醒（2/2） | 5. e | 6. f' $r.Toasts[1]
     }
-    Test-Case 'send -Time with broken config and no webhook shows the warning as a notification' {
-        $r = Invoke-Send '{"items":{}}' @('-Date', '2026-12-02', '-Time', '20:00') 'brokennohook' -NoWebhook
-        Assert-Equal 1 $r.Code
-        Assert-Equal 1 $r.Toasts.Count
-        Assert-Equal '20:00 提醒 | 【reminders】已安裝的設定讀不到，20:00 的提醒沒有發出。請重新執行 install.ps1。' $r.Toasts[0]
-    }
-    Test-Case 'send with webhook shows no windows notification' {
-        $r = Invoke-Send (One '{"name":"a","every":"day","time":"20:00"}') @('-Date', '2026-12-02', '-Time', '20:00') 'hooknotoast'
+    Test-Case 'send -Time 讀不到、找不到或設定有錯時只跳一則失敗通知' {
+        foreach ($case in @(@('{"items":{}}', 'brokennohook'), @('{', 'unreadabletoast'), @($null, 'missingtoast'))) {
+            $r = Invoke-Send $case[0] @('-Date', '2026-12-02', '-Time', '20:00') $case[1] -NoWebhook
+            Assert-Equal 1 $r.Code
+            Assert-Equal 1 $r.Toasts.Count
+            Assert-Equal '提醒沒有送出（20:00） | 讀不到設定。重新把設定檔套用到 launcher，或重新執行 install.ps1。' $r.Toasts[0]
+        }
+        $r = Invoke-Send '{' @('-Date', '2026-12-02', '-Time', '20:00', '-NoFailureToast') 'unreadablenotoast' -NoWebhook
         Assert-Equal 1 $r.Code
         Assert-Equal 0 $r.Toasts.Count
-        Assert-Match 'ERROR 發送失敗（第 1 次）' $r.Text
+    }
+    Test-Case 'send with webhook shows no windows notification' {
+        $r = Invoke-Send (One '{"name":"a","every":"day","time":"20:00"}') @('-Date', '2026-12-02', '-Time', '20:00', '-NoFailureToast') 'hooknotoast'
+        Assert-Equal 1 $r.Code
+        Assert-Equal 0 $r.Toasts.Count
+        $lines = Get-SendErrorLines $r
+        Assert-Equal 3 $lines.Count
+        Assert-Match 'ERROR 發送失敗（第 3 次）' $lines[2]
     }
     Test-Case 'New-ToastXml escapes text and keeps line breaks' {
         $x = [xml](New-ToastXml -Title 'a<b' -Body "x & `"y`"`nz")
@@ -691,11 +715,12 @@ try {
         Assert-Equal 'reminders | 【測試】reminders 通知正常' $r.Toasts[0]
         Assert-Match 'OK 【測試】reminders 通知正常' $r.Text
     }
-    Test-Case 'send -Test with unreadable config only logs' {
+    Test-Case 'send -Test 讀不到設定時記 log 並跳一則失敗通知' {
         foreach ($case in @(@('{', 'testnohook2'), @($null, 'testnohook3'))) {
             $r = Invoke-Send $case[0] @('-Test') $case[1] -NoWebhook
             Assert-Equal 1 $r.Code
-            Assert-Equal 0 $r.Toasts.Count
+            Assert-Equal 1 $r.Toasts.Count
+            Assert-Equal '提醒沒有送出（測試訊息） | 讀不到設定。重新把設定檔套用到 launcher，或重新執行 install.ps1。' $r.Toasts[0]
             Assert-Match 'ERROR 讀不到已安裝的設定（請重新執行 install.ps1）：' $r.Text
             Assert-True (-not $r.Text.Contains('發送失敗')) "log: $($r.Text)"
         }
@@ -712,6 +737,7 @@ try {
         $dir = Join-Path $tmp $Tag
         New-Item -ItemType Directory -Path $dir | Out-Null
         $box = New-ScriptSandbox -Root $root -Dir $dir
+        Add-ToastStub -Box $box
         $override = "`r`nfunction $Function { throw 'boom http://127.0.0.1:9/secret-token' }`r`n"
         [IO.File]::AppendAllText((Join-Path $box 'lib.ps1'), $override, $utf8NoBom)
         return $box
@@ -731,6 +757,8 @@ try {
         Assert-Equal 1 $r.Code
         Assert-Match 'ERROR 未預期的錯誤：boom <網址>' $r.Text
         Assert-True (-not $r.Text.Contains('secret-token')) "log: $($r.Text)"
+        Assert-Equal 1 $r.Toasts.Count
+        Assert-Equal '提醒沒有送出（20:00） | 沒有送出，原因不明。' $r.Toasts[0]
     }
     Test-Case 'send notification failure is logged without the url' {
         $box = New-FaultySandbox 'faultytoast' 'Show-ReminderToast'
@@ -738,6 +766,202 @@ try {
         Assert-Equal 1 $r.Code
         Assert-Match 'ERROR 通知失敗：1\. a：boom <網址>' $r.Text
         Assert-True (-not $r.Text.Contains('secret-token')) "log: $($r.Text)"
+    }
+    Test-Case '發送失敗依 HTTP 狀態碼分類' {
+        foreach ($s in 401, 403, 404) { Assert-Equal 'webhook_gone' (Get-SendFailureReason $s) }
+        Assert-Equal 'rate_limited' (Get-SendFailureReason 429)
+        foreach ($s in 500, 503) { Assert-Equal 'server_error' (Get-SendFailureReason $s) }
+        Assert-Equal 'network' (Get-SendFailureReason $null)
+        Assert-Equal 'other' (Get-SendFailureReason 400)
+    }
+    Test-Case '沒有 HTTP 回應算 network，其他例外算 other' {
+        $f = Get-SendFailure (New-Object Net.WebException 'refused')
+        Assert-Equal 'network' $f.Reason
+        Assert-True ($null -eq $f.Status) "status: $($f.Status)"
+        $f = Get-SendFailure (New-Object InvalidOperationException 'boom')
+        Assert-Equal 'other' $f.Reason
+        Assert-True ($null -eq $f.Status) "status: $($f.Status)"
+    }
+    Test-Case '發送失敗的說明文字跟 launcher 的一字不差' {
+        $expected = [ordered]@{
+            webhook_gone = 'Discord 找不到這個 webhook，可能已經被刪除。到 reminders 網頁換一個 webhook，重新下載設定檔，再套用到 launcher 或重新執行 install.ps1。'
+            rate_limited = 'Discord 暫時限制發送，過一分鐘再試。'
+            server_error = 'Discord 暫時有問題，稍後再試。'
+            network      = '連不上 Discord，檢查網路後再試。'
+            toast_failed = 'Windows 通知跳不出來，檢查 Windows 的通知設定。'
+            no_config    = '讀不到設定。重新把設定檔套用到 launcher，或重新執行 install.ps1。'
+            other        = '沒有送出，原因不明。'
+        }
+        foreach ($k in $expected.Keys) { Assert-Equal $expected[$k] (Get-SendFailureText $k) }
+    }
+    Test-Case 'send -Test -Json 連不上 Discord 時只試一次並回報 network' {
+        $r = Invoke-Send '{"items":[]}' @('-Test', '-Json') 'testjsonnet'
+        Assert-Equal 1 $r.Code
+        Assert-Equal 1 $r.Lines.Count
+        Assert-Equal $false $r.Result.ok
+        Assert-Equal 'discord' $r.Result.channel
+        Assert-Equal 'network' $r.Result.reason
+        Assert-Match '"status":null' $r.Lines[0]
+        Assert-Equal 1 (Get-SendErrorLines $r).Count
+        Assert-True ($r.Seconds -lt 40) "took $($r.Seconds) s"
+        Assert-Equal 1 $r.Toasts.Count
+        Assert-Equal '提醒沒有送出（測試訊息） | 連不上 Discord，檢查網路後再試。' $r.Toasts[0]
+        Assert-True (-not $r.Text.Contains('127.0.0.1') -and -not $r.Lines[0].Contains('127.0.0.1')) "leaked: $($r.Lines[0]) $($r.Text)"
+    }
+    Test-Case 'send -Test 沒有 -Json 時印出沒有送出的原因，-NoFailureToast 不跳通知' {
+        $r = Invoke-Send '{"items":[]}' @('-Test') 'testconsolefail'
+        Assert-Equal 1 $r.Code
+        Assert-Equal 1 $r.Lines.Count
+        Assert-Equal '沒有送出：連不上 Discord，檢查網路後再試。' $r.Lines[0]
+        Assert-Equal 1 $r.Toasts.Count
+        Assert-Equal '提醒沒有送出（測試訊息） | 連不上 Discord，檢查網路後再試。' $r.Toasts[0]
+        $r = Invoke-Send '{"items":[]}' @('-Test', '-NoFailureToast') 'testconsolenotoast'
+        Assert-Equal 1 $r.Code
+        Assert-Equal 0 $r.Toasts.Count
+    }
+    Test-Case 'send -Test -Json 沒有 webhook 時跳通知並回報 windows' {
+        $r = Invoke-Send '{"items":[]}' @('-Test', '-Json') 'testjsonwin' -NoWebhook
+        Assert-Equal 0 $r.Code
+        Assert-Equal 1 $r.Lines.Count
+        Assert-Equal $true $r.Result.ok
+        Assert-Equal 'windows' $r.Result.channel
+        Assert-True (-not $r.Lines[0].Contains('reason')) $r.Lines[0]
+        Assert-Equal 1 $r.Toasts.Count
+    }
+    Test-Case 'send -Test -Json 讀不到設定時回報 no_config' {
+        $r = Invoke-Send $null @('-Test', '-Json') 'testjsonnocfg'
+        Assert-Equal 1 $r.Code
+        Assert-Equal 1 $r.Lines.Count
+        Assert-Equal $false $r.Result.ok
+        Assert-Equal 'no_config' $r.Result.reason
+        Assert-Match '"status":null' $r.Lines[0]
+        Assert-Match '"channel":null' $r.Lines[0]
+    }
+    Test-Case 'send -Test -Json 通知跳不出來時回報 toast_failed' {
+        $box = New-FaultySandbox 'faultytesttoast' 'Show-ReminderToast'
+        $r = Invoke-Send '{"items":[]}' @('-Test', '-Json') 'testjsontoast' -NoWebhook -ScriptDir $box
+        Assert-Equal 1 $r.Code
+        Assert-Equal 1 $r.Lines.Count
+        Assert-Equal 'windows' $r.Result.channel
+        Assert-Equal 'toast_failed' $r.Result.reason
+        Assert-True (-not $r.Lines[0].Contains('secret-token')) $r.Lines[0]
+        Assert-Equal 1 @($r.Text -split "`r?`n" | Where-Object { $_ -match 'ERROR 通知失敗' }).Count
+        $r = Invoke-Send '{"items":[]}' @('-Test') 'testconsoletoast' -NoWebhook -ScriptDir $box
+        Assert-Equal 1 $r.Code
+        Assert-Equal 1 $r.Lines.Count
+        Assert-Equal '沒有送出：Windows 通知跳不出來，檢查 Windows 的通知設定。' $r.Lines[0]
+        Assert-Equal 1 @($r.Text -split "`r?`n" | Where-Object { $_ -match 'ERROR 通知失敗' }).Count
+    }
+    function Start-FakeDiscord([string]$StatusLine) {
+        $listener = New-Object Net.Sockets.TcpListener ([Net.IPAddress]::Loopback), 0
+        $listener.Start()
+        $state = [hashtable]::Synchronized(@{ Requests = 0; Errors = '' })
+        $shell = [PowerShell]::Create()
+        $null = $shell.AddScript({
+            param($Listener, $StatusLine, $State)
+            $deadline = (Get-Date).AddSeconds(60)
+            while ((Get-Date) -lt $deadline) {
+                if (-not $Listener.Pending()) { Start-Sleep -Milliseconds 20; continue }
+                $client = $Listener.AcceptTcpClient()
+                try {
+                    $stream = $client.GetStream()
+                    $stream.ReadTimeout = 5000
+                    $head = New-Object Text.StringBuilder
+                    while (-not $head.ToString().EndsWith("`r`n`r`n")) {
+                        $b = $stream.ReadByte()
+                        if ($b -lt 0) { break }
+                        $null = $head.Append([char]$b)
+                    }
+                    $text = $head.ToString()
+                    # .NET Framework 的 POST 預設帶 Expect: 100-continue，不回 100 的話它會等一下才送內容
+                    if ($text -match '(?im)^Expect:\s*100-continue') {
+                        $go = [Text.Encoding]::ASCII.GetBytes("HTTP/1.1 100 Continue`r`n`r`n")
+                        $stream.Write($go, 0, $go.Length)
+                    }
+                    $left = if ($text -match '(?im)^Content-Length:\s*(\d+)') { [int]$Matches[1] } else { 0 }
+                    $buf = New-Object byte[] 4096
+                    while ($left -gt 0) {
+                        $n = $stream.Read($buf, 0, [math]::Min($buf.Length, $left))
+                        if ($n -le 0) { break }
+                        $left -= $n
+                    }
+                    $State.Requests++
+                    $reply = [Text.Encoding]::ASCII.GetBytes("HTTP/1.1 $StatusLine`r`nContent-Length: 0`r`nConnection: close`r`n`r`n")
+                    $stream.Write($reply, 0, $reply.Length)
+                } catch {
+                    $State.Errors += "$($_.Exception.Message) "
+                } finally {
+                    $client.Close()
+                }
+            }
+        }).AddArgument($listener).AddArgument($StatusLine).AddArgument($state)
+        $null = $shell.BeginInvoke()
+        return [pscustomobject]@{ Url = "http://127.0.0.1:$($listener.LocalEndpoint.Port)/"; Listener = $listener; Shell = $shell; State = $state }
+    }
+    function Stop-FakeDiscord($Server) {
+        $Server.Listener.Stop()
+        $Server.Shell.Stop()
+        $Server.Shell.Dispose()
+        Assert-True (-not $Server.State.Errors) "fake Discord failed: $($Server.State.Errors)"
+    }
+    Test-Case 'send -Test -Json 發到 Discord 成功時回報 ok' {
+        $server = Start-FakeDiscord '204 No Content'
+        try {
+            $r = Invoke-Send '{"items":[]}' @('-Test', '-Json') 'http204' -Webhook $server.Url
+        } finally {
+            Stop-FakeDiscord $server
+        }
+        Assert-Equal 0 $r.Code
+        Assert-Equal 1 $r.Lines.Count
+        Assert-Equal $true $r.Result.ok
+        Assert-Equal 'discord' $r.Result.channel
+        Assert-True (-not $r.Lines[0].Contains('reason')) $r.Lines[0]
+        Assert-Equal 1 $server.State.Requests
+        Assert-Equal 0 $r.Toasts.Count
+    }
+    Test-Case 'send -Test 沒有 -Json 時成功印出已送出' {
+        $server = Start-FakeDiscord '204 No Content'
+        try {
+            $r = Invoke-Send '{"items":[]}' @('-Test') 'http204console' -Webhook $server.Url
+        } finally {
+            Stop-FakeDiscord $server
+        }
+        Assert-Equal 0 $r.Code
+        Assert-Equal 1 $r.Lines.Count
+        Assert-Equal '已送出' $r.Lines[0]
+        Assert-Equal 0 $r.Toasts.Count
+        Assert-Equal 1 $server.State.Requests
+    }
+    Test-Case 'send -Test -Json 依 Discord 回的狀態碼回報原因，只送一次' {
+        foreach ($case in @(@(404, 'Not Found', 'webhook_gone'), @(429, 'Too Many Requests', 'rate_limited'), @(500, 'Internal Server Error', 'server_error'))) {
+            $server = Start-FakeDiscord "$($case[0]) $($case[1])"
+            try {
+                $r = Invoke-Send '{"items":[]}' @('-Test', '-Json') "http$($case[0])" -Webhook $server.Url
+            } finally {
+                Stop-FakeDiscord $server
+            }
+            Assert-Equal 1 $r.Code
+            Assert-Equal 1 $r.Lines.Count
+            Assert-Equal $case[2] $r.Result.reason
+            Assert-Equal $case[0] $r.Result.status
+            Assert-Equal 1 $server.State.Requests
+            Assert-Equal 1 (Get-SendErrorLines $r).Count
+        }
+    }
+    Test-Case 'Discord 回 404 時到點發送不重試，只跳一則失敗通知' {
+        $server = Start-FakeDiscord '404 Not Found'
+        try {
+            $json = '{"items":[{"name":"a","every":"day","time":"20:00"}],"events":[{"name":"e","time":"20:00","dates":{"2026-12-02":"x"}}]}'
+            $r = Invoke-Send $json @('-Date', '2026-12-02', '-Time', '20:00') 'http404time' -Webhook $server.Url
+        } finally {
+            Stop-FakeDiscord $server
+        }
+        Assert-Equal 1 $r.Code
+        Assert-Equal 2 $server.State.Requests
+        Assert-Equal 2 (Get-SendErrorLines $r).Count
+        Assert-True ($r.Seconds -lt 10) "took $($r.Seconds) s"
+        Assert-Equal 1 $r.Toasts.Count
+        Assert-Equal '提醒沒有送出（20:00） | Discord 找不到這個 webhook，可能已經被刪除。到 reminders 網頁換一個 webhook，重新下載設定檔，再套用到 launcher 或重新執行 install.ps1。' $r.Toasts[0]
     }
     Test-Case 'install build failure is printed without the url' {
         $box = New-FaultySandbox 'faultyinstall' 'New-ReminderTaskXml'
