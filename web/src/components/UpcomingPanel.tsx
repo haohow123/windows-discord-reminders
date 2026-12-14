@@ -14,17 +14,15 @@ export function UpcomingPanel({ draft, now }: { draft: Draft; now: LocalNow }) {
       {events.length > 0 ? (
         <ul aria-label="活動" className="mb-5 flex flex-col gap-3">
           {events.map((e) => (
-            <li key={e.name} className="rounded-lg border border-gold/50 bg-ink/70 px-3 py-2 text-sm leading-relaxed">
+            <li key={e.name} className="rounded-lg border border-highlight/50 bg-page/70 px-3 py-2 text-sm leading-relaxed">
               <p>
                 <span className="font-semibold">{e.name}</span>
-                <span className="ml-2 text-xs text-text-dim tabular-nums">{e.time} 發送</span>
+                <span className="ml-2 text-xs text-dim tabular-nums">{e.time} 發送</span>
               </p>
               <dl className="mt-1 flex flex-col gap-1">
                 {e.dates.map((d, i) => (
                   <div key={d.date}>
-                    <dt className={`font-display font-semibold tabular-nums ${i === 0 ? "text-mint" : "text-text-dim"}`}>
-                      {shortDate(parseDate(d.date)!, now)}
-                    </dt>
+                    <dt className={`font-display font-semibold tabular-nums ${i === 0 ? "text-success" : "text-dim"}`}>{shortDate(parseDate(d.date)!, now)}</dt>
                     {d.note ? <dd className="break-words">{d.note}</dd> : null}
                   </div>
                 ))}
@@ -34,14 +32,14 @@ export function UpcomingPanel({ draft, now }: { draft: Draft; now: LocalNow }) {
         </ul>
       ) : null}
       {timeline.length > 0 ? (
-        <ol aria-label="提醒" className="relative flex flex-col gap-4 border-l-2 border-mint/40 pl-4">
+        <ol aria-label="提醒" className="relative flex flex-col gap-4 border-l-2 border-success/40 pl-4">
           {timeline.map((b) => (
             <li key={`${b.day}-${b.time}`} className="relative">
-              <span className="absolute top-1.5 -left-[1.4rem] size-2.5 rounded-full border-2 border-mint bg-ink" aria-hidden />
-              <p className="font-display text-sm font-semibold text-mint tabular-nums">
+              <span className="absolute top-1.5 -left-[1.4rem] size-2.5 rounded-full border-2 border-success bg-page" aria-hidden />
+              <p className="font-display text-sm font-semibold text-success tabular-nums">
                 {shortDate(b.day, now)} {b.time}
               </p>
-              <ol className="mt-1 list-decimal rounded-lg bg-ink/70 py-2 pr-3 pl-9 text-sm leading-relaxed marker:text-text-dim">
+              <ol className="mt-1 list-decimal rounded-lg bg-page/70 py-2 pr-3 pl-9 text-sm leading-relaxed marker:text-dim">
                 {b.reminders.map((r, i) => (
                   <li key={i} className="break-words">
                     {r.name}
@@ -52,9 +50,9 @@ export function UpcomingPanel({ draft, now }: { draft: Draft; now: LocalNow }) {
           ))}
         </ol>
       ) : events.length === 0 ? (
-        <p className="text-sm text-text-dim">接下來 7 天沒有會發的提醒。新增一個提醒，或檢查開始日和結束日。</p>
+        <p className="text-sm text-dim">接下來 7 天沒有會發的提醒。新增一個提醒，或檢查開始日和結束日。</p>
       ) : null}
-      <p className="mt-4 text-xs text-text-dim">
+      <p className="mt-4 text-xs text-dim">
         依你現在這台裝置的時間預覽，實際由安裝了排程的 Windows 電腦發送。那台電腦關機、睡眠或沒登入時不會發，之後也不會補發。
       </p>
     </Panel>

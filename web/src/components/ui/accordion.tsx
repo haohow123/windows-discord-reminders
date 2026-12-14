@@ -25,7 +25,7 @@ function AccordionTrigger({ className, children, ...props }: AccordionPrimitive.
         {children}
         <ChevronRightIcon
           data-slot="accordion-trigger-icon"
-          className="pointer-events-none size-5 shrink-0 text-muted-foreground transition-transform duration-200 group-hover/accordion-trigger:text-foreground group-aria-expanded/accordion-trigger:rotate-90 group-aria-expanded/accordion-trigger:text-primary"
+          className="pointer-events-none size-5 shrink-0 text-muted-foreground transition-transform duration-200 motion-reduce:transition-none group-hover/accordion-trigger:text-foreground group-aria-expanded/accordion-trigger:rotate-90 group-aria-expanded/accordion-trigger:text-primary"
         />
       </AccordionPrimitive.Trigger>
     </AccordionPrimitive.Header>
@@ -36,7 +36,7 @@ function AccordionContent({ className, children, ...props }: AccordionPrimitive.
   return (
     <AccordionPrimitive.Panel
       data-slot="accordion-content"
-      className="overflow-hidden text-sm data-open:animate-accordion-down data-closed:animate-accordion-up"
+      className="overflow-hidden text-sm motion-safe:data-open:animate-accordion-down motion-safe:data-closed:animate-accordion-up"
       {...props}
     >
       <div

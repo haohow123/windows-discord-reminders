@@ -479,7 +479,7 @@ test("欄位的錯誤訊息有連到欄位上", async ({ page }) => {
   await expect(page.locator(`[id="${describedBy}"]`)).toContainText("間隔要是 1 到 99 的整數")
 })
 
-test("沒勾選的「有結束日」框線用 --rim-bright（對比在 contrast.test.ts 計算）", async ({ page }) => {
+test("沒勾選的「有結束日」框線用 --rim-strong（深色）", async ({ page }) => {
   await open(page, /週王/)
   const color = await editor(page)
     .getByRole("checkbox", { name: "有結束日（限期活動）" })
@@ -1245,4 +1245,21 @@ test("網站上提供最新的預設清單 preset.json，內容跟網頁用的�
   const res = await request.get("preset.json")
   expect(res.ok()).toBe(true)
   expect(await res.json()).toEqual(preset)
+})
+
+test("減少動態效果：對話框只淡入不縮放，展開提醒不播高度動畫", async ({ page }) => {
+  const scale = () => pasteDialog(page).evaluate((el) => getComputedStyle(el).getPropertyValue("--tw-enter-scale").trim())
+  const panelAnimation = () => page.locator("[data-item-id][data-open] [data-slot=accordion-content]").evaluate((el) => getComputedStyle(el).animationName)
+  await flow(page).getByRole("button", { name: "貼上 JSON" }).click()
+  expect(await scale()).toBe(".95")
+  await page.keyboard.press("Escape")
+  await open(page, /黑魔法師/)
+  expect(await panelAnimation()).not.toBe("none")
+
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await flow(page).getByRole("button", { name: "貼上 JSON" }).click()
+  expect(await scale()).toBe("1")
+  await page.keyboard.press("Escape")
+  await open(page, /週王/)
+  expect(await panelAnimation()).toBe("none")
 })

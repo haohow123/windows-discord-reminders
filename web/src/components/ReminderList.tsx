@@ -38,7 +38,7 @@ function RoleField({ role, onChange }: { role: string; onChange: (role: string) 
   const error = roleError(role)
   return (
     <div className="flex flex-col gap-1 px-0.5 pb-1">
-      <label htmlFor={id} className="text-sm text-text-dim">
+      <label htmlFor={id} className="text-sm text-dim">
         Discord 身分組 ID（選填，填了會 tag）
       </label>
       <Input
@@ -58,7 +58,7 @@ function RoleField({ role, onChange }: { role: string; onChange: (role: string) 
           {error}
         </p>
       ) : null}
-      <details className="text-xs text-text-dim">
+      <details className="text-xs text-dim">
         <summary className="w-fit cursor-pointer underline underline-offset-4 hover:text-foreground">怎麼拿身分組 ID？</summary>
         <p id={`${id}-help`} className="mt-1">
           Discord 設定 → 進階 → 開發者模式打開；伺服器設定 → 身分組 → 身分組右邊的 ⋯ → 複製身分組 ID。
@@ -75,7 +75,7 @@ function RowLabel({ name, summary, broken }: { name: string; summary: string; br
         <span data-row-name className="w-full truncate font-medium">
           {name || "（未命名）"}
         </span>
-        <span className="font-display text-sm text-text-dim tabular-nums">{summary}</span>
+        <span className="font-display text-sm text-dim tabular-nums">{summary}</span>
       </span>
       {broken ? <span className="shrink-0 text-xs font-medium text-destructive">要修正</span> : null}
     </div>
@@ -118,10 +118,10 @@ function Row({
       {...{ [idAttr]: id }}
       className={cn(
         "relative scroll-my-4 rounded-lg border px-3 py-0.5 transition-colors",
-        open ? "border-gold/70 bg-accent not-last:border-gold/70" : "border-transparent not-last:border-transparent hover:bg-slot",
+        open ? "border-highlight/70 bg-accent not-last:border-highlight/70" : "border-transparent not-last:border-transparent hover:bg-slot",
       )}
     >
-      {open ? <span className="absolute top-2 bottom-2 -left-px w-0.5 rounded bg-gold" aria-hidden /> : null}
+      {open ? <span className="absolute top-2 bottom-2 -left-px w-0.5 rounded bg-highlight" aria-hidden /> : null}
       <AccordionTrigger className="min-w-0 py-1.5 text-base font-normal">{label}</AccordionTrigger>
       <AccordionContent className="pt-1 pb-2">
         <form
@@ -166,12 +166,12 @@ export function ReminderList({ draft, now, selected, dispatch }: Props) {
       title="提醒清單"
       icon={ScrollText}
       actions={
-        <span className="font-display text-sm text-text-dim tabular-nums">
+        <span className="font-display text-sm text-dim tabular-nums">
           共 {items.length} 個提醒{events.length > 0 ? `、${events.length} 個活動` : ""}
         </span>
       }
     >
-      <p className="mb-4 text-sm text-text-dim">清單裡的提醒都會寫進 reminders.json。點一列展開就能修改，改完直接生效；不需要的提醒在展開後最下面刪除。</p>
+      <p className="mb-4 text-sm text-dim">清單裡的提醒都會寫進 reminders.json。點一列展開就能修改，改完直接生效；不需要的提醒在展開後最下面刪除。</p>
 
       <div ref={listRef} className="flex flex-col gap-1.5">
         <RoleField role={draft.role ?? ""} onChange={(role) => dispatch({ type: "changeRole", role })} />
@@ -188,12 +188,12 @@ export function ReminderList({ draft, now, selected, dispatch }: Props) {
         </div>
 
         {items.length === 0 && events.length === 0 ? (
-          <p className="rounded-lg border border-dashed border-rim px-3 py-4 text-sm text-text-dim">還沒有提醒。按「新增提醒」加一個。</p>
+          <p className="rounded-lg border border-dashed border-rim px-3 py-4 text-sm text-dim">還沒有提醒。按「新增提醒」加一個。</p>
         ) : null}
 
         {events.length > 0 ? (
           <>
-            <h3 className="mt-2 px-0.5 text-sm font-bold text-text-dim">活動</h3>
+            <h3 className="mt-2 px-0.5 text-sm font-bold text-dim">活動</h3>
             <Rows selected={selected} onSelect={select}>
               {events.map((event) => {
                 const open = selected?.itemId === event.id
@@ -230,10 +230,10 @@ export function ReminderList({ draft, now, selected, dispatch }: Props) {
 
         {items.length > 0 ? (
           <>
-            <h3 className="mt-2 px-0.5 text-sm font-bold text-text-dim">提醒</h3>
+            <h3 className="mt-2 px-0.5 text-sm font-bold text-dim">提醒</h3>
             {sections.map((section, sectionIndex) => (
               <div key={section.label ?? `new-${sectionIndex}`} className="flex flex-col gap-1">
-                {section.label ? <h4 className="mt-1 px-0.5 font-display text-xs font-semibold tracking-wide text-gold/80">{section.label}</h4> : null}
+                {section.label ? <h4 className="mt-1 px-0.5 font-display text-xs font-semibold tracking-wide text-highlight/80">{section.label}</h4> : null}
                 <Rows selected={selected} onSelect={select}>
                   {section.items.map((item) => {
                     const open = selected?.itemId === item.id

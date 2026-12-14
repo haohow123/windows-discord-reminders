@@ -293,7 +293,7 @@ try {
     function Find-Leaks([string]$Text) {
         $kinds = @()
         if ($Text -match 'discord(app)?\.com/api/(v[0-9]+/)?webhooks/[0-9]{17,20}/[A-Za-z0-9_-]{60,}') { $kinds += 'webhook' }
-        if ($Text -match '[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}') { $kinds += 'email' }
+        if (($Text -replace 'ssh://git@github\.com/', '') -match '[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}') { $kinds += 'email' }
         if ($Text -match '(\b[a-z]:)?[\\/](Users|home)[\\/]+[A-Za-z0-9]') { $kinds += 'local path' }
         return $kinds
     }
@@ -304,7 +304,8 @@ try {
         foreach ($p in ('C:' + '\Users\' + 'someone\x'), ('C:' + '/Users/' + 'someone'), ('/c' + '/Users/' + 'someone'), ('/home' + '/someone')) {
             Assert-Equal 'local path' ((Find-Leaks $p) -join ',')
         }
-        foreach ($ok in ('C:' + '\Users\' + [char]0x2026), '@types/node', 'http://127.0.0.1:9/') {
+        Assert-Equal 'email' ((Find-Leaks ('ssh://' + 'someone' + '@' + 'example.com/')) -join ',')
+        foreach ($ok in ('C:' + '\Users\' + [char]0x2026), '@types/node', 'http://127.0.0.1:9/', ('git+ssh://git' + '@' + 'github.com/owner/repo.git#abc')) {
             Assert-Equal 0 @(Find-Leaks $ok).Count
         }
     }

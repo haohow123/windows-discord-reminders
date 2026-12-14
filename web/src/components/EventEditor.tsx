@@ -24,7 +24,7 @@ interface Props {
   focusName?: boolean
 }
 
-const smallSlot = "slot h-9 px-2.5 text-sm font-medium text-foreground md:text-sm dark:bg-slot"
+const smallSlot = "slot h-9 px-2.5 text-sm font-medium text-foreground md:text-sm bg-slot dark:bg-slot"
 
 function PasteAnnouncement({ now, onApply }: { now: LocalNow; onApply: (dates: { date: string; note: string }[]) => void }) {
   const [open, setOpen] = useState(false)
@@ -70,7 +70,7 @@ function PasteAnnouncement({ now, onApply }: { now: LocalNow; onApply: (dates: {
             <ol aria-label="拆好的日期" className="flex max-h-48 flex-col gap-1 overflow-auto text-sm">
               {dates.map((d, i) => (
                 <li key={i} className="break-words">
-                  <span className="font-display font-semibold text-mint tabular-nums">{shortDate(parseDate(d.date)!)}</span> {d.note}
+                  <span className="font-display font-semibold text-success tabular-nums">{shortDate(parseDate(d.date)!)}</span> {d.note}
                 </li>
               ))}
             </ol>
@@ -140,7 +140,7 @@ export function EventEditor({ events, event, now, onChange, onDelete, focusName 
   }
 
   return (
-    <section aria-label="編輯活動" className="flex flex-col gap-4 rounded-lg border border-rim bg-ink/60 p-4">
+    <section aria-label="編輯活動" className="flex flex-col gap-4 rounded-lg border border-rim bg-page/60 p-4">
       <NameField
         label="活動名稱"
         name="event-name"
@@ -159,7 +159,7 @@ export function EventEditor({ events, event, now, onChange, onDelete, focusName 
       </div>
 
       <div className="flex flex-col gap-2">
-        <h4 className="text-sm font-bold text-text-dim">日期和內容</h4>
+        <h4 className="text-sm font-bold text-dim">日期和內容</h4>
         {event.dates.map((d, i) => (
           <div key={d.id} className="flex flex-wrap items-center gap-2 text-sm">
             <Input

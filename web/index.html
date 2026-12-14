@@ -1,10 +1,17 @@
 <!doctype html>
-<html lang="zh-Hant-TW" class="dark">
+<html lang="zh-Hant-TW">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="color-scheme" content="dark" />
-    <meta name="theme-color" content="#141833" />
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      // 這個 key 要跟 src/lib/theme.ts 的 STORAGE_KEY 一樣；放在這裡是為了在畫面出現前就套用
+      try {
+        document.querySelector("meta[name=color-scheme]").content = localStorage.getItem("windows-discord-reminders:color-scheme") ?? "light dark"
+      } catch {}
+    </script>
+    <meta name="theme-color" content="#dde2f6" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#141833" media="(prefers-color-scheme: dark)" />
     <meta
       name="description"
       content="用網頁產生 windows-discord-reminders 的 reminders.json：設定遊戲的每日、每週、每月重置提醒，下載後放進資料夾執行 install.ps1。"

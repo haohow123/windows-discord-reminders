@@ -32,7 +32,7 @@ export function NameField({
   return (
     <div className="flex flex-col gap-1">
       <div className="flex items-baseline justify-between gap-2">
-        <label htmlFor={id} className="text-sm text-text-dim">
+        <label htmlFor={id} className="text-sm text-dim">
           {label}
         </label>
         <CharCount id={countId} count={trimName(value).length} max={MAX_NAME} />
@@ -52,7 +52,7 @@ export function NameField({
           autoComplete="off"
           spellCheck={false}
           placeholder={placeholder}
-          className="min-w-0 flex-1 resize-none overflow-hidden [field-sizing:content] border-b-2 border-dashed border-rim-bright bg-transparent pb-0.5 outline-none placeholder:text-text-dim focus:border-gold aria-invalid:border-destructive"
+          className="min-w-0 flex-1 resize-none overflow-hidden [field-sizing:content] border-b-2 border-dashed border-rim-strong bg-transparent pb-0.5 outline-none placeholder:text-dim focus:border-highlight aria-invalid:border-destructive"
         />
       </div>
     </div>

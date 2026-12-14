@@ -12,6 +12,7 @@ export default defineConfig({
     baseURL: url,
     locale: "zh-TW",
     timezoneId: "Asia/Taipei",
+    colorScheme: "dark",
     trace: "retain-on-failure",
   },
   projects: [
