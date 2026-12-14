@@ -610,7 +610,8 @@ try {
         return [pscustomobject]@{ Code = $LASTEXITCODE; Lines = $out; Result = $(if ($out.Count -eq 1) { $out[0] | ConvertFrom-Json }); Snapshot = $snap }
     }
     Test-Case 'install -DryRun -Json prints one json line with channel, times and preview' {
-        $r = Invoke-JsonInstall 'jsondry' '{"items":[{"name":"每日","every":"day","time":"22:00"},{"name":"每週","every":"week","weekday":"mon","time":"09:00"}],"events":[{"name":"舊活動","time":"00:00","dates":{"2000-01-01":"a"}}]}' @('-DryRun')
+        $weekday = (Get-Date).AddDays(2).DayOfWeek.ToString().Substring(0, 3).ToLower()
+        $r = Invoke-JsonInstall 'jsondry' ('{"items":[{"name":"每日","every":"day","time":"22:00"},{"name":"每週","every":"week","weekday":"' + $weekday + '","time":"09:00"}],"events":[{"name":"舊活動","time":"00:00","dates":{"2000-01-01":"a"}}]}') @('-DryRun')
         Assert-Equal 0 $r.Code
         Assert-Equal 1 $r.Lines.Count
         Assert-Equal $true $r.Result.ok
