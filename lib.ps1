@@ -585,12 +585,55 @@ function Show-ReminderToast {
     [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($script:ToastAppId).Show($toast)
 }
 
-function Get-InstalledTaskNames {
+function Get-TaskActionPaths {
+    param([AllowEmptyString()][string]$Arguments)
+    $tokens = @([regex]::Matches($Arguments, '"([^"]*)"|(\S+)') | ForEach-Object { if ($_.Groups[1].Success) { $_.Groups[1].Value } else { $_.Groups[2].Value } })
+    $named = @{}
+    for ($i = 0; $i -lt $tokens.Count - 1; $i++) {
+        if ($tokens[$i] -match '^-(File|ConfigPath|LogPath)$') {
+            $key = $Matches[1]
+            $named[$key] = if ($tokens[$i + 1] -match '^([A-Za-z]:\\|\\\\)') { $tokens[$i + 1] } else { $null }
+        }
+    }
+    $sendScript = $named['File']
+    $dir = if ($sendScript) { $sendScript.Substring(0, $sendScript.LastIndexOf('\') + 1) }
+    # 預設值要跟 send.ps1 的 param 預設一致
+    $config = if ($named.ContainsKey('ConfigPath')) { $named['ConfigPath'] } elseif ($dir) { $dir + 'reminders.installed.json' }
+    $log = if ($named.ContainsKey('LogPath')) { $named['LogPath'] } elseif ($dir) { $dir + 'reminders.log' }
+    return [pscustomobject]@{ Script = $sendScript; Config = $config; Log = $log }
+}
+
+function Test-SddlAllowsDelete {
+    param([Parameter(Mandatory)][string]$Sddl, [Parameter(Mandatory)][string[]]$Sids)
+    $dacl = (New-Object Security.AccessControl.RawSecurityDescriptor $Sddl).DiscretionaryAcl
+    if ($null -eq $dacl) { return $true }
+    $deleteOrGenericAll = 0x10000 -bor 0x10000000
+    $allowed = $false
+    foreach ($ace in $dacl) {
+        if ($ace.AceFlags.HasFlag([Security.AccessControl.AceFlags]::InheritOnly)) { continue }
+        if ($Sids -notcontains $ace.SecurityIdentifier.Value -or -not ($ace.AccessMask -band $deleteOrGenericAll)) { continue }
+        if ($ace.AceQualifier -eq [Security.AccessControl.AceQualifier]::AccessDenied) { return $false }
+        if ($ace.AceQualifier -eq [Security.AccessControl.AceQualifier]::AccessAllowed) { $allowed = $true }
+    }
+    return $allowed
+}
+
+function Get-InstalledTaskDetails {
     param([Parameter(Mandatory)][string]$FolderName)
     $svc = New-Object -ComObject Schedule.Service
     $svc.Connect()
     try { $folder = $svc.GetFolder('\').GetFolder($FolderName) } catch [System.IO.FileNotFoundException] { return }
-    foreach ($t in @($folder.GetTasks(1))) { $t.Name }
+    $me = [Security.Principal.WindowsIdentity]::GetCurrent()
+    $sids = @($me.User.Value) + @($me.Groups | ForEach-Object { $_.Value })
+    $execAction = 0
+    $daclOnly = 4
+    foreach ($t in @($folder.GetTasks(1))) {
+        $exec = @($t.Definition.Actions | Where-Object { $_.Type -eq $execAction })[0]
+        $paths = Get-TaskActionPaths -Arguments $(if ($exec) { $exec.Arguments } else { '' })
+        $removable = $null
+        try { $removable = Test-SddlAllowsDelete -Sddl $t.GetSecurityDescriptor($daclOnly) -Sids $sids } catch { }
+        [ordered]@{ name = $t.Name; script = $paths.Script; config = $paths.Config; log = $paths.Log; removable = $removable }
+    }
 }
 
 # 直接寫 UTF-8 位元組到 stdout：Write-Host／Write-Output 會照主控台字碼頁（繁中是 cp950）編碼，呼叫端讀到的中文會亂掉
