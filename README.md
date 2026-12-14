@@ -161,7 +161,7 @@ Go 程式可以直接引入這個 repo：`go get github.com/haohow123/windows-di
 - `script`：排程執行的 `send.ps1` 完整路徑。用它分辨排程是哪一份腳本裝的（例如 repo 還是 beanfun-launcher）。
 - `config`、`log`：排程參數裡的 `-ConfigPath`、`-LogPath`；沒寫的話是 `send.ps1` 旁邊的 `reminders.installed.json`、`reminders.log`，跟 `send.ps1` 的預設一樣。
 - 讀不出來的路徑是 `null`，那個排程還是會列出來。
-- `removable`：目前的使用者不用系統管理員權限就能刪掉這個排程時是 `true`。用系統管理員身分裝的排程是 `false`。讀不到權限時是 `null`。
+- `removable`：目前的使用者不用系統管理員權限就能刪掉這個排程時是 `true`。用系統管理員身分裝的排程是 `false`。讀不到權限時是 `null`。排程資料夾本身不能刪時也是 `false`；資料夾裡有 `GetTasks` 列不出來的排程（沒有讀取權限）時偵測不到。
 
 `events` 和 `preview` 跟網頁的「接下來 7 天」一樣（兩邊共用 `tests/preview-cases.json`），分別是上面的活動卡片和下面的時間軸：
 
