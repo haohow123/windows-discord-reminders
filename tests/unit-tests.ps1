@@ -761,6 +761,7 @@ try {
         Assert-Equal $false $r.Result.ok
         Assert-Equal 'no_config' $r.Result.reason
         Assert-Match '"status":null' $r.Lines[0]
+        Assert-Match '"channel":null' $r.Lines[0]
     }
     Test-Case 'send -Test -Json 通知跳不出來時回報 toast_failed' {
         $box = New-FaultySandbox 'faultytesttoast' 'Show-ReminderToast'
@@ -774,7 +775,7 @@ try {
     function Start-FakeDiscord([string]$StatusLine) {
         $listener = New-Object Net.Sockets.TcpListener ([Net.IPAddress]::Loopback), 0
         $listener.Start()
-        $state = [hashtable]::Synchronized(@{ Requests = 0 })
+        $state = [hashtable]::Synchronized(@{ Requests = 0; Errors = '' })
         $shell = [PowerShell]::Create()
         $null = $shell.AddScript({
             param($Listener, $StatusLine, $State)
@@ -808,6 +809,7 @@ try {
                     $reply = [Text.Encoding]::ASCII.GetBytes("HTTP/1.1 $StatusLine`r`nContent-Length: 0`r`nConnection: close`r`n`r`n")
                     $stream.Write($reply, 0, $reply.Length)
                 } catch {
+                    $State.Errors += "$($_.Exception.Message) "
                 } finally {
                     $client.Close()
                 }
@@ -820,6 +822,21 @@ try {
         $Server.Listener.Stop()
         $Server.Shell.Stop()
         $Server.Shell.Dispose()
+        Assert-True (-not $Server.State.Errors) "fake Discord failed: $($Server.State.Errors)"
+    }
+    Test-Case 'send -Test -Json 發到 Discord 成功時回報 ok' {
+        $server = Start-FakeDiscord '204 No Content'
+        try {
+            $r = Invoke-Send '{"items":[]}' @('-Test', '-Json') 'http204' -Webhook $server.Url
+        } finally {
+            Stop-FakeDiscord $server
+        }
+        Assert-Equal 0 $r.Code
+        Assert-Equal 1 $r.Lines.Count
+        Assert-Equal $true $r.Result.ok
+        Assert-Equal 'discord' $r.Result.channel
+        Assert-True (-not $r.Lines[0].Contains('reason')) $r.Lines[0]
+        Assert-Equal 1 $server.State.Requests
     }
     Test-Case 'send -Test -Json 依 Discord 回的狀態碼回報原因，只送一次' {
         foreach ($case in @(@(404, 'Not Found', 'webhook_gone'), @(429, 'Too Many Requests', 'rate_limited'), @(500, 'Internal Server Error', 'server_error'))) {

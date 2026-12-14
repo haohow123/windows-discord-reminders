@@ -322,12 +322,17 @@ try {
             Start-Sleep -Milliseconds 500
         }
         Write-Host ("      log line after {0:N1}s" -f ((Get-Date) - $started).TotalSeconds)
+        $toastLog = Join-Path $scripts 'toasts.log'
+        while (((Get-Date) -lt $deadline) -and -not (Test-Path -LiteralPath $toastLog)) {
+            Start-Sleep -Milliseconds 500
+        }
+        Write-Host ("      failure toast after {0:N1}s" -f ((Get-Date) - $started).TotalSeconds)
         while (((Get-Date) -lt $deadline) -and ((Get-ScheduledTask -TaskPath $testFolder -TaskName $task.TaskName).State -eq 'Running')) {
             Start-Sleep -Milliseconds 500
         }
         Assert-Match 'ERROR 發送失敗' $log
         Assert-Match '1\. run item' $log
-        $toasts = @(Get-Content -LiteralPath (Join-Path $scripts 'toasts.log') -Encoding UTF8 -ErrorAction SilentlyContinue)
+        $toasts = @(Get-Content -LiteralPath $toastLog -Encoding UTF8 -ErrorAction SilentlyContinue)
         Assert-Equal 1 $toasts.Count
         Assert-Equal "提醒沒有送出（$hhmm） | 連不上 Discord，檢查網路後再試。" $toasts[0]
     }
