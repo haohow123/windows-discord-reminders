@@ -333,13 +333,17 @@ function Get-ReminderStartDay {
     return $Now.Date.AddDays(1)
 }
 
+function Get-ComingDates {
+    param([Parameter(Mandatory)]$Evt, [Parameter(Mandatory)][string]$From)
+    $Evt.dates.PSObject.Properties | Where-Object { [string]::CompareOrdinal($_.Name, $From) -ge 0 } | Sort-Object -Property Name | ForEach-Object { [pscustomobject]@{ Date = $_.Name; Note = $_.Value } }
+}
+
 function Get-DueReminders {
     param([Parameter(Mandatory)]$Config, [Parameter(Mandatory)][datetime]$Date, [Parameter(Mandatory)][string]$Time)
     $dayText = $Date.ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
     foreach ($ev in @($Config.events | Where-Object { $null -ne $_ })) {
         if ($ev.time -ceq $Time -and $ev.dates.PSObject.Properties[$dayText]) {
-            $coming = @($ev.dates.PSObject.Properties | Where-Object { [string]::CompareOrdinal($_.Name, $dayText) -ge 0 } | Sort-Object -Property Name | ForEach-Object { [pscustomobject]@{ Date = $_.Name; Note = $_.Value } })
-            [pscustomobject]@{ Name = $ev.name; Role = $Config.role; Dates = $coming }
+            [pscustomobject]@{ Name = $ev.name; Role = $Config.role; Dates = @(Get-ComingDates -Evt $ev -From $dayText) }
         }
     }
     foreach ($item in @($Config.items)) {
@@ -352,19 +356,35 @@ function Get-DueReminders {
 function Get-UpcomingReminders {
     param([Parameter(Mandatory)]$Config, [Parameter(Mandatory)][datetime]$Now, [int]$Days = 7)
     $inv = [Globalization.CultureInfo]::InvariantCulture
-    $times = [string[]]@(@($Config.items) + @($Config.events | Where-Object { $null -ne $_ }) | ForEach-Object { [string]$_.time } | Select-Object -Unique)
+    $times = [string[]]@(@($Config.items) | ForEach-Object { [string]$_.time } | Select-Object -Unique)
     [Array]::Sort($times, [StringComparer]::Ordinal)
     $nowTime = $Now.ToString('HH:mm', $inv)
     for ($i = 0; $i -lt $Days; $i++) {
         $day = $Now.Date.AddDays($i)
         foreach ($time in $times) {
             if ($i -eq 0 -and [string]::CompareOrdinal($time, $nowTime) -le 0) { continue }
-            $due = @(Get-DueReminders -Config $Config -Date $day -Time $time)
+            $due = @(Get-DueReminders -Config $Config -Date $day -Time $time | Where-Object { $null -eq $_.Dates })
             if ($due.Count -gt 0) {
                 [pscustomobject]@{ Date = $day.ToString('yyyy-MM-dd', $inv); Time = $time; Names = @($due | ForEach-Object { [string]$_.Name }) }
             }
         }
     }
+}
+
+function Get-UpcomingEvents {
+    param([Parameter(Mandatory)]$Config, [Parameter(Mandatory)][datetime]$Now, [int]$Days = 7)
+    $inv = [Globalization.CultureInfo]::InvariantCulture
+    $today = $Now.ToString('yyyy-MM-dd', $inv)
+    $windowEnd = $Now.Date.AddDays($Days).ToString('yyyy-MM-dd', $inv)
+    $index = 0
+    $found = foreach ($ev in @($Config.events | Where-Object { $null -ne $_ })) {
+        $index++
+        $coming = @(Get-ComingDates -Evt $ev -From $today)
+        if ($coming.Count -gt 0 -and [string]::CompareOrdinal($coming[0].Date, $windowEnd) -lt 0) {
+            [pscustomobject]@{ Key = $coming[0].Date + ' ' + $ev.time; Index = $index; Event = [pscustomobject]@{ Name = $ev.name; Time = $ev.time; Dates = $coming } }
+        }
+    }
+    @($found) | Sort-Object -Property Key, Index | ForEach-Object { $_.Event }
 }
 
 function Select-UniqueRoles {
@@ -597,12 +617,55 @@ function Show-ReminderToast {
     [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($script:ToastAppId).Show($toast)
 }
 
-function Get-InstalledTaskNames {
+function Get-TaskActionPaths {
+    param([AllowEmptyString()][string]$Arguments)
+    $tokens = @([regex]::Matches($Arguments, '"([^"]*)"|(\S+)') | ForEach-Object { if ($_.Groups[1].Success) { $_.Groups[1].Value } else { $_.Groups[2].Value } })
+    $named = @{}
+    for ($i = 0; $i -lt $tokens.Count - 1; $i++) {
+        if ($tokens[$i] -match '^-(File|ConfigPath|LogPath)$') {
+            $key = $Matches[1]
+            $named[$key] = if ($tokens[$i + 1] -match '^([A-Za-z]:\\|\\\\)') { $tokens[$i + 1] } else { $null }
+        }
+    }
+    $sendScript = $named['File']
+    $dir = if ($sendScript) { $sendScript.Substring(0, $sendScript.LastIndexOf('\') + 1) }
+    # 預設值要跟 send.ps1 的 param 預設一致
+    $config = if ($named.ContainsKey('ConfigPath')) { $named['ConfigPath'] } elseif ($dir) { $dir + 'reminders.installed.json' }
+    $log = if ($named.ContainsKey('LogPath')) { $named['LogPath'] } elseif ($dir) { $dir + 'reminders.log' }
+    return [pscustomobject]@{ Script = $sendScript; Config = $config; Log = $log }
+}
+
+function Test-SddlAllowsDelete {
+    param([Parameter(Mandatory)][string]$Sddl, [Parameter(Mandatory)][string[]]$Sids)
+    $dacl = (New-Object Security.AccessControl.RawSecurityDescriptor $Sddl).DiscretionaryAcl
+    if ($null -eq $dacl) { return $true }
+    $deleteOrGenericAll = 0x10000 -bor 0x10000000
+    $allowed = $false
+    foreach ($ace in $dacl) {
+        if ($ace.AceFlags.HasFlag([Security.AccessControl.AceFlags]::InheritOnly)) { continue }
+        if ($Sids -notcontains $ace.SecurityIdentifier.Value -or -not ($ace.AccessMask -band $deleteOrGenericAll)) { continue }
+        if ($ace.AceQualifier -eq [Security.AccessControl.AceQualifier]::AccessDenied) { return $false }
+        if ($ace.AceQualifier -eq [Security.AccessControl.AceQualifier]::AccessAllowed) { $allowed = $true }
+    }
+    return $allowed
+}
+
+function Get-InstalledTaskDetails {
     param([Parameter(Mandatory)][string]$FolderName)
     $svc = New-Object -ComObject Schedule.Service
     $svc.Connect()
     try { $folder = $svc.GetFolder('\').GetFolder($FolderName) } catch [System.IO.FileNotFoundException] { return }
-    foreach ($t in @($folder.GetTasks(1))) { $t.Name }
+    $me = [Security.Principal.WindowsIdentity]::GetCurrent()
+    $sids = @($me.User.Value) + @($me.Groups | ForEach-Object { $_.Value })
+    $execAction = 0
+    $daclOnly = 4
+    foreach ($t in @($folder.GetTasks(1))) {
+        $exec = @($t.Definition.Actions | Where-Object { $_.Type -eq $execAction })[0]
+        $paths = Get-TaskActionPaths -Arguments $(if ($exec) { $exec.Arguments } else { '' })
+        $removable = $null
+        try { $removable = Test-SddlAllowsDelete -Sddl $t.GetSecurityDescriptor($daclOnly) -Sids $sids } catch { }
+        [ordered]@{ name = $t.Name; script = $paths.Script; config = $paths.Config; log = $paths.Log; removable = $removable }
+    }
 }
 
 # 直接寫 UTF-8 位元組到 stdout：Write-Host／Write-Output 會照主控台字碼頁（繁中是 cp950）編碼，呼叫端讀到的中文會亂掉

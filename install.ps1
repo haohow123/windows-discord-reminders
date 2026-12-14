@@ -32,11 +32,12 @@ if ([string]::IsNullOrWhiteSpace($folderName)) {
 
 if ($Status) {
     try {
-        $count = @(Get-InstalledTaskNames -FolderName $folderName).Count
+        $details = @(Get-InstalledTaskDetails -FolderName $folderName)
     } catch {
         Exit-Failed @("讀不到排程：$(Hide-Url $_.Exception.Message)")
     }
-    if ($Json) { Write-JsonResult @{ ok = $true; installed = ($count -gt 0); tasks = $count } }
+    $count = $details.Count
+    if ($Json) { Write-JsonResult @{ ok = $true; installed = ($count -gt 0); tasks = $count; details = $details } }
     elseif ($count -gt 0) { Write-Host "已安裝 $count 個排程（$TaskFolder）" }
     else { Write-Host '沒有已安裝的提醒' }
     exit 0
@@ -89,7 +90,8 @@ if ($channel -eq 'windows') {
 if ($DryRun) {
     if ($Json) {
         $preview = @(Get-UpcomingReminders -Config $config -Now $now -Days 7 | ForEach-Object { @{ date = $_.Date; time = $_.Time; names = @($_.Names) } })
-        Write-JsonResult @{ ok = $true; errors = @(); channel = $channel; times = $times; preview = $preview }
+        $events = @(Get-UpcomingEvents -Config $config -Now $now -Days 7 | ForEach-Object { [ordered]@{ name = $_.Name; time = $_.Time; dates = @($_.Dates | ForEach-Object { [ordered]@{ date = $_.Date; note = $_.Note } }) } })
+        Write-JsonResult @{ ok = $true; errors = @(); channel = $channel; times = $times; events = $events; preview = $preview }
     } else {
         Write-Host ('會建立的排程：' + ($names -join ', '))
     }

@@ -178,6 +178,7 @@ try {
         Assert-Equal 0 $r.Code
         Assert-Equal $false $r.Result.installed
         Assert-Equal 0 $r.Result.tasks
+        Assert-Equal 0 @($r.Result.details).Count
 
         $r = Invoke-JsonScript $install @('-ConfigPath', $three, '-SnapshotPath', $snapFile, '-LogPath', $logFile)
         Assert-Equal 0 $r.Code
@@ -189,6 +190,13 @@ try {
         $r = Invoke-JsonScript $install @('-Status')
         Assert-Equal $true $r.Result.installed
         Assert-Equal 3 $r.Result.tasks
+        Assert-Equal '20-00,21-00,22-00' ((@($r.Result.details) | ForEach-Object { $_.name } | Sort-Object) -join ',')
+        foreach ($d in @($r.Result.details)) {
+            Assert-Equal (Join-Path $scripts 'send.ps1') $d.script
+            Assert-Equal $snapFile $d.config
+            Assert-Equal $logFile $d.log
+            Assert-Equal $true $d.removable
+        }
 
         $r = Invoke-JsonScript $uninstall @('-SnapshotPath', $snapFile)
         Assert-Equal 0 $r.Code

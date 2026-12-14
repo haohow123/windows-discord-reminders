@@ -237,6 +237,9 @@ try {
             $got = @(Get-UpcomingReminders -Config $c.config -Now $now -Days 7 | ForEach-Object { "$($_.Date) $($_.Time) $($_.Names -join ',')" }) -join '|'
             $want = @($c.preview | ForEach-Object { "$($_.date) $($_.time) $($_.names -join ',')" }) -join '|'
             if ($got -cne $want) { throw "$($c.label): expected [$want] but got [$got]" }
+            $got = @(Get-UpcomingEvents -Config $c.config -Now $now -Days 7 | ForEach-Object { "$($_.Name) $($_.Time) " + (@($_.Dates | ForEach-Object { "$($_.Date)=$($_.Note)" }) -join ',') }) -join '|'
+            $want = @($c.events | ForEach-Object { "$($_.name) $($_.time) " + (@($_.dates | ForEach-Object { "$($_.date)=$($_.note)" }) -join ',') }) -join '|'
+            if ($got -cne $want) { throw "$($c.label): events expected [$want] but got [$got]" }
         }
     }
     Test-Case 'due reminders carry role' {
@@ -404,6 +407,45 @@ try {
         $x = [xml](New-ReminderTaskXml -Time '20:00' -SendScript 'C:\A&B <x>\send.ps1' -UserId 'PC\me')
         $a = $x.SelectSingleNode('//t:Arguments', (Get-XmlNs $x)).InnerText
         Assert-True ($a.Contains('-File "C:\A&B <x>\send.ps1"')) "File arg: $a"
+    }
+    Test-Case 'Get-TaskActionPaths 讀出排程參數裡的路徑，沒寫的用 send.ps1 旁邊的預設值' {
+        $x = [xml](New-ReminderTaskXml -Time '20:00' -SendScript 'D:\我的 提醒\send.ps1' -UserId 'PC\me' -ConfigPath 'E:\快照 目錄\snap.json' -LogPath 'E:\log s\r.log')
+        $p = Get-TaskActionPaths -Arguments $x.SelectSingleNode('//t:Arguments', (Get-XmlNs $x)).InnerText
+        Assert-Equal 'D:\我的 提醒\send.ps1' $p.Script
+        Assert-Equal 'E:\快照 目錄\snap.json' $p.Config
+        Assert-Equal 'E:\log s\r.log' $p.Log
+
+        $p = Get-TaskActionPaths -Arguments '--headless powershell.exe -NoProfile -File "C:\r\send.ps1" -Time "20:00" -LogPath "C:\l\r.log"'
+        Assert-Equal 'C:\r\reminders.installed.json' $p.Config
+        Assert-Equal 'C:\l\r.log' $p.Log
+
+        $p = Get-TaskActionPaths -Arguments '--headless powershell.exe -NoProfile -File "C:\r\send.ps1" -Time "20:00" -ConfigPath "C:\s\snap.json"'
+        Assert-Equal 'C:\s\snap.json' $p.Config
+        Assert-Equal 'C:\r\reminders.log' $p.Log
+
+        $p = Get-TaskActionPaths -Arguments '-File "C:\a -LogPath b\send.ps1" -Time "20:00"'
+        Assert-Equal 'C:\a -LogPath b\send.ps1' $p.Script
+        Assert-Equal 'C:\a -LogPath b\reminders.log' $p.Log
+    }
+    Test-Case 'Get-TaskActionPaths 解析不了的路徑是 null' {
+        foreach ($a in '', 'garbage', '-File', '-File "relative\send.ps1"', '-File "C:\r\send.ps1') {
+            $p = Get-TaskActionPaths -Arguments $a
+            Assert-True ($null -eq $p.Script -and $null -eq $p.Config -and $null -eq $p.Log) "args <$a>: $($p | ConvertTo-Json -Compress)"
+        }
+        $p = Get-TaskActionPaths -Arguments 'x.exe -ConfigPath "C:\s\snap.json"'
+        Assert-True ($null -eq $p.Script -and $null -eq $p.Log) 'no script'
+        Assert-Equal 'C:\s\snap.json' $p.Config
+    }
+    Test-Case 'Test-SddlAllowsDelete 依 DACL 判斷目前使用者能不能刪排程' {
+        $me = 'S-1-5-21-1-2-3-1001'
+        $sids = @($me, 'S-1-1-0', 'S-1-5-11')
+        Assert-Equal $true (Test-SddlAllowsDelete -Sddl "D:(A;ID;0x1f019f;;;BA)(A;ID;0x1f019f;;;SY)(A;ID;FA;;;$me)(A;;FR;;;$me)" -Sids $sids)
+        Assert-Equal $false (Test-SddlAllowsDelete -Sddl "D:(A;ID;0x1f019f;;;BA)(A;ID;0x1f019f;;;SY)(A;;FR;;;$me)" -Sids $sids)
+        Assert-Equal $false (Test-SddlAllowsDelete -Sddl "D:(A;ID;FA;;;$me)(D;;SD;;;AU)" -Sids $sids)
+        Assert-Equal $true (Test-SddlAllowsDelete -Sddl "D:(A;ID;FA;;;$me)(D;OIIO;SD;;;AU)" -Sids $sids)
+        Assert-Equal $true (Test-SddlAllowsDelete -Sddl 'D:(A;;GA;;;WD)' -Sids $sids)
+        Assert-Equal $true (Test-SddlAllowsDelete -Sddl 'D:(A;;0x10000;;;AU)' -Sids $sids)
+        Assert-Equal $false (Test-SddlAllowsDelete -Sddl 'D:(A;;FA;;;BA)' -Sids $sids)
     }
     Test-Case 'payload is utf8' {
         $bytes = New-DiscordPayload -Content '【楓之谷】每日任務'
@@ -595,7 +637,8 @@ try {
         return [pscustomobject]@{ Code = $LASTEXITCODE; Lines = $out; Result = $(if ($out.Count -eq 1) { $out[0] | ConvertFrom-Json }); Snapshot = $snap }
     }
     Test-Case 'install -DryRun -Json prints one json line with channel, times and preview' {
-        $r = Invoke-JsonInstall 'jsondry' '{"items":[{"name":"每日","every":"day","time":"22:00"},{"name":"每週","every":"week","weekday":"mon","time":"09:00"}],"events":[{"name":"舊活動","time":"00:00","dates":{"2000-01-01":"a"}}]}' @('-DryRun')
+        $weekday = (Get-Date).AddDays(2).DayOfWeek.ToString().Substring(0, 3).ToLower()
+        $r = Invoke-JsonInstall 'jsondry' ('{"items":[{"name":"每日","every":"day","time":"22:00"},{"name":"每週","every":"week","weekday":"' + $weekday + '","time":"09:00"}],"events":[{"name":"舊活動","time":"00:00","dates":{"2000-01-01":"a"}}]}') @('-DryRun')
         Assert-Equal 0 $r.Code
         Assert-Equal 1 $r.Lines.Count
         Assert-Equal $true $r.Result.ok
@@ -607,6 +650,20 @@ try {
         Assert-Equal 1 @($preview | Where-Object { $_.time -eq '09:00' -and @($_.names) -join ',' -eq '每週' }).Count
         Assert-True (@($preview | Where-Object { $_.time -eq '22:00' }).Count -ge 6) "preview: $($r.Lines[0])"
         Assert-True (-not (Test-Path -LiteralPath $r.Snapshot)) 'dry run wrote a snapshot'
+    }
+    Test-Case 'install -DryRun -Json：活動另外列，帶之後所有的日期；沒有活動時是空陣列' {
+        $r = Invoke-JsonInstall 'jsonnoevents' '{"items":[{"name":"每日","every":"day","time":"22:00"}],"events":[{"name":"舊活動","time":"00:00","dates":{"2000-01-01":"a"}}]}' @('-DryRun')
+        Assert-Equal 0 $r.Code
+        Assert-True ($r.Lines[0].Contains('"events":[]')) $r.Lines[0]
+        $d1 = (Get-Date).AddDays(1).ToString('yyyy-MM-dd')
+        $d2 = (Get-Date).AddDays(2).ToString('yyyy-MM-dd')
+        $d20 = (Get-Date).AddDays(20).ToString('yyyy-MM-dd')
+        $json = '{"items":[{"name":"每日","every":"day","time":"22:00"}],"events":[{"name":"活動","time":"22:00","dates":{"' + $d20 + '":"","' + $d1 + '":"第一天"}},{"name":"單日","time":"08:00","dates":{"' + $d2 + '":"只有一天"}}]}'
+        $r = Invoke-JsonInstall 'jsonevents' $json @('-DryRun')
+        Assert-Equal 0 $r.Code
+        Assert-True ($r.Lines[0].Contains('"events":[{"name":"活動","time":"22:00","dates":[{"date":"' + $d1 + '","note":"第一天"},{"date":"' + $d20 + '","note":""}]},{"name":"單日","time":"08:00","dates":[{"date":"' + $d2 + '","note":"只有一天"}]}]')) $r.Lines[0]
+        Assert-Equal 0 @($r.Result.preview | Where-Object { @($_.names) -contains '活動' -or @($_.names) -contains '單日' }).Count
+        Assert-Equal 0 @($r.Result.preview | Where-Object { $_.time -ne '22:00' }).Count
     }
     Test-Case 'install -Json says discord when there is a webhook, and never prints it' {
         $r = Invoke-JsonInstall 'jsonhook' '{"webhook":"http://127.0.0.1:9/secret-token","items":[{"name":"a","every":"day","time":"22:00"}]}' @('-DryRun')
