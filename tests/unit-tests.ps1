@@ -451,6 +451,28 @@ try {
         Assert-Equal $true (Test-SddlAllowsDelete -Sddl 'D:(A;;0x10000;;;AU)' -Sids $sids)
         Assert-Equal $false (Test-SddlAllowsDelete -Sddl 'D:(A;;FA;;;BA)' -Sids $sids)
     }
+    Test-Case 'Test-SddlAllowsDelete 的 deny ACE 也套用在 deny-only 群組' {
+        $me = 'S-1-5-21-1-2-3-1001'
+        $sids = @($me, 'S-1-1-0')
+        Assert-Equal $false (Test-SddlAllowsDelete -Sddl "D:(D;;SD;;;BA)(A;;FA;;;$me)" -Sids $sids -DenyOnlySids @('S-1-5-32-544'))
+        Assert-Equal $true (Test-SddlAllowsDelete -Sddl "D:(D;;SD;;;BA)(A;;FA;;;$me)" -Sids $sids)
+    }
+    Test-Case 'Test-SddlAllowsDelete 的 allow ACE 不套用在 deny-only 群組' {
+        $sids = @('S-1-5-21-1-2-3-1001', 'S-1-1-0')
+        Assert-Equal $false (Test-SddlAllowsDelete -Sddl 'D:(A;;FA;;;BA)' -Sids $sids -DenyOnlySids @('S-1-5-32-544'))
+    }
+    Test-Case 'Resolve-TaskRemovable 資料夾不能刪時一律是 false，讀不到時是 null' {
+        $me = 'S-1-5-21-1-2-3-1001'
+        $sids = @($me)
+        $ok = "D:(A;;FA;;;$me)"
+        $no = "D:(A;;FR;;;$me)"
+        Assert-Equal $true (Resolve-TaskRemovable -TaskSddl $ok -FolderSddl $ok -Sids $sids)
+        Assert-Equal $false (Resolve-TaskRemovable -TaskSddl $ok -FolderSddl $no -Sids $sids)
+        Assert-Equal $null (Resolve-TaskRemovable -TaskSddl $ok -FolderSddl $null -Sids $sids)
+        Assert-Equal $false (Resolve-TaskRemovable -TaskSddl $no -FolderSddl $null -Sids $sids)
+        Assert-Equal $null (Resolve-TaskRemovable -TaskSddl $null -FolderSddl $ok -Sids $sids)
+        Assert-Equal $false (Resolve-TaskRemovable -TaskSddl $null -FolderSddl $no -Sids $sids)
+    }
     Test-Case 'payload is utf8' {
         $bytes = New-DiscordPayload -Content '【楓之谷】每日任務'
         Assert-True ($bytes -is [byte[]]) 'expected byte[]'

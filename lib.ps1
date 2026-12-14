@@ -636,18 +636,28 @@ function Get-TaskActionPaths {
 }
 
 function Test-SddlAllowsDelete {
-    param([Parameter(Mandatory)][string]$Sddl, [Parameter(Mandatory)][string[]]$Sids)
+    param([Parameter(Mandatory)][string]$Sddl, [Parameter(Mandatory)][string[]]$Sids, [string[]]$DenyOnlySids = @())
     $dacl = (New-Object Security.AccessControl.RawSecurityDescriptor $Sddl).DiscretionaryAcl
     if ($null -eq $dacl) { return $true }
     $deleteOrGenericAll = 0x10000 -bor 0x10000000
     $allowed = $false
     foreach ($ace in $dacl) {
         if ($ace.AceFlags.HasFlag([Security.AccessControl.AceFlags]::InheritOnly)) { continue }
-        if ($Sids -notcontains $ace.SecurityIdentifier.Value -or -not ($ace.AccessMask -band $deleteOrGenericAll)) { continue }
-        if ($ace.AceQualifier -eq [Security.AccessControl.AceQualifier]::AccessDenied) { return $false }
-        if ($ace.AceQualifier -eq [Security.AccessControl.AceQualifier]::AccessAllowed) { $allowed = $true }
+        $sid = $ace.SecurityIdentifier.Value
+        if (-not ($ace.AccessMask -band $deleteOrGenericAll)) { continue }
+        if ($ace.AceQualifier -eq [Security.AccessControl.AceQualifier]::AccessDenied -and ($Sids -contains $sid -or $DenyOnlySids -contains $sid)) { return $false }
+        if ($ace.AceQualifier -eq [Security.AccessControl.AceQualifier]::AccessAllowed -and $Sids -contains $sid) { $allowed = $true }
     }
     return $allowed
+}
+
+function Resolve-TaskRemovable {
+    param([string]$TaskSddl, [string]$FolderSddl, [Parameter(Mandatory)][string[]]$Sids, [string[]]$DenyOnlySids = @())
+    $task = if ($TaskSddl) { Test-SddlAllowsDelete -Sddl $TaskSddl -Sids $Sids -DenyOnlySids $DenyOnlySids }
+    $folder = if ($FolderSddl) { Test-SddlAllowsDelete -Sddl $FolderSddl -Sids $Sids -DenyOnlySids $DenyOnlySids }
+    if ($task -eq $false -or $folder -eq $false) { return $false }
+    if ($null -eq $task -or $null -eq $folder) { return $null }
+    return $true
 }
 
 function Get-InstalledTaskDetails {
@@ -657,13 +667,18 @@ function Get-InstalledTaskDetails {
     try { $folder = $svc.GetFolder('\').GetFolder($FolderName) } catch [System.IO.FileNotFoundException] { return }
     $me = [Security.Principal.WindowsIdentity]::GetCurrent()
     $sids = @($me.User.Value) + @($me.Groups | ForEach-Object { $_.Value })
+    $denyOnlySids = @($me.Claims | Where-Object { $_.Type -like '*/denyonlysid' } | ForEach-Object { $_.Value })
     $execAction = 0
     $daclOnly = 4
+    $folderSddl = $null
+    try { $folderSddl = $folder.GetSecurityDescriptor($daclOnly) } catch { }
     foreach ($t in @($folder.GetTasks(1))) {
         $exec = @($t.Definition.Actions | Where-Object { $_.Type -eq $execAction })[0]
         $paths = Get-TaskActionPaths -Arguments $(if ($exec) { $exec.Arguments } else { '' })
+        $taskSddl = $null
+        try { $taskSddl = $t.GetSecurityDescriptor($daclOnly) } catch { }
         $removable = $null
-        try { $removable = Test-SddlAllowsDelete -Sddl $t.GetSecurityDescriptor($daclOnly) -Sids $sids } catch { }
+        try { $removable = Resolve-TaskRemovable -TaskSddl $taskSddl -FolderSddl $folderSddl -Sids $sids -DenyOnlySids $denyOnlySids } catch { }
         [ordered]@{ name = $t.Name; script = $paths.Script; config = $paths.Config; log = $paths.Log; removable = $removable }
     }
 }
