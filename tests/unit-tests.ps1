@@ -841,6 +841,12 @@ try {
         Assert-Equal 'windows' $r.Result.channel
         Assert-Equal 'toast_failed' $r.Result.reason
         Assert-True (-not $r.Lines[0].Contains('secret-token')) $r.Lines[0]
+        Assert-Equal 1 @($r.Text -split "`r?`n" | Where-Object { $_ -match 'ERROR 通知失敗' }).Count
+        $r = Invoke-Send '{"items":[]}' @('-Test') 'testconsoletoast' -NoWebhook -ScriptDir $box
+        Assert-Equal 1 $r.Code
+        Assert-Equal 1 $r.Lines.Count
+        Assert-Equal '沒有送出：Windows 通知跳不出來，檢查 Windows 的通知設定。' $r.Lines[0]
+        Assert-Equal 1 @($r.Text -split "`r?`n" | Where-Object { $_ -match 'ERROR 通知失敗' }).Count
     }
     function Start-FakeDiscord([string]$StatusLine) {
         $listener = New-Object Net.Sockets.TcpListener ([Net.IPAddress]::Loopback), 0

@@ -113,7 +113,7 @@ powershell -ExecutionPolicy Bypass -File send.ps1 -Time 20:00 -Date 2026-12-31  
 powershell -ExecutionPolicy Bypass -File uninstall.ps1          # 刪除所有提醒排程
 ```
 
-- `send.ps1 -Test` 會真的發一則 `【測試】reminders 連線正常` 到頻道；沒有 webhook 時跳一則 `【測試】reminders 通知正常` 的 Windows 通知。測試只發一次、不重試，最多等 30 秒。送出後印出 `已送出`；沒送出時印出 `沒有送出：` 加上原因（下面「發送失敗的原因」表裡的說明），並跳一則 `提醒沒有送出（測試訊息）` 的 Windows 通知。
+- `send.ps1 -Test` 會真的發一則 `【測試】reminders 連線正常` 到頻道；沒有 webhook 時跳一則 `【測試】reminders 通知正常` 的 Windows 通知。測試只發一次、不重試，最多等 30 秒。送出後印出 `已送出`；沒送出時印出 `沒有送出：` 加上原因（下面「發送失敗的原因」表裡的說明），並跳一則 `提醒沒有送出（測試訊息）` 的 Windows 通知（通知本身跳不出來時除外）。
 - `send.ps1 -Time 20:00 -Date 2026-12-31` 會**真的發到 Discord**（沒有 webhook 時是跳 Windows 通知）：把 12/31 的 20:00 到期的活動各發一則、提醒合成一則發出。沒有任何提醒到期就什麼都不發。
 - `install.ps1` 每次都會先清掉資料夾裡舊的排程再依 json 重建。json 有錯時會印出錯誤並結束（exit code 1），原本的排程不動。沒有 `webhook` 時會印出 `沒有 webhook：到時間會在這台電腦跳 Windows 通知，不會發到 Discord。`，照樣建立排程。
 - Windows 通知的標題是 `20:00 提醒` 這種格式，通知上的程式名稱會顯示 Windows PowerShell。一則通知最多顯示 4 行，超過的會拆成好幾則，標題加上 `（1/2）` 這種編號。
