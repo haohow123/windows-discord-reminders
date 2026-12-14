@@ -8,6 +8,10 @@ New-Item -ItemType Directory -Path $tmp | Out-Null
 $scripts = New-ScriptSandbox -Root $root -Dir $tmp
 Add-ToastStub -Box $scripts
 $utf8NoBom = New-Object Text.UTF8Encoding $false
+$originalConsoleEncoding = [Console]::OutputEncoding
+$originalOutputEncoding = $OutputEncoding
+[Console]::OutputEncoding = $utf8NoBom
+$OutputEncoding = $utf8NoBom
 
 function Get-Errors([string]$Json) {
     $p = Join-Path $tmp ([guid]::NewGuid().ToString('N') + '.json')
@@ -1015,6 +1019,8 @@ try {
         }
     }
 } finally {
+    [Console]::OutputEncoding = $originalConsoleEncoding
+    $OutputEncoding = $originalOutputEncoding
     Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
 }
 
