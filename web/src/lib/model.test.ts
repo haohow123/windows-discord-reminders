@@ -27,14 +27,13 @@ import {
   toEvent,
   toItem,
   upcomingBatches,
-  upcomingEvents,
   upcomingFor,
   webhookError,
   type Draft,
   type DraftEvent,
   type DraftItem,
 } from "./model"
-import { formatDate, parseConfigText, parseDate, trimName, validateConfig, type ReminderConfig } from "./reminders"
+import { formatDate, parseConfigText, parseDate, trimName, upcomingEvents, validateConfig, type ReminderConfig } from "./reminders"
 
 const example = readFileSync(fileURLToPath(new URL("../../../reminders.example.json", import.meta.url)), "utf8")
 const at = (date: string, time: string) => ({ day: parseDate(date)!, time })
@@ -454,7 +453,7 @@ describe("活動", () => {
     const later = ev({ id: "e2", name: "晚上活動", time: "20:00", dates: [{ id: "r1", date: "2026-12-05", note: "甲" }] })
 
     it("7 天內有活動日才列出，日期列到最後一天；依最近的日期、再依時間排序", () => {
-      const events = upcomingEvents(listOf([ev(), later]), at("2026-12-07", "12:00"))
+      const events = upcomingEvents(previewConfig(listOf([ev(), later])), at("2026-12-07", "12:00"))
       expect(events).toEqual([
         {
           name: "週日活動",
@@ -465,19 +464,19 @@ describe("活動", () => {
           ],
         },
       ])
-      expect(upcomingEvents(listOf([ev(), later]), at("2026-12-06", "12:00"))).toEqual([])
+      expect(upcomingEvents(previewConfig(listOf([ev(), later])), at("2026-12-06", "12:00"))).toEqual([])
       const same = ev({ id: "e3", name: "同一天早一點", time: "00:00", dates: [{ id: "r1", date: "2026-12-05", note: "" }] })
-      expect(upcomingEvents(listOf([later, same]), now).map((e) => e.name)).toEqual(["同一天早一點", "晚上活動"])
+      expect(upcomingEvents(previewConfig(listOf([later, same])), now).map((e) => e.name)).toEqual(["同一天早一點", "晚上活動"])
     })
 
     it("今天的活動日過了發送時間還是列出；過去的日期不列", () => {
-      expect(upcomingEvents(listOf([ev()]), at("2026-12-13", "23:00"))[0]!.dates.map((d) => d.date)).toEqual(["2026-12-13", "2026-12-20"])
-      expect(upcomingEvents(listOf([ev()]), at("2026-12-14", "00:00"))[0]!.dates.map((d) => d.date)).toEqual(["2026-12-20"])
-      expect(upcomingEvents(listOf([ev()]), at("2026-12-21", "00:00"))).toEqual([])
+      expect(upcomingEvents(previewConfig(listOf([ev()])), at("2026-12-13", "23:00"))[0]!.dates.map((d) => d.date)).toEqual(["2026-12-13", "2026-12-20"])
+      expect(upcomingEvents(previewConfig(listOf([ev()])), at("2026-12-14", "00:00"))[0]!.dates.map((d) => d.date)).toEqual(["2026-12-20"])
+      expect(upcomingEvents(previewConfig(listOf([ev()])), at("2026-12-21", "00:00"))).toEqual([])
     })
 
     it("有錯的活動不列", () => {
-      expect(upcomingEvents(listOf([ev({ name: "" })]), at("2026-12-07", "12:00"))).toEqual([])
+      expect(upcomingEvents(previewConfig(listOf([ev({ name: "" })])), at("2026-12-07", "12:00"))).toEqual([])
     })
   })
 

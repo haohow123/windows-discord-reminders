@@ -146,7 +146,7 @@ powershell -ExecutionPolicy Bypass -File uninstall.ps1          # 刪除所有�
 
 | 用途 | 指令 | 成功時的 JSON |
 |---|---|---|
-| 檢查設定、預覽接下來 7 天，不改任何東西 | `install.ps1 -ConfigPath <檔> -DryRun -Json` | `ok`、`errors`、`channel`（`discord` 或 `windows`）、`times`（會建排程的 `HH:mm`）、`preview`（`[{date, time, names}]`） |
+| 檢查設定、預覽接下來 7 天，不改任何東西 | `install.ps1 -ConfigPath <檔> -DryRun -Json` | `ok`、`errors`、`channel`（`discord` 或 `windows`）、`times`（會建排程的 `HH:mm`）、`events`（`[{name, time, dates: [{date, note}]}]`）、`preview`（`[{date, time, names}]`） |
 | 只寫快照，不動排程 | `install.ps1 -ConfigPath <檔> -SnapshotPath <快照> -NoTasks -Json` | `ok`、`errors`、`channel` |
 | 安裝排程 | `install.ps1 -ConfigPath <檔> -SnapshotPath <快照> -LogPath <log> -Json` | `ok`、`errors`、`channel`、`tasks`（排程數量） |
 | 有沒有已裝好的排程 | `install.ps1 -Status -Json` | `ok`、`installed`、`tasks` |
@@ -155,7 +155,10 @@ powershell -ExecutionPolicy Bypass -File uninstall.ps1          # 刪除所有�
 
 Go 程式可以直接引入這個 repo：`go get github.com/haohow123/windows-discord-reminders@v0.1.0`，四支腳本在 `reminders.Scripts`（`embed.FS`），寫到磁碟後照上表呼叫。腳本要放在同一個資料夾，`install.ps1`、`send.ps1`、`uninstall.ps1` 都會讀旁邊的 `lib.ps1`。排程直接指向那個資料夾裡的 `send.ps1`，所以要放在固定的位置，不能用暫存資料夾。
 
-`preview` 的規則跟網頁的「接下來 7 天」一樣（兩邊共用 `tests/preview-cases.json`）：從現在算到第 7 天，今天已經過了（含剛好是現在）的時間不列。`names` 裡活動排在提醒前面。
+`events` 和 `preview` 跟網頁的「接下來 7 天」一樣（兩邊共用 `tests/preview-cases.json`），分別是上面的活動卡片和下面的時間軸：
+
+- `events`：最近的活動日（今天以後，今天的發送時間過了也算）在 7 天內的活動，依最近的活動日、再依時間排序。`dates` 是今天以後的所有活動日，含第 7 天以後的，`note` 沒寫是空字串。
+- `preview`：從現在算到第 7 天，今天已經過了（含剛好是現在）的時間不列。`names` 只有提醒，沒有活動；只有活動的時間不會出現。
 
 ## 移除
 

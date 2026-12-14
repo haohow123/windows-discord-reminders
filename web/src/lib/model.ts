@@ -1,5 +1,4 @@
 import {
-  comingDates,
   dayOfWeek,
   dueReminders,
   formatDate,
@@ -21,7 +20,6 @@ import {
   upcomingDue,
   type Batch,
   type DueReminder,
-  type EventDate,
   type Every,
   type LocalNow,
   type ReminderEvent,
@@ -443,21 +441,6 @@ export function upcomingFor(d: DraftItem, draft: Draft, now: LocalNow, count = 5
 
 export function upcomingBatches(draft: Draft, now: LocalNow, days = 7): Batch[] {
   return upcomingDue(previewConfig(draft), now, days)
-}
-
-export interface UpcomingEvent {
-  name: string
-  time: string
-  dates: EventDate[]
-}
-
-export function upcomingEvents(draft: Draft, now: LocalNow, days = 7): UpcomingEvent[] {
-  const today = formatDate(now.day)
-  const windowEnd = formatDate(now.day + days)
-  return (previewConfig(draft).events ?? [])
-    .map((e) => ({ name: e.name, time: e.time, dates: comingDates(e, today) }))
-    .filter((e) => e.dates[0] !== undefined && e.dates[0].date < windowEnd)
-    .toSorted((a, b) => (a.dates[0]!.date + a.time).localeCompare(b.dates[0]!.date + b.time))
 }
 
 export const STORAGE_KEY = "windows-discord-reminders:draft:v1"

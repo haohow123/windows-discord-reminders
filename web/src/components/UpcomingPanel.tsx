@@ -1,15 +1,13 @@
 import { CalendarClock } from "lucide-react"
 import { useMemo } from "react"
-import { shortDate, upcomingEvents, type Batch, type Draft } from "@/lib/model"
-import { parseDate, type LocalNow } from "@/lib/reminders"
+import { previewConfig, shortDate, type Draft } from "@/lib/model"
+import { parseDate, upcomingEvents, upcomingTimeline, type LocalNow } from "@/lib/reminders"
 import { Panel } from "./Panel"
 
-export function UpcomingPanel({ draft, batches, now }: { draft: Draft; batches: Batch[]; now: LocalNow }) {
-  const events = useMemo(() => upcomingEvents(draft, now), [draft, now])
-  const timeline = batches.flatMap((b) => {
-    const reminders = b.reminders.filter((r) => !r.dates)
-    return reminders.length > 0 ? [{ ...b, reminders }] : []
-  })
+export function UpcomingPanel({ draft, now }: { draft: Draft; now: LocalNow }) {
+  const config = useMemo(() => previewConfig(draft), [draft])
+  const events = useMemo(() => upcomingEvents(config, now), [config, now])
+  const timeline = useMemo(() => upcomingTimeline(config, now), [config, now])
 
   return (
     <Panel title="接下來 7 天" icon={CalendarClock}>

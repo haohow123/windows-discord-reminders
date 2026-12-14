@@ -585,6 +585,23 @@ export function upcomingDue(config: ReminderConfig, now: LocalNow, days = 7): Ba
   return batches
 }
 
+export const upcomingTimeline = (config: ReminderConfig, now: LocalNow, days = 7): Batch[] => upcomingDue({ ...config, events: [] }, now, days)
+
+export interface UpcomingEvent {
+  name: string
+  time: string
+  dates: EventDate[]
+}
+
+export function upcomingEvents(config: ReminderConfig, now: LocalNow, days = 7): UpcomingEvent[] {
+  const today = formatDate(now.day)
+  const windowEnd = formatDate(now.day + days)
+  return (config.events ?? [])
+    .map((e) => ({ name: e.name, time: e.time, dates: comingDates(e, today) }))
+    .filter((e) => e.dates[0] !== undefined && e.dates[0].date < windowEnd)
+    .toSorted((a, b) => (a.dates[0]!.date + a.time).localeCompare(b.dates[0]!.date + b.time))
+}
+
 export const monthDay = (date: string) => `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}`
 
 const uniqueRoles = (list: DueReminder[]) => [...new Set(list.flatMap((r) => (r.role ? [r.role] : [])))]

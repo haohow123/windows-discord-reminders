@@ -237,6 +237,9 @@ try {
             $got = @(Get-UpcomingReminders -Config $c.config -Now $now -Days 7 | ForEach-Object { "$($_.Date) $($_.Time) $($_.Names -join ',')" }) -join '|'
             $want = @($c.preview | ForEach-Object { "$($_.date) $($_.time) $($_.names -join ',')" }) -join '|'
             if ($got -cne $want) { throw "$($c.label): expected [$want] but got [$got]" }
+            $got = @(Get-UpcomingEvents -Config $c.config -Now $now -Days 7 | ForEach-Object { "$($_.Name) $($_.Time) " + (@($_.Dates | ForEach-Object { "$($_.Date)=$($_.Note)" }) -join ',') }) -join '|'
+            $want = @($c.events | ForEach-Object { "$($_.name) $($_.time) " + (@($_.dates | ForEach-Object { "$($_.date)=$($_.note)" }) -join ',') }) -join '|'
+            if ($got -cne $want) { throw "$($c.label): events expected [$want] but got [$got]" }
         }
     }
     Test-Case 'due reminders carry role' {
@@ -582,7 +585,19 @@ try {
         Assert-True ($preview.Count -ge 6 -and $preview.Count -le 8) "preview: $($r.Lines[0])"
         Assert-Equal 1 @($preview | Where-Object { $_.time -eq '09:00' -and @($_.names) -join ',' -eq '每週' }).Count
         Assert-True (@($preview | Where-Object { $_.time -eq '22:00' }).Count -ge 6) "preview: $($r.Lines[0])"
+        Assert-True ($r.Lines[0].Contains('"events":[]')) $r.Lines[0]
         Assert-True (-not (Test-Path -LiteralPath $r.Snapshot)) 'dry run wrote a snapshot'
+    }
+    Test-Case 'install -DryRun -Json lists events separately with every coming date' {
+        $d1 = (Get-Date).AddDays(1).ToString('yyyy-MM-dd')
+        $d2 = (Get-Date).AddDays(2).ToString('yyyy-MM-dd')
+        $d20 = (Get-Date).AddDays(20).ToString('yyyy-MM-dd')
+        $json = '{"items":[{"name":"每日","every":"day","time":"22:00"}],"events":[{"name":"活動","time":"22:00","dates":{"' + $d20 + '":"","' + $d1 + '":"第一天"}},{"name":"單日","time":"08:00","dates":{"' + $d2 + '":"只有一天"}}]}'
+        $r = Invoke-JsonInstall 'jsonevents' $json @('-DryRun')
+        Assert-Equal 0 $r.Code
+        Assert-True ($r.Lines[0].Contains('"events":[{"name":"活動","time":"22:00","dates":[{"date":"' + $d1 + '","note":"第一天"},{"date":"' + $d20 + '","note":""}]},{"name":"單日","time":"08:00","dates":[{"date":"' + $d2 + '","note":"只有一天"}]}]')) $r.Lines[0]
+        Assert-Equal 0 @($r.Result.preview | Where-Object { @($_.names) -contains '活動' -or @($_.names) -contains '單日' }).Count
+        Assert-Equal 0 @($r.Result.preview | Where-Object { $_.time -ne '22:00' }).Count
     }
     Test-Case 'install -Json says discord when there is a webhook, and never prints it' {
         $r = Invoke-JsonInstall 'jsonhook' '{"webhook":"http://127.0.0.1:9/secret-token","items":[{"name":"a","every":"day","time":"22:00"}]}' @('-DryRun')
