@@ -1,12 +1,16 @@
 import { expect, test, type Page } from "@playwright/test"
 
 const LIGHT = "rgb(221, 226, 246)"
-const DARK = "rgb(20, 24, 51)"
+const DARK = "rgb(13, 16, 38)"
 
 const background = (page: Page) => page.evaluate(() => getComputedStyle(document.body).backgroundColor)
 const switcher = (page: Page) => page.getByRole("group", { name: "外觀" })
 const choose = (page: Page, name: string) => switcher(page).getByText(name, { exact: true }).click()
 const stored = (page: Page) => page.evaluate(() => localStorage.getItem("windows-discord-reminders:color-scheme"))
+const toolbar = (page: Page) =>
+  page.evaluate(() =>
+    [...document.querySelectorAll<HTMLMetaElement>("meta[name=theme-color]")].filter((m) => matchMedia(m.media).matches).map((m) => m.content),
+  )
 const option = (page: Page, name: string) => switcher(page).locator("label", { hasText: name })
 const look = (page: Page, name: string) =>
   option(page, name).evaluate((el) => {
@@ -73,4 +77,16 @@ test("焦點用外框，已選取用填色，兩者分得出來", async ({ page 
   await page.keyboard.press("Tab")
   await expect.poll(() => look(page, "深色")).toMatchObject({ background: "rgb(242, 181, 68)", outline: "none" })
   expect((await look(page, "系統")).outline).toBe("none")
+})
+
+test("瀏覽器工具列的顏色跟著選的外觀，重新整理後也一樣；改回系統就跟系統", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "light" })
+  await page.goto("./")
+  expect(await toolbar(page)).toEqual(["#dde2f6"])
+  await choose(page, "深色")
+  expect(await toolbar(page)).toEqual(["#0d1026"])
+  await page.reload()
+  expect(await toolbar(page)).toEqual(["#0d1026"])
+  await choose(page, "系統")
+  expect(await toolbar(page)).toEqual(["#dde2f6"])
 })

@@ -8,7 +8,7 @@ export const SCHEMES = [
 
 export type Scheme = (typeof SCHEMES)[number]["value"]
 
-const STORAGE_KEY = "windows-discord-reminders:color-scheme"
+export const STORAGE_KEY = "windows-discord-reminders:color-scheme"
 
 const meta = () => document.querySelector<HTMLMetaElement>("meta[name=color-scheme]")
 const isScheme = (v: string | null | undefined): v is Scheme => SCHEMES.some((s) => s.value === v)
@@ -22,6 +22,10 @@ const listeners = new Set<() => void>()
 function apply(scheme: Scheme) {
   const el = meta()
   if (el) el.content = scheme
+  for (const m of document.querySelectorAll<HTMLMetaElement>("meta[name=theme-color]")) {
+    const s = m.dataset.scheme
+    m.media = scheme === "light dark" ? `(prefers-color-scheme: ${s})` : scheme === s ? "all" : "not all"
+  }
   for (const notify of listeners) notify()
 }
 
