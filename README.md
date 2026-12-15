@@ -14,7 +14,7 @@ Windows 10/11。不用裝任何東西，只用內建的 Windows PowerShell，不
 
 ### 提醒清單：`reminders.json`
 
-**不想手寫 json**：用網頁 <https://haohow123.github.io/windows-discord-reminders/> 新增、修改提醒，在步驟 3 填 Discord Webhook 網址（選填）後下載 `reminders.json`，放進這個資料夾。網頁預先放了新楓之谷的重置項目，也可以匯入現有的 `reminders.json` 修改。這份預設清單也放在 <https://haohow123.github.io/windows-discord-reminders/preset.json>，只有提醒和活動，沒有 webhook 和身分組。資料只存在你的瀏覽器裡，不會上傳。網頁的檢查規則跟 `install.ps1` 相同（網頁只接受標準 JSON）。網頁上的提醒依「每天、週一…週日、每月」分段，段裡依時間排；這只是顯示順序，`reminders.json` 和 Discord 訊息裡的順序照原本的不變。
+**不想手寫 json**：用網頁 <https://haohow123.github.io/windows-discord-reminders/> 新增、修改提醒，在步驟 3 填 Discord Webhook 網址（選填）後下載 `reminders.json`，放進這個資料夾。網頁預先放了新楓之谷的重置項目，也可以匯入現有的 `reminders.json` 修改。這份預設清單也放在 <https://haohow123.github.io/windows-discord-reminders/preset.json>，只有提醒和活動，沒有 webhook 和身分組。資料只存在你的瀏覽器裡，不會上傳。網頁的檢查規則跟 `install.ps1` 相同（網頁只接受標準 JSON）。網頁上的提醒依「每天、週一…週日、每月」分段，段裡依時間排；這只是顯示順序，`reminders.json` 裡的順序不變。
 
 手寫的話，複製 `reminders.example.json` 成 `reminders.json` 再修改。最上層有選填的 `webhook`、選填的 `role` 和 `items`（提醒陣列）。提醒的 `name` 不能重複。`role` 是 Discord 身分組 ID，填了就會在每則訊息最上面 tag 這個身分組。
 
@@ -39,7 +39,7 @@ Windows 10/11。不用裝任何東西，只用內建的 Windows PowerShell，不
 - 提醒和活動的 `name` 不可包含控制字元（換行、tab 等）。
 - 長度上限：提醒和活動的 `name` 50 個字，活動每天的內容 500 個字。這樣訊息的每一行都遠低於 Discord 單則 2000 字元的上限，超過時只會在行與行之間拆成多則，不會把一行切斷。
 - `day` 填 29、30、31 時，沒有那一天的月份不會發。要每月月底提醒請用 `"last"`。
-- 同一天同一時間到期的提醒合成一則訊息，依 `items` 的順序一行一項並從 1 開始編號。例如：
+- 同一天同一時間到期的提醒合成一則訊息，一行一項並從 1 開始編號。順序是先每天、再每週、再每月，同一類裡依 `items` 的順序。例如：
 
   ```
   1. Happy Day 最後一天

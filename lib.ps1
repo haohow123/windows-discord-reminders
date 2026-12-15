@@ -346,9 +346,11 @@ function Get-DueReminders {
             [pscustomobject]@{ Name = $ev.name; Role = $Config.role; Dates = @(Get-ComingDates -Evt $ev -From $dayText) }
         }
     }
-    foreach ($item in @($Config.items)) {
-        if ($item.time -ceq $Time -and (Test-ReminderDue -Item $item -Date $Date)) {
-            [pscustomobject]@{ Name = $item.name; Role = $Config.role; Dates = $null }
+    foreach ($every in 'day', 'week', 'month') {
+        foreach ($item in @($Config.items)) {
+            if ($item.every -ceq $every -and $item.time -ceq $Time -and (Test-ReminderDue -Item $item -Date $Date)) {
+                [pscustomobject]@{ Name = $item.name; Role = $Config.role; Dates = $null }
+            }
         }
     }
 }

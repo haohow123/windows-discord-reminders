@@ -560,8 +560,10 @@ export function dueReminders(config: ReminderConfig, day: number, time: string):
   for (const event of config.events ?? []) {
     if (event.time === time && Object.hasOwn(event.dates, dayText)) result.push(withRole(event.name, comingDates(event, dayText)))
   }
-  for (const item of config.items) {
-    if (item.time === time && isDue(item, day)) result.push(withRole(item.name))
+  for (const every of ["day", "week", "month"] as const) {
+    for (const item of config.items) {
+      if (item.every === every && item.time === time && isDue(item, day)) result.push(withRole(item.name))
+    }
   }
   return result
 }
