@@ -12,7 +12,7 @@
 - `send.ps1 -Test` 和 `send.ps1 -Time … -Date …` 會真的發訊息到使用者的頻道。執行前要先問使用者。（無自動檢查）
 
 ## 程式碼
-- 非必要不寫註解。名稱和結構要能自己說明；只有從程式碼看不出原因、不寫會讓人改錯的地方才留，例如瀏覽器的怪癖、必須跟另一份程式碼保持一致的規則。commit 訊息和 PR 說明照樣寫清楚。（無自動檢查）
+- 不新增註解；改到某段程式時，順手刪掉那段裡的舊註解。原因寫進命名、結構、測試、commit 訊息和 PR 說明；必須跟另一份程式碼保持一致的規則，用測試來守。編譯指令（例如 `//go:build`）不算註解。（repo 裡沒有自動檢查）
 - 語言：變數、函式、commit 訊息、PR 說明用英文；畫面文字、錯誤訊息、測試名稱用繁體中文。（無自動檢查）
 - 格式：網頁程式交給 Prettier（設定在 `web/.prettierrc.json`），改完跑 `npm run format`。PowerShell 縮排 4 格。換行字元由 `.gitattributes` 決定：.ps1 是 CRLF，其他檔案是 LF。（網頁由 CI 的 `npm run format:check` 檢查；PowerShell 無自動檢查）
 - 程式碼裡不要打 `\u` 轉義。看不見的字元用 `String.fromCharCode` 產生，不然編輯工具可能把它變成真的字元。（無自動檢查）
@@ -37,7 +37,7 @@ main 有分支保護，所有修改都透過 PR。
 5. 合併後：`git switch main && git pull`，刪掉本機分支。
 
 - 一個 PR 只做一件事。審核意見在同一個分支上修改再 push，不另開 PR。
-- 開 PR 前看一次 diff：沒有機密和個人資訊，新增的註解都符合上面的規則。
+- 開 PR 前看一次 diff：沒有機密和個人資訊，沒有新增註解。
 
 ## superpowers
 這個 repo 啟用了 superpowers plugin（`.claude/settings.json`）。跟它預設行為不同的地方：
