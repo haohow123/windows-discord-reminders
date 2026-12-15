@@ -196,5 +196,40 @@
     "messages": [
       "活動A\n12/13\n甲\n12/27\n乙\n1/3\n丙"
     ]
+  },
+  {
+    "label": "same-time items go daily, then weekly, then monthly, keeping file order within each",
+    "config": {
+      "items": [
+        {
+          "name": "每月16號",
+          "every": "month",
+          "day": 16,
+          "time": "20:00"
+        },
+        {
+          "name": "週三A",
+          "every": "week",
+          "weekday": "wed",
+          "time": "20:00"
+        },
+        {
+          "name": "每日",
+          "every": "day",
+          "time": "20:00"
+        },
+        {
+          "name": "週三B",
+          "every": "week",
+          "weekday": "wed",
+          "time": "20:00"
+        }
+      ]
+    },
+    "date": "2026-12-16",
+    "time": "20:00",
+    "messages": [
+      "1. 每日\n2. 週三A\n3. 週三B\n4. 每月16號"
+    ]
   }
 ]
