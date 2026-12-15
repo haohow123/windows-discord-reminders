@@ -8,7 +8,7 @@ export const SCHEMES = [
 
 export type Scheme = (typeof SCHEMES)[number]["value"]
 
-const STORAGE_KEY = "windows-discord-reminders:color-scheme"
+export const STORAGE_KEY = "windows-discord-reminders:color-scheme"
 
 const meta = () => document.querySelector<HTMLMetaElement>("meta[name=color-scheme]")
 const isScheme = (v: string | null | undefined): v is Scheme => SCHEMES.some((s) => s.value === v)

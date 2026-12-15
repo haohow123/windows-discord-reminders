@@ -7,7 +7,6 @@
     <meta name="theme-color" content="#dde2f6" media="(prefers-color-scheme: light)" data-scheme="light" />
     <meta name="theme-color" content="#0d1026" media="(prefers-color-scheme: dark)" data-scheme="dark" />
     <script>
-      // 這段要跟 src/lib/theme.ts 的 STORAGE_KEY 和 apply() 一致；放在這裡是為了在畫面出現前就套用
       try {
         const scheme = localStorage.getItem("windows-discord-reminders:color-scheme") ?? "light dark"
         document.querySelector("meta[name=color-scheme]").content = scheme
