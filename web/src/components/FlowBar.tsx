@@ -23,6 +23,7 @@ import {
   exportErrors,
   fieldErrors,
   hasErrors,
+  remindErrors,
   roleError,
   toConfig,
   webhookError,
@@ -138,6 +139,7 @@ export function FlowBar({ draft, onImport, onReset, onChangeWebhook }: Props) {
   const broken = draft.items.filter((i) => hasErrors(fieldErrors(i, draft.items))).length
   const brokenEvents = draft.events.filter((e) => hasErrors(eventErrors(e, draft.events))).length
   const brokenRole = roleError(draft.role) !== null
+  const brokenRemind = remindErrors(draft.remind)
   const exportBlocked = errors.length > 0 || brokenEvents > 0 || webhookError(draft.webhook) !== null
 
   async function readFile(file: File) {
@@ -293,6 +295,7 @@ export function FlowBar({ draft, onImport, onReset, onChangeWebhook }: Props) {
               {broken > 0 ? <p>還有 {broken} 個提醒要修正（清單裡標「要修正」的那幾列），改好才能下載。</p> : null}
               {brokenEvents > 0 ? <p>還有 {brokenEvents} 個活動要修正（清單裡標「要修正」的那幾列），改好才能下載。</p> : null}
               {brokenRole ? <p>身分組 ID 要修正（提醒清單最上面標紅的欄位），改好才能下載。</p> : null}
+              {brokenRemind.length > 0 ? <p>再提醒時段要修正（提醒清單最上面）：{brokenRemind.join("")}改好才能下載。</p> : null}
             </div>
           ) : errors.length > 0 ? (
             <ErrorBox title="先修正這些地方才能下載：" errors={errors} />

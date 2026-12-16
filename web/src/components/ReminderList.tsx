@@ -85,7 +85,7 @@ function RemindField({ remind, onChange }: { remind: string[]; onChange: (remind
         {remind.map((time, i) => (
           <div key={i} className="flex items-center gap-0.5 rounded-lg border border-rim py-1 pr-0.5 pl-1.5">
             <TimeSelect label={`第 ${i + 1} 個再提醒時段`} value={time} onChange={(t) => onChange(remind.map((x, j) => (j === i ? t : x)))} />
-            <Button variant="ghost" size="icon" aria-label={`刪除再提醒 ${time}`} data-remind-delete={i} onClick={() => remove(i)}>
+            <Button variant="ghost" size="icon" aria-label={`刪除第 ${i + 1} 個再提醒 ${time}`} data-remind-delete={i} onClick={() => remove(i)}>
               <X />
             </Button>
           </div>

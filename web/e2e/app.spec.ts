@@ -1350,6 +1350,7 @@ test("再提醒時段：新增、刪除；00:00 和重複的時段顯示錯誤�
 
   await setTime(remindGroup(page), "第 2 個再提醒時段", "20:00")
   await expect(remindGroup(page).getByRole("alert")).toContainText("再提醒時段不能重複。")
+  await expect(remindGroup(page).getByRole("button", { name: /^刪除第 \d 個再提醒 20:00$/ })).toHaveCount(2)
   await expect(remindGroup(page)).toHaveAccessibleDescription(/再提醒時段不能重複/)
   await expect(downloadButton(page)).toBeDisabled()
   await expect(flow(page)).toContainText("再提醒時段不能重複。")
@@ -1358,13 +1359,13 @@ test("再提醒時段：新增、刪除；00:00 和重複的時段顯示錯誤�
   await expect(remindGroup(page).getByRole("alert")).toContainText("再提醒不能設 00:00，那時候剛發投票。")
   await expect(downloadButton(page)).toBeDisabled()
 
-  await remindGroup(page).getByRole("button", { name: "刪除再提醒 00:00" }).click()
+  await remindGroup(page).getByRole("button", { name: "刪除第 2 個再提醒 00:00" }).click()
   await expect(remindGroup(page).getByRole("alert")).toHaveCount(0)
-  await expect(remindGroup(page).getByRole("button", { name: "刪除再提醒 20:00" })).toBeFocused()
+  await expect(remindGroup(page).getByRole("button", { name: "刪除第 1 個再提醒 20:00" })).toBeFocused()
   await expect(downloadButton(page)).toBeEnabled()
   expect((await downloadedJson(page)).remind).toEqual(["20:00"])
 
-  await remindGroup(page).getByRole("button", { name: "刪除再提醒 20:00" }).click()
+  await remindGroup(page).getByRole("button", { name: "刪除第 1 個再提醒 20:00" }).click()
   await expect(remindGroup(page).getByRole("button", { name: "新增時段" })).toBeFocused()
   await expect(upcoming(page)).not.toContainText("會再提醒一次")
   expect(await downloadedJson(page)).not.toHaveProperty("remind")
@@ -1374,4 +1375,26 @@ test("下午 1 點時，下次發送是今天 20:00 的再提醒", async ({ page
   await page.clock.setFixedTime(new Date("2026-12-02T13:00:00+08:00"))
   await page.reload()
   await expect(page.getByText("下次發送").locator("..")).toContainText("今天 12/02（三） 20:00再提醒")
+})
+
+test("再提醒時段和提醒同時有錯時，步驟 3 兩個都列出來", async ({ page }) => {
+  await fillWebhook(page)
+  await remindGroup(page).getByRole("button", { name: "新增時段" }).click()
+  await setTime(remindGroup(page), "第 2 個再提醒時段", "20:00")
+  await open(page, /週王/)
+  await editor(page).getByLabel("提醒名稱").fill("")
+  const alert = flow(page).getByRole("alert")
+  await expect(alert).toContainText("還有 1 個提醒要修正")
+  await expect(alert).toContainText("再提醒時段要修正（提醒清單最上面）：再提醒時段不能重複。改好才能下載。")
+  await expect(downloadButton(page)).toBeDisabled()
+})
+
+test("7 天內沒有待辦時，不顯示再提醒的說明", async ({ page }) => {
+  await importConfig(page, "notices.json", {
+    remind: ["20:00"],
+    items: [{ name: "公會活動開始", kind: "notice", every: "week", interval: 1, weekday: "sat", time: "21:00" }],
+  })
+  await expect(batches(page)).toHaveCount(1)
+  await expect(batches(page)).toContainText("通知")
+  await expect(upcoming(page)).not.toContainText("會再提醒一次")
 })

@@ -32,7 +32,9 @@ export function UpcomingPanel({ draft, now }: { draft: Draft; now: LocalNow }) {
           ))}
         </ul>
       ) : null}
-      {timeline.length > 0 && remind.length > 0 ? <p className="mb-3 text-sm text-dim tabular-nums">有待辦的日子，{remind.join("、")} 會再提醒一次。</p> : null}
+      {remind.length > 0 && timeline.some((b) => b.kind === "tasks") ? (
+        <p className="mb-3 text-sm text-dim tabular-nums">有待辦的日子，{remind.join("、")} 會再提醒一次。</p>
+      ) : null}
       {timeline.length > 0 ? (
         <ol aria-label="提醒" className="relative flex flex-col gap-4 border-l-2 border-success/40 pl-4">
           {timeline.map((b) => (
