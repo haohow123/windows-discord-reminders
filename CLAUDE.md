@@ -33,8 +33,8 @@ main 有分支保護，所有修改都透過 PR。
 1. 從最新的 main 開分支：`git switch main && git pull && git switch -c <類型>/<簡短描述>`（例如 `fix/...`、`feat/...`、`docs/...`）。
 2. 在分支上修改、驗證、commit，可以分成多個 commit。
 3. push 分支，用 `gh pr create` 開 PR。PR 說明要寫：改了什麼、為什麼、怎麼驗證的（附指令輸出），以及還沒驗證的部分。
-4. 把 PR 連結交給使用者。使用者明確說「可以 merge」時才合併（`gh pr merge --merge`），否則不要自己合併，也不要嘗試繞過分支保護。
-5. 合併後：`git switch main && git pull`，刪掉本機分支。
+4. 把 PR 連結交給使用者。使用者明確說「可以 merge」時才合併（`gh pr merge --squash --delete-branch`，用 squash，並刪掉遠端分支），否則不要自己合併，也不要嘗試繞過分支保護。
+5. 合併後：`git switch main && git pull`，確認本機分支已經刪掉（`--delete-branch` 會一起刪，沒刪到就自己刪）。
 
 - 一個 PR 只做一件事。審核意見在同一個分支上修改再 push，不另開 PR。
 - 開 PR 前看一次 diff：沒有機密和個人資訊，沒有新增註解。
