@@ -78,8 +78,8 @@
       "every": "week",
       "interval": 2,
       "weekday": "fri",
-      "start": "2026-12-04",
-      "time": "18:00"
+      "time": "18:00",
+      "start": "2026-12-04"
     },
     {
       "name": "兔兔樂園今晚結算",
@@ -101,6 +101,13 @@
       "weekday": "wed",
       "start": "2026-12-08",
       "end": "2027-02-23"
+    },
+    {
+      "name": "史詩副本",
+      "every": "week",
+      "interval": 1,
+      "weekday": "wed",
+      "start": "2026-12-08"
     },
     {
       "name": "紅月(2300-0030關閉, 要注意時間)",
