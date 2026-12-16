@@ -485,6 +485,21 @@ try {
         Assert-Equal $false (Resolve-TaskRemovable -TaskSddl 'garbage' -FolderSddl $no -Sids $sids)
         Assert-Equal $null (Resolve-TaskRemovable -TaskSddl 'garbage' -FolderSddl $ok -Sids $sids)
     }
+    Test-Case 'Get-DenyOnlySids 收下所有 deny-only 的 SID 類型，略過其他 claim' {
+        $ns = 'http://schemas.microsoft.com/ws/2008/06/identity/claims/'
+        $me = 'S-1-5-21-1-2-3-1001'
+        $claims = @(
+            (New-Object Security.Claims.Claim ($ns + 'denyonlysid'), 'S-1-5-32-544'),
+            (New-Object Security.Claims.Claim ($ns + 'denyonlyprimarysid'), $me),
+            (New-Object Security.Claims.Claim ($ns + 'denyonlyprimarygroupsid'), 'S-1-5-21-1-2-3-513'),
+            (New-Object Security.Claims.Claim ($ns + 'groupsid'), 'S-1-1-0'),
+            (New-Object Security.Claims.Claim ($ns + 'denyonlywindowsdevicegroup'), 'S-1-5-32-545')
+        )
+        $denyOnly = Get-DenyOnlySids -Claims $claims
+        Assert-Equal "S-1-5-32-544,$me,S-1-5-21-1-2-3-513" ($denyOnly -join ',')
+        Assert-Equal $false (Resolve-TaskRemovable -TaskSddl "D:(D;;SD;;;$me)(A;;FA;;;WD)" -FolderSddl 'D:(A;;FA;;;WD)' -Sids @('S-1-1-0') -DenyOnlySids $denyOnly)
+        Assert-Equal 0 @(Get-DenyOnlySids -Claims @()).Count
+    }
     Test-Case 'payload is utf8' {
         $bytes = New-DiscordPayload -Content '【楓之谷】每日任務'
         Assert-True ($bytes -is [byte[]]) 'expected byte[]'

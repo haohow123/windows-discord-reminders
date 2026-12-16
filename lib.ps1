@@ -664,6 +664,11 @@ function Resolve-TaskRemovable {
     return $true
 }
 
+function Get-DenyOnlySids {
+    param([Security.Claims.Claim[]]$Claims = @())
+    return @($Claims | Where-Object { $_.Type -like '*/denyonly*sid' } | ForEach-Object { $_.Value })
+}
+
 function Get-InstalledTaskDetails {
     param([Parameter(Mandatory)][string]$FolderName)
     $svc = New-Object -ComObject Schedule.Service
@@ -671,7 +676,7 @@ function Get-InstalledTaskDetails {
     try { $folder = $svc.GetFolder('\').GetFolder($FolderName) } catch [System.IO.FileNotFoundException] { return }
     $me = [Security.Principal.WindowsIdentity]::GetCurrent()
     $sids = @($me.User.Value) + @($me.Groups | ForEach-Object { $_.Value })
-    $denyOnlySids = @($me.Claims | Where-Object { $_.Type -like '*/denyonlysid' } | ForEach-Object { $_.Value })
+    $denyOnlySids = Get-DenyOnlySids -Claims @($me.Claims)
     $execAction = 0
     $daclOnly = 4
     $folderSddl = $null
