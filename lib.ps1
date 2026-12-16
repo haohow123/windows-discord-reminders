@@ -370,8 +370,7 @@ function Get-NextReminderDates {
 function Get-ReminderStartDay {
     param([Parameter(Mandatory)]$Item, [Parameter(Mandatory)][datetime]$Now)
     $nowText = $Now.ToString('HH:mm', [Globalization.CultureInfo]::InvariantCulture)
-    $itemTime = if ($null -ne $Item.time) { [string]$Item.time } else { '00:00' }
-    if ([string]::CompareOrdinal($itemTime, $nowText) -gt 0) { return $Now.Date }
+    if ([string]::CompareOrdinal([string]$Item.time, $nowText) -gt 0) { return $Now.Date }
     return $Now.Date.AddDays(1)
 }
 
@@ -399,17 +398,20 @@ function Get-DueReminders {
 
 function Get-DueTasks {
     param([Parameter(Mandatory)]$Config, [Parameter(Mandatory)][datetime]$Date)
-    $index = 0
-    $found = foreach ($every in 'day', 'week', 'month') {
+    $keys = New-Object System.Collections.Generic.List[string]
+    $tasks = New-Object System.Collections.Generic.List[object]
+    foreach ($every in 'day', 'week', 'month') {
         foreach ($item in @($Config.items)) {
-            $index++
             if ($item.kind -cne 'notice' -and $item.every -ceq $every -and (Test-ReminderDue -Item $item -Date $Date)) {
                 $after = Get-TaskAfter -Item $item
-                [pscustomobject]@{ Key = [string]$after; Index = $index; Task = [pscustomobject]@{ Name = [string]$item.name; After = $after } }
+                $keys.Add(('{0}|{1:D6}' -f $(if ($after) { $after } else { '00:00' }), $tasks.Count))
+                $tasks.Add([pscustomobject]@{ Name = [string]$item.name; After = $after })
             }
         }
     }
-    @($found) | Sort-Object -Property Key, Index | ForEach-Object { $_.Task }
+    $keyArray = $keys.ToArray()
+    [Array]::Sort($keyArray, [StringComparer]::Ordinal)
+    foreach ($key in $keyArray) { $tasks[[int]$key.Substring($key.Length - 6)] }
 }
 
 function Format-PollOption {

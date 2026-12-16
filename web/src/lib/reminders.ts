@@ -613,11 +613,11 @@ export function dueTasks(config: ReminderConfig, day: number): DueReminder[] {
     for (const item of config.items) {
       if (item.kind === undefined && item.every === every && isDue(item, day)) {
         const after = taskAfter(item)
-        tasks.push({ name: item.name, ...(config.role === undefined ? {} : { role: config.role }), ...(after === undefined ? {} : { after }) })
+        tasks.push({ name: item.name, ...(after === undefined ? {} : { after }) })
       }
     }
   }
-  return tasks.toSorted((a, b) => (a.after ?? "").localeCompare(b.after ?? ""))
+  return tasks.toSorted((a, b) => ((a.after ?? "") < (b.after ?? "") ? -1 : (a.after ?? "") > (b.after ?? "") ? 1 : 0))
 }
 
 export const pollOption = (r: DueReminder): string => (r.after === undefined ? r.name : `${r.name}（${r.after} 後）`)
