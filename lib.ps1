@@ -420,6 +420,73 @@ function Format-PollOption {
     return [string]$Task.Name
 }
 
+function Format-PollTitle {
+    param([Parameter(Mandatory)][datetime]$Date)
+    return '{0}/{1}（{2}）今日待辦' -f $Date.Month, $Date.Day, '日一二三四五六'[[int]$Date.DayOfWeek]
+}
+
+function New-PollMessages {
+    param([Parameter(Mandatory)][object[]]$Tasks, [Parameter(Mandatory)][datetime]$Date, [AllowNull()][AllowEmptyCollection()][string[]]$Roles = @())
+    $title = Format-PollTitle -Date $Date
+    $options = @($Tasks | ForEach-Object { Format-PollOption -Task $_ })
+    $count = [int][math]::Ceiling($options.Count / 10)
+    for ($i = 0; $i -lt $count; $i++) {
+        $last = [math]::Min(($i + 1) * 10, $options.Count) - 1
+        [pscustomobject]@{
+            Title   = $(if ($count -gt 1) { "$title（$($i + 1)/$count）" } else { $title })
+            Options = @($options[($i * 10)..$last])
+            Roles   = @(if ($i -eq 0) { @($Roles) | Where-Object { $_ } })
+        }
+    }
+}
+
+function New-DiscordPollPayload {
+    param([Parameter(Mandatory)][string]$Title, [Parameter(Mandatory)][string[]]$Options, [AllowNull()][AllowEmptyCollection()][string[]]$Roles = @())
+    $roleIds = @(@($Roles) | Where-Object { $_ })
+    $payload = @{
+        allowed_mentions = @{ parse = @(); roles = $roleIds }
+        poll             = @{ question = @{ text = $Title }; answers = @($Options | ForEach-Object { @{ poll_media = @{ text = $_ } } }); duration = 24; allow_multiselect = $true }
+    }
+    if ($roleIds.Count -gt 0) { $payload.content = Format-RoleTags -Roles $roleIds }
+    $json = $payload | ConvertTo-Json -Compress -Depth 6
+    return ,(New-Object System.Text.UTF8Encoding $false).GetBytes($json)
+}
+
+function Format-PollLink {
+    param([AllowNull()]$GuildId, [AllowNull()]$ChannelId, [AllowNull()]$MessageId)
+    foreach ($id in $GuildId, $ChannelId, $MessageId) {
+        if ($id -isnot [string] -or $id -cnotmatch '^[0-9]+\z') { return $null }
+    }
+    return "https://discord.com/channels/$GuildId/$ChannelId/$MessageId"
+}
+
+function Get-PollStatePath {
+    param([Parameter(Mandatory)][string]$LogPath)
+    return [IO.Path]::Combine([IO.Path]::GetDirectoryName($LogPath), 'reminders.state.json')
+}
+
+function Read-PollLink {
+    param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][datetime]$Date)
+    try { $state = [IO.File]::ReadAllText($Path) | ConvertFrom-Json } catch { return $null }
+    if ($state -isnot [System.Management.Automation.PSCustomObject]) { return $null }
+    if ($state.date -isnot [string] -or $state.date -cne $Date.ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)) { return $null }
+    if ($state.link -isnot [string] -or $state.link -cnotmatch '^https://discord\.com/channels/[0-9]+/[0-9]+/[0-9]+\z') { return $null }
+    return $state.link
+}
+
+function Write-PollState {
+    param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][datetime]$Date, [Parameter(Mandatory)][string]$Link)
+    $json = [ordered]@{ date = $Date.ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture); link = $Link } | ConvertTo-Json -Compress
+    $tmp = "$Path.tmp"
+    try {
+        [IO.File]::WriteAllText($tmp, $json, (New-Object System.Text.UTF8Encoding $false))
+        Move-Item -LiteralPath $tmp -Destination $Path -Force -ErrorAction Stop
+    } catch {
+        Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
+        throw
+    }
+}
+
 function Get-UpcomingReminders {
     param([Parameter(Mandatory)]$Config, [Parameter(Mandatory)][datetime]$Now, [int]$Days = 7)
     $inv = [Globalization.CultureInfo]::InvariantCulture
