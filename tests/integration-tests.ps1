@@ -147,6 +147,23 @@ try {
         Assert-Match '(?m)^old1  已過期' $r.Output
     }
 
+    Test-Case '今天結束且沒有時間的任務仍會建立 00-00' {
+        Clear-TestFolder
+        $today = (Get-Date).ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
+        $cfg = New-Json 'polltoday.json' ('{' + $webhookField + '"items":[{"name":"t","every":"day","end":"' + $today + '"}]}')
+        $r = Invoke-Install -Config $cfg
+        Assert-Equal 0 $r.Code
+        Assert-Equal '00-00' (Get-TaskNames)
+    }
+
+    Test-Case '提醒時間和通知時間相同時只建立一個排程' {
+        Clear-TestFolder
+        $cfg = New-Json 'pollshared.json' ('{' + $webhookField + '"items":[{"name":"t","every":"day"},{"name":"n","kind":"notice","every":"day","time":"20:00"}],"remind":["20:00"]}')
+        $r = Invoke-Install -Config $cfg
+        Assert-Equal 0 $r.Code
+        Assert-Equal '00-00,20-00' (Get-TaskNames)
+    }
+
     Test-Case '舊格式設定（全部有 time、沒有 kind）只建立 00-00' {
         Clear-TestFolder
         $cfg = New-Json 'oldstyle.json' ('{' + $webhookField + '"items":[{"name":"a","every":"day","time":"20:00"},{"name":"b","every":"day","time":"00:00"}]}')
@@ -354,7 +371,6 @@ try {
         $runJson = '{' + $webhookField + '"items":[{"name":"run item","kind":"notice","every":"day","time":"' + $hhmm + '"}]}'
         $cfg = New-Json 'run.json' $runJson
         Assert-Equal 0 (Invoke-Install -Config $cfg).Code
-        # 弄壞原本的 json，確認排程讀的是快照
         [IO.File]::WriteAllText($cfg, '{', $utf8NoBom)
         $task = @(Get-TestTasks)[0]
         $taskArgs = $task.Actions[0].Arguments

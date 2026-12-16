@@ -81,7 +81,10 @@ foreach ($ev in @($config.events | Where-Object { $null -ne $_ })) {
     $next = @($keys | Where-Object { $_ -ge $start })[0]
     Say ($prefix + "活動 $($ev.time)  下次：$next")
 }
-if ($hasLiveTask) { $times += '00:00'; $times += @($config.remind | Where-Object { $null -ne $_ } | ForEach-Object { [string]$_ }) }
+if ($hasLiveTask) {
+    $times += '00:00'
+    $times += @($config.remind | Where-Object { $null -ne $_ } | ForEach-Object { [string]$_ })
+}
 $times = @($times | Sort-Object -Unique)
 $names = @($times | ForEach-Object { Get-ReminderTaskName -Time $_ })
 $channel = if (Get-ConfigWebhook -Config $config) { 'discord' } else { 'windows' }

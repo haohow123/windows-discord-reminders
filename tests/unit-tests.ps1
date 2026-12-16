@@ -395,8 +395,8 @@ try {
         Assert-Equal '每週三 18:00' (Format-ReminderSchedule -Item ('{"kind":"notice","every":"week","weekday":"wed","time":"18:00"}' | ConvertFrom-Json))
     }
     Test-Case 'catch-up xml only for the 00:00 task' {
-        $ns0 = Get-XmlNs ([xml](New-ReminderTaskXml -Time '00:00' -SendScript 'C:\r\send.ps1' -UserId 'PC\me'))
         $x0 = [xml](New-ReminderTaskXml -Time '00:00' -SendScript 'C:\r\send.ps1' -UserId 'PC\me')
+        $ns0 = Get-XmlNs $x0
         Assert-Equal 'true' $x0.SelectSingleNode('//t:StartWhenAvailable', $ns0).InnerText
         $x1 = [xml](New-ReminderTaskXml -Time '20:00' -SendScript 'C:\r\send.ps1' -UserId 'PC\me')
         Assert-Equal 'false' $x1.SelectSingleNode('//t:StartWhenAvailable', $ns0).InnerText
