@@ -133,7 +133,6 @@ export function trimName(s: string): string {
 }
 // oxlint-disable-next-line no-control-regex -- 跟 lib.ps1 的 [\x00-\x1F] 一樣，擋換行和 tab
 export const CONTROL_CHARS = /[\x00-\x1F]/
-// 和 lib.ps1 一樣用 UTF-16 長度（PowerShell 的 .Length），兩邊才會算出同樣的字數
 export const MAX_NAME = 50
 export const MAX_NOTE = 500
 export const MAX_TIMED_TASK_NAME = 46
@@ -251,7 +250,12 @@ export function validateItem(item: JsonObject, prefix: string, errors: string[])
     errors.push(`${prefix}：name 不可包含控制字元（換行、tab 等）`)
   } else if (item.name.length > MAX_NAME) {
     errors.push(`${prefix}：name 不可超過 ${MAX_NAME} 個字`)
-  } else if (item.name.length > MAX_TIMED_TASK_NAME && !has("kind") && typeof item.time === "string" && TIME_FORMAT.test(item.time) && item.time !== "00:00") {
+  } else if (
+    item.name.length > MAX_TIMED_TASK_NAME &&
+    typeof item.time === "string" &&
+    TIME_FORMAT.test(item.time) &&
+    taskAfter({ time: item.time, ...(has("kind") ? { kind: "notice" as const } : {}) })
+  ) {
     errors.push(`${prefix}：name 不可超過 ${MAX_TIMED_TASK_NAME} 個字（有 time 的待辦）`)
   }
 
@@ -427,13 +431,15 @@ export function validateConfig(config: unknown): string[] {
       errors.push("設定檔：remind 必須是陣列")
     } else {
       const seenRemind = new Set<string>()
+      const reportedRemind = new Set<string>()
       remind.forEach((t, r) => {
         if (typeof t !== "string" || !TIME_FORMAT.test(t)) {
           errors.push(`設定檔：remind 第 ${r + 1} 個時間格式必須是 HH:mm（24 小時制）`)
         } else if (t === "00:00") {
           errors.push("設定檔：remind 不可包含 00:00（00:00 發投票）")
         } else if (seenRemind.has(t)) {
-          errors.push("設定檔：remind 的 HH:mm 重複")
+          if (!reportedRemind.has(t)) errors.push("設定檔：remind 的 HH:mm 重複")
+          reportedRemind.add(t)
         } else {
           seenRemind.add(t)
         }

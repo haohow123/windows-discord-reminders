@@ -239,6 +239,7 @@ function Test-ReminderConfig {
             $errors.Add('設定檔：remind 必須是陣列')
         } else {
             $seenRemind = New-Object 'System.Collections.Generic.HashSet[string]'
+            $reportedRemind = New-Object 'System.Collections.Generic.HashSet[string]'
             for ($r = 0; $r -lt $remind.Count; $r++) {
                 $t = $remind[$r]
                 if ($t -isnot [string] -or $t -cnotmatch '^([01][0-9]|2[0-3]):[0-5][0-9]\z') {
@@ -246,7 +247,7 @@ function Test-ReminderConfig {
                 } elseif ($t -ceq '00:00') {
                     $errors.Add('設定檔：remind 不可包含 00:00（00:00 發投票）')
                 } elseif (-not $seenRemind.Add($t)) {
-                    $errors.Add('設定檔：remind 的 HH:mm 重複')
+                    if ($reportedRemind.Add($t)) { $errors.Add('設定檔：remind 的 HH:mm 重複') }
                 }
             }
         }

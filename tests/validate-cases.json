@@ -789,5 +789,17 @@
   "label": "old style config",
   "json": "{\"items\":[{\"name\":\"n\",\"every\":\"day\",\"time\":\"22:00\"},{\"name\":\"m\",\"every\":\"week\",\"weekday\":\"wed\",\"time\":\"00:00\"}]}",
   "errors": []
+ },
+ {
+  "label": "remind triple duplicate",
+  "json": "{\"remind\":[\"20:00\",\"20:00\",\"20:00\"],\"items\":[]}",
+  "errors": [
+   "設定檔：remind 的 HH:mm 重複"
+  ]
+ },
+ {
+  "label": "task with 46 chars and time",
+  "json": "{\"items\":[{\"name\":\"楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓\",\"every\":\"day\",\"time\":\"18:00\"}]}",
+  "errors": []
  }
 ]
