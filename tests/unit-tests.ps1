@@ -463,6 +463,12 @@ try {
         $sids = @('S-1-5-21-1-2-3-1001', 'S-1-1-0')
         Assert-Equal $false (Test-SddlAllowsDelete -Sddl 'D:(A;;FA;;;BA)' -Sids $sids -DenyOnlySids @('S-1-5-32-544'))
     }
+    Test-Case 'Test-SddlAllowsDelete 的 allow ACE 不套用在同時被標成 deny-only 的 SID' {
+        $me = 'S-1-5-21-1-2-3-1001'
+        $sids = @($me, 'S-1-1-0')
+        Assert-Equal $false (Test-SddlAllowsDelete -Sddl "D:(A;;FA;;;$me)" -Sids $sids -DenyOnlySids @($me))
+        Assert-Equal $true (Test-SddlAllowsDelete -Sddl "D:(A;;FA;;;$me)(A;;FA;;;WD)" -Sids $sids -DenyOnlySids @($me))
+    }
     Test-Case 'Resolve-TaskRemovable 資料夾不能刪時一律是 false，讀不到時是 null' {
         $me = 'S-1-5-21-1-2-3-1001'
         $sids = @($me)
@@ -484,6 +490,25 @@ try {
         Assert-Equal $null (Resolve-TaskRemovable -TaskSddl $ok -FolderSddl 'garbage' -Sids $sids)
         Assert-Equal $false (Resolve-TaskRemovable -TaskSddl 'garbage' -FolderSddl $no -Sids $sids)
         Assert-Equal $null (Resolve-TaskRemovable -TaskSddl 'garbage' -FolderSddl $ok -Sids $sids)
+    }
+    Test-Case 'Get-DenyOnlySids 收下所有 deny-only 的 SID 類型，略過其他 claim' {
+        $types = [Security.Claims.ClaimTypes]
+        $me = 'S-1-5-21-1-2-3-1001'
+        $claims = @(
+            (New-Object Security.Claims.Claim $types::DenyOnlySid, 'S-1-5-32-544'),
+            (New-Object Security.Claims.Claim $types::DenyOnlyPrimarySid, $me),
+            (New-Object Security.Claims.Claim $types::DenyOnlyPrimaryGroupSid, 'S-1-5-21-1-2-3-513'),
+            (New-Object Security.Claims.Claim $types::GroupSid, 'S-1-1-0'),
+            (New-Object Security.Claims.Claim $types::DenyOnlyWindowsDeviceGroup, 'S-1-5-32-545')
+        )
+        Assert-Equal "S-1-5-32-544,$me,S-1-5-21-1-2-3-513" ((Get-DenyOnlySids -Claims $claims) -join ',')
+        Assert-Equal 0 @(Get-DenyOnlySids -Claims @()).Count
+    }
+    Test-Case 'Resolve-TaskRemovable 使用者 SID 被標成 deny-only 時，只允許它的排程不能刪' {
+        $me = 'S-1-5-21-1-2-3-1001'
+        $claims = @(New-Object Security.Claims.Claim ([Security.Claims.ClaimTypes]::DenyOnlyPrimarySid), $me)
+        $sddl = "D:(A;;FA;;;$me)"
+        Assert-Equal $false (Resolve-TaskRemovable -TaskSddl $sddl -FolderSddl $sddl -Sids @($me, 'S-1-1-0') -DenyOnlySids (Get-DenyOnlySids -Claims $claims))
     }
     Test-Case 'payload is utf8' {
         $bytes = New-DiscordPayload -Content '【楓之谷】每日任務'
