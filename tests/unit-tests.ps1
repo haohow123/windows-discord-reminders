@@ -305,6 +305,7 @@ try {
             Assert-Equal 'local path' ((Find-Leaks $p) -join ',')
         }
         Assert-Equal 'email' ((Find-Leaks ('ssh://' + 'someone' + '@' + 'example.com/')) -join ',')
+        Assert-Equal 'email' ((Find-Leaks ('git+ssh://git' + '@' + 'github.com/x ' + 'someone' + '@' + 'example.com')) -join ',')
         foreach ($ok in ('C:' + '\Users\' + [char]0x2026), '@types/node', 'http://127.0.0.1:9/', ('git+ssh://git' + '@' + 'github.com/owner/repo.git#abc')) {
             Assert-Equal 0 @(Find-Leaks $ok).Count
         }
