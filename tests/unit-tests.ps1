@@ -469,6 +469,25 @@ try {
         Assert-Equal $false (Test-SddlAllowsDelete -Sddl "D:(A;;FA;;;$me)" -Sids $sids -DenyOnlySids @($me))
         Assert-Equal $true (Test-SddlAllowsDelete -Sddl "D:(A;;FA;;;$me)(A;;FA;;;WD)" -Sids $sids -DenyOnlySids @($me))
     }
+    Test-Case 'Test-SddlAllowsDelete 遇到有條件的 allow ACE 時判斷不了，回傳 null' {
+        $me = 'S-1-5-21-1-2-3-1001'
+        $sids = @($me, 'S-1-1-0')
+        $xa = "(XA;;FA;;;$me;(WIN://x))"
+        Assert-Equal $null (Test-SddlAllowsDelete -Sddl "D:$xa" -Sids $sids)
+        Assert-Equal $true (Test-SddlAllowsDelete -Sddl "D:$xa(A;;FA;;;WD)" -Sids $sids)
+        Assert-Equal $false (Test-SddlAllowsDelete -Sddl "D:$xa(D;;SD;;;WD)" -Sids $sids)
+        Assert-Equal $false (Test-SddlAllowsDelete -Sddl 'D:(XA;;FA;;;BA;(WIN://x))' -Sids $sids)
+        Assert-Equal $false (Test-SddlAllowsDelete -Sddl "D:$xa" -Sids $sids -DenyOnlySids @($me))
+        Assert-Equal $false (Test-SddlAllowsDelete -Sddl "D:(XA;IO;FA;;;$me;(WIN://x))" -Sids $sids)
+        Assert-Equal $false (Test-SddlAllowsDelete -Sddl "D:(XD;;SD;;;$me;(WIN://x))(A;;FA;;;$me)" -Sids $sids)
+    }
+    Test-Case 'Resolve-TaskRemovable 排程只有有條件的 allow ACE 時，資料夾能刪是 null、不能刪是 false' {
+        $me = 'S-1-5-21-1-2-3-1001'
+        $sids = @($me)
+        $xa = "D:(XA;;FA;;;$me;(WIN://x))"
+        Assert-Equal $null (Resolve-TaskRemovable -TaskSddl $xa -FolderSddl "D:(A;;FA;;;$me)" -Sids $sids)
+        Assert-Equal $false (Resolve-TaskRemovable -TaskSddl $xa -FolderSddl "D:(A;;FR;;;$me)" -Sids $sids)
+    }
     Test-Case 'Resolve-TaskRemovable 資料夾不能刪時一律是 false，讀不到時是 null' {
         $me = 'S-1-5-21-1-2-3-1001'
         $sids = @($me)

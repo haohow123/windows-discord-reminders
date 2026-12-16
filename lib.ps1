@@ -643,13 +643,17 @@ function Test-SddlAllowsDelete {
     if ($null -eq $dacl) { return $true }
     $deleteOrGenericAll = 0x10000 -bor 0x10000000
     $allowed = $false
+    $conditionalAllowed = $false
     foreach ($ace in $dacl) {
         if ($ace.AceFlags.HasFlag([Security.AccessControl.AceFlags]::InheritOnly)) { continue }
         $sid = $ace.SecurityIdentifier.Value
         if (-not ($ace.AccessMask -band $deleteOrGenericAll)) { continue }
         if ($ace.AceQualifier -eq [Security.AccessControl.AceQualifier]::AccessDenied -and ($Sids -contains $sid -or $DenyOnlySids -contains $sid)) { return $false }
-        if ($ace.AceQualifier -eq [Security.AccessControl.AceQualifier]::AccessAllowed -and $Sids -contains $sid -and $DenyOnlySids -notcontains $sid) { $allowed = $true }
+        if ($ace.AceQualifier -eq [Security.AccessControl.AceQualifier]::AccessAllowed -and $Sids -contains $sid -and $DenyOnlySids -notcontains $sid) {
+            if ($ace.IsCallback) { $conditionalAllowed = $true } else { $allowed = $true }
+        }
     }
+    if ($conditionalAllowed -and -not $allowed) { return $null }
     return $allowed
 }
 
