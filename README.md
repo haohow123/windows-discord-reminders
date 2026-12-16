@@ -21,7 +21,7 @@ Windows 10/11。不用裝任何東西，只用內建的 Windows PowerShell，不
 
 ### 提醒清單：`reminders.json`
 
-**不想手寫 json**：用網頁 <https://haohow123.github.io/windows-discord-reminders/> 新增、修改提醒，在步驟 3 填 Discord Webhook 網址（選填）後下載 `reminders.json`，放進這個資料夾。網頁預先放了新楓之谷的重置項目，也可以匯入現有的 `reminders.json` 修改。這份預設清單也放在 <https://haohow123.github.io/windows-discord-reminders/preset.json>，只有提醒和活動，沒有 webhook 和身分組。資料只存在你的瀏覽器裡，不會上傳。網頁的檢查規則跟 `install.ps1` 相同（網頁只接受標準 JSON）。網頁上的提醒依「每天、週一…週日、每月」分段，段裡依時間排；這只是顯示順序，`reminders.json` 裡的順序不變。
+**不想手寫 json**：用網頁 <https://haohow123.github.io/windows-discord-reminders/> 新增、修改提醒，在步驟 3 填 Discord Webhook 網址（選填）後下載 `reminders.json`，放進這個資料夾。網頁預先放了新楓之谷的重置項目，也可以匯入現有的 `reminders.json` 修改。這份預設清單也放在 <https://haohow123.github.io/windows-discord-reminders/preset.json>，有項目、活動和 `remind` 時間，沒有 webhook 和身分組。資料只存在你的瀏覽器裡，不會上傳。網頁的檢查規則跟 `install.ps1` 相同（網頁只接受標準 JSON）。網頁上的提醒依「每天、週一…週日、每月幾號」分段（例如「每月 1 號」「每月最後一天」），段裡依時間排；這只是顯示順序，`reminders.json` 裡的順序不變。
 
 手寫的話，複製 `reminders.example.json` 成 `reminders.json` 再修改。最上層有選填的 `webhook`、選填的 `role`、選填的 `remind` 和 `items`（提醒陣列）。提醒的 `name` 不能重複。`role` 是 Discord 身分組 ID，填了就會在每則訊息最上面 tag 這個身分組。
 
@@ -127,7 +127,7 @@ powershell -ExecutionPolicy Bypass -File uninstall.ps1          # 刪除所有�
 - `install.ps1` 每次都會先清掉資料夾裡舊的排程再依 json 重建。json 有錯時會印出錯誤並結束（exit code 1），原本的排程不動。沒有 `webhook` 時會印出 `沒有 webhook：到時間會在這台電腦跳 Windows 通知，不會發到 Discord。`，照樣建立排程。
 - Windows 通知的標題是 `20:00 提醒` 這種格式，通知上的程式名稱會顯示 Windows PowerShell。一則通知最多顯示 4 行，超過的會拆成好幾則，標題加上 `（1/2）` 這種編號。
 - 沒有 `webhook` 時不發投票：00:00 跳一則編號列出全部待辦的通知，標題是 `12/17（四）今日待辦`；再提醒跳 `今天的事做完了嗎？`，同樣列出全部待辦（讀不到勾了什麼），也沒有連結。
-- 排程是「每個時間一個」，不是每個提醒一個：要建的時間是 `00:00`（有任何還沒過期的待辦時）、通知的時間、活動的時間和 `remind` 的時間，去掉重複後各建一個每天執行的排程。排程到點時由 `send.ps1` 判斷今天有什麼要發，沒有就不發。
+- 排程是「每個時間一個」，不是每個提醒一個：要建的時間是通知的時間、活動的時間，以及（只在至少有一個還沒過期的待辦時）`00:00` 和 `remind` 的時間，去掉重複後各建一個每天執行的排程。排程到點時由 `send.ps1` 判斷今天有什麼要發，沒有就不發。
 - 排程放在工作排程器的 `\windows-discord-reminders\` 資料夾，可以用「工作排程器」（`taskschd.msc`）查看。排程名稱格式是 `HH-mm`，例如 `20-00`。
 - 排程以目前登入的使用者身分執行，不存密碼。
 
@@ -135,7 +135,7 @@ powershell -ExecutionPolicy Bypass -File uninstall.ps1          # 刪除所有�
 
 - **改了 `reminders.json` 要重跑 `install.ps1`**，排程不會自動更新。排程讀的是安裝時驗證過的快照 `reminders.installed.json`（與腳本同一個資料夾，不進 git），不是 `reminders.json` 本身，所以 json 寫錯會在安裝時就發現，不會等到時間到才默默不發。`webhook` 也是從快照讀的，換了網址（或從沒有改成有）要重跑 `install.ps1`，`send.ps1 -Test` 才會發到新的頻道。快照不存在、讀不到或內容有錯時，`send.ps1` 會在 `reminders.log` 記一行 `ERROR`（例如 `ERROR 讀不到已安裝的設定（請重新執行 install.ps1）`），並跳一則失敗通知（見下面）。
 - **把 repo 資料夾搬到別處要重跑 `install.ps1`**，排程裡記的是 `send.ps1` 和快照的路徑。
-- **要登入 Windows 才會發**。沒登入、關機或睡眠時不會發，**錯過的提醒不補發**。唯一的例外是 `00-00` 這個排程（發當天投票的那個）：開機登入後會補發，當天之後的再提醒就有投票連結。補發時如果狀態檔已經記著今天的投票（同一天已經發過），不會重發。
+- **要登入 Windows 才會發**。沒登入、關機或睡眠時不會發，**錯過的提醒不補發**。唯一的例外是 `00-00` 這個排程（有還沒過期的待辦，或有 00:00 的通知、活動時才會有）：開機登入後，整個 00:00 都會補發，包括當天的投票和 00:00 的通知、活動，當天之後的再提醒就有投票連結。補發時如果狀態檔已經記著今天的投票（同一天已經發過），不會重發。
 - **投票連結存在狀態檔**：`reminders.state.json`，放在 `reminders.log` 旁邊（不進 git），只有日期和那則投票的連結，沒有 webhook 網址。00:00 的第一則投票發成功後才寫；日期不是今天的狀態檔會被忽略；`uninstall.ps1` 不會刪它（跟 log 一樣）。已知限制：投票發出後，如果向 Discord 查詢 guild ID 失敗，就不會寫狀態檔，log 會記一行 `ERROR 投票連結沒有存下來…`。這時之後的再提醒照發，只是沒有連結；而且同一天再跑一次 `00:00`（例如補發）會再發一次投票。
 - **用過舊版的人**：這個工具原本放在 [game-macros](https://github.com/haohow123/game-macros) 的 `reminders/`，排程資料夾叫 `\game-macros-reminders\`。在新資料夾先執行一次 `powershell -ExecutionPolicy Bypass -File uninstall.ps1 -TaskFolder '\game-macros-reminders\'` 清掉舊排程，再跑 `install.ps1`。
 - **從群組格式升級的人**：`reminders.json` 以前是 `{"groups": [...]}`，現在拿掉群組，只有一份清單。舊格式的檔案 `install.ps1` 會報錯 `設定檔：reminders.json 是舊格式，請用網頁匯入後重新下載`，原本的排程不動。到網頁匯入舊檔會自動轉換：所有群組的提醒和活動依序接成一份，`role` 用第一個有填的群組；名稱重複的會標「要修正」。改好後下載新的 `reminders.json`，再跑 `install.ps1`。
@@ -186,6 +186,7 @@ powershell -ExecutionPolicy Bypass -File uninstall.ps1          # 刪除所有�
 
 - `send.ps1` 會一直接受舊版 `install.ps1` 寫進排程的參數（`-Time`、`-Date`、`-ConfigPath`、`-LogPath`），不需要新參數：狀態檔的路徑是從 `-LogPath` 推出來的。真的要改排程或參數時，會發新版本並在 release 說明寫「需要重新安裝」。
 - **v0.3.0 需要重新安裝**：它多了 00:00 的投票排程和再提醒排程，而且 `send.ps1` 不偵測舊排程，舊版裝好的排程不會自己多出 `00-00`。升級後要重跑一次 `install.ps1`（呼叫的程式請在升級後自動重跑）。
+- 從 v0.3.0 起，公開的 `preset.json` 多了 `kind`、`remind`，項目也可以沒有 `time`，舊版腳本會拒絕這份檔案。
 - 快照就是 `reminders.json` 原封不動的複本，沒有版本欄位。新版腳本看不懂的設定一定會被驗證規則擋下（`install.ps1 -DryRun -Json` 回 `ok:false` 和 `errors`），不會默默照錯的方式發送。驗證規則跟網頁共用 `tests/*-cases.json`，所以網頁接受的檔案，腳本也接受。
 
 Go 程式可以直接引入這個 repo：`go get github.com/haohow123/windows-discord-reminders@v0.3.0`，四支腳本在 `reminders.Scripts`（`embed.FS`），寫到磁碟後照上表呼叫。腳本要放在同一個資料夾，`install.ps1`、`send.ps1`、`uninstall.ps1` 都會讀旁邊的 `lib.ps1`。排程直接指向那個資料夾裡的 `send.ps1`，所以要放在固定的位置，不能用暫存資料夾。
@@ -211,7 +212,7 @@ Go 程式可以直接引入這個 repo：`go get github.com/haohow123/windows-di
 1. 真的是「到時間通知一下」的項目（例如活動開始），加上 `"kind": "notice"`，`time` 保留。
 2. 原本放在某個時段（例如 20:00）的每日待辦，拿掉 `time`，改在最上層加 `"remind": ["20:00"]`，到時間會發再提醒。
 3. 名稱超過 46 個字又有 `time` 的待辦要縮短。
-4. 重跑 `install.ps1`，會多一個 `00-00` 排程。到網頁匯入舊檔再下載新的 `reminders.json` 也可以。
+4. 重跑 `install.ps1`，會多一個 `00-00` 排程。到網頁匯入舊檔再下載新的 `reminders.json` 也可以，但匯入後每個項目都還是待辦：要在編輯區把通知改成「通知」、加上再提醒時段，再下載。舊檔裡名稱 47 到 50 個字、又有非 `00:00` 時間的項目，匯入時會被擋下（上限 46 個字），要先把名稱縮短。
 
 ## 移除
 
