@@ -7,7 +7,8 @@ export interface ReminderItem {
   name: string
   every: Every
   interval?: number
-  time: string
+  kind?: "notice"
+  time?: string
   weekday?: Weekday
   day?: number | "last"
   start?: string
@@ -23,6 +24,7 @@ export interface ReminderEvent {
 export interface ReminderConfig {
   webhook?: string
   role?: string
+  remind?: string[]
   items: ReminderItem[]
   events?: ReminderEvent[]
 }
@@ -31,7 +33,7 @@ const OLD_FORMAT_ERROR = "設定檔：reminders.json 是舊格式，請用網頁
 
 export const WEEKDAYS: readonly Weekday[] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 const WEEKDAY_NUMBER: Record<Weekday, number> = { sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6 }
-const ALLOWED_ITEM_FIELDS = ["name", "every", "interval", "time", "weekday", "day", "start", "end"]
+const ALLOWED_ITEM_FIELDS = ["name", "every", "interval", "time", "weekday", "day", "start", "end", "kind"]
 const ALLOWED_EVENT_FIELDS = ["name", "time", "dates"]
 
 export interface CivilDate {
@@ -134,6 +136,11 @@ export const CONTROL_CHARS = /[\x00-\x1F]/
 // 和 lib.ps1 一樣用 UTF-16 長度（PowerShell 的 .Length），兩邊才會算出同樣的字數
 export const MAX_NAME = 50
 export const MAX_NOTE = 500
+export const MAX_TIMED_TASK_NAME = 46
+const TIME_FORMAT = /^([01]\d|2[0-3]):[0-5]\d$/
+
+export const taskAfter = (item: Pick<ReminderItem, "kind" | "time">): string | undefined =>
+  item.kind === undefined && item.time !== undefined && item.time !== "00:00" ? item.time : undefined
 
 class DuplicateKeyError extends Error {}
 
@@ -244,6 +251,8 @@ export function validateItem(item: JsonObject, prefix: string, errors: string[])
     errors.push(`${prefix}：name 不可包含控制字元（換行、tab 等）`)
   } else if (item.name.length > MAX_NAME) {
     errors.push(`${prefix}：name 不可超過 ${MAX_NAME} 個字`)
+  } else if (item.name.length > MAX_TIMED_TASK_NAME && !has("kind") && typeof item.time === "string" && TIME_FORMAT.test(item.time) && item.time !== "00:00") {
+    errors.push(`${prefix}：name 不可超過 ${MAX_TIMED_TASK_NAME} 個字（有 time 的待辦）`)
   }
 
   let every: Every | null = null
@@ -255,9 +264,12 @@ export function validateItem(item: JsonObject, prefix: string, errors: string[])
     every = item.every
   }
 
+  const isNotice = has("kind") && item.kind === "notice"
+  if (has("kind") && !isNotice) errors.push(`${prefix}：kind 只能是 "notice"`)
+
   if (!has("time")) {
-    errors.push(`${prefix}：time 必填`)
-  } else if (typeof item.time !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(item.time)) {
+    if (isNotice) errors.push(`${prefix}：time 必填（kind=notice）`)
+  } else if (typeof item.time !== "string" || !TIME_FORMAT.test(item.time)) {
     errors.push(`${prefix}：time 格式必須是 HH:mm（24 小時制）`)
   }
 
@@ -393,7 +405,7 @@ export function validateConfig(config: unknown): string[] {
     return errors
   }
   for (const p of top) {
-    if (!["webhook", "role", "items", "events"].includes(p)) errors.push(`設定檔：${shownKey(config, p)} 不是允許的欄位`)
+    if (!["webhook", "role", "remind", "items", "events"].includes(p)) errors.push(`設定檔：${shownKey(config, p)} 不是允許的欄位`)
   }
   if (top.includes("webhook") && !isWebhookUrl(config.webhook)) {
     errors.push("設定檔：webhook 必須是 Discord Webhook 網址（https://discord.com/api/webhooks/ 開頭）")
@@ -406,6 +418,26 @@ export function validateConfig(config: unknown): string[] {
       errors.push(`設定檔：role 要加引號寫成字串，例如 "111111111111111111"（數字太大，不加引號會讀錯）`)
     } else if (!isRoleId(role)) {
       errors.push("設定檔：role 必須是 Discord 身分組 ID（17 到 20 位數字）")
+    }
+  }
+
+  if (top.includes("remind")) {
+    const remind = config.remind
+    if (!Array.isArray(remind)) {
+      errors.push("設定檔：remind 必須是陣列")
+    } else {
+      const seenRemind = new Set<string>()
+      remind.forEach((t, r) => {
+        if (typeof t !== "string" || !TIME_FORMAT.test(t)) {
+          errors.push(`設定檔：remind 第 ${r + 1} 個時間格式必須是 HH:mm（24 小時制）`)
+        } else if (t === "00:00") {
+          errors.push("設定檔：remind 不可包含 00:00（00:00 發投票）")
+        } else if (seenRemind.has(t)) {
+          errors.push("設定檔：remind 的 HH:mm 重複")
+        } else {
+          seenRemind.add(t)
+        }
+      })
     }
   }
 
@@ -529,7 +561,7 @@ export function localNow(date = new Date()): LocalNow {
 }
 
 export function startDay(item: Pick<ReminderItem, "time">, now: LocalNow): number {
-  return item.time > now.time ? now.day : now.day + 1
+  return item.time! > now.time ? now.day : now.day + 1
 }
 
 export interface EventDate {
@@ -575,7 +607,7 @@ export interface Batch {
 }
 
 export function upcomingDue(config: ReminderConfig, now: LocalNow, days = 7): Batch[] {
-  const times = [...new Set([...config.items.map((i) => i.time), ...(config.events ?? []).map((e) => e.time)])].toSorted()
+  const times = [...new Set([...config.items.map((i) => i.time!), ...(config.events ?? []).map((e) => e.time)])].toSorted()
   const batches: Batch[] = []
   for (let day = now.day; day < now.day + days; day++) {
     for (const time of times) {

@@ -17,9 +17,19 @@ function Hide-Url {
     return ([string]$Text -replace 'https?://\S+', '<網址>')
 }
 
+function Get-TaskAfter {
+    param([Parameter(Mandatory)]$Item)
+    $props = @($Item.PSObject.Properties | ForEach-Object { $_.Name })
+    if ($props -contains 'kind') { return $null }
+    if ($props -notcontains 'time') { return $null }
+    $time = $Item.time
+    if ($time -isnot [string] -or $time -cnotmatch '^([01][0-9]|2[0-3]):[0-5][0-9]\z' -or $time -ceq '00:00') { return $null }
+    return $time
+}
+
 function Test-ReminderItem {
     param([Parameter(Mandatory)]$Item, [Parameter(Mandatory)][string]$Prefix, [Parameter(Mandatory)]$Errors)
-    $allowed = 'name', 'every', 'interval', 'time', 'weekday', 'day', 'start', 'end'
+    $allowed = 'name', 'every', 'interval', 'time', 'weekday', 'day', 'start', 'end', 'kind'
     $weekdays = 'mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'
     $inv = [Globalization.CultureInfo]::InvariantCulture
     $none = [Globalization.DateTimeStyles]::None
@@ -37,6 +47,8 @@ function Test-ReminderItem {
         $Errors.Add("${Prefix}：name 不可包含控制字元（換行、tab 等）")
     } elseif ($Item.name.Length -gt 50) {
         $Errors.Add("${Prefix}：name 不可超過 50 個字")
+    } elseif ($Item.name.Length -gt 46 -and $null -ne (Get-TaskAfter -Item $Item)) {
+        $Errors.Add("${Prefix}：name 不可超過 46 個字（有 time 的待辦）")
     }
 
     $every = $null
@@ -48,8 +60,17 @@ function Test-ReminderItem {
         $every = $Item.every
     }
 
+    $isNotice = $false
+    if ($props -contains 'kind') {
+        if ($Item.kind -is [string] -and $Item.kind -ceq 'notice') {
+            $isNotice = $true
+        } else {
+            $Errors.Add("${Prefix}：kind 只能是 `"notice`"")
+        }
+    }
+
     if ($props -notcontains 'time') {
-        $Errors.Add("${Prefix}：time 必填")
+        if ($isNotice) { $Errors.Add("${Prefix}：time 必填（kind=notice）") }
     } elseif ($Item.time -isnot [string] -or $Item.time -cnotmatch '^([01][0-9]|2[0-3]):[0-5][0-9]\z') {
         $Errors.Add("${Prefix}：time 格式必須是 HH:mm（24 小時制）")
     }
@@ -197,7 +218,7 @@ function Test-ReminderConfig {
         return $errors.ToArray()
     }
     foreach ($p in $top) {
-        if ('webhook', 'role', 'items', 'events' -notcontains $p) { $errors.Add("設定檔：$p 不是允許的欄位") }
+        if ('webhook', 'role', 'remind', 'items', 'events' -notcontains $p) { $errors.Add("設定檔：$p 不是允許的欄位") }
     }
     if ($top -contains 'webhook' -and -not (Test-WebhookUrl $Config.webhook)) {
         $errors.Add('設定檔：webhook 必須是 Discord Webhook 網址（https://discord.com/api/webhooks/ 開頭）')
@@ -209,6 +230,25 @@ function Test-ReminderConfig {
             $errors.Add("設定檔：role 要加引號寫成字串，例如 `"111111111111111111`"（數字太大，不加引號會讀錯）")
         } elseif ($role -isnot [string] -or $role -cnotmatch '^[0-9]{17,20}\z') {
             $errors.Add('設定檔：role 必須是 Discord 身分組 ID（17 到 20 位數字）')
+        }
+    }
+
+    if ($top -contains 'remind') {
+        $remind = $Config.remind
+        if ($remind -isnot [array]) {
+            $errors.Add('設定檔：remind 必須是陣列')
+        } else {
+            $seenRemind = New-Object 'System.Collections.Generic.HashSet[string]'
+            for ($r = 0; $r -lt $remind.Count; $r++) {
+                $t = $remind[$r]
+                if ($t -isnot [string] -or $t -cnotmatch '^([01][0-9]|2[0-3]):[0-5][0-9]\z') {
+                    $errors.Add("設定檔：remind 第 $($r + 1) 個時間格式必須是 HH:mm（24 小時制）")
+                } elseif ($t -ceq '00:00') {
+                    $errors.Add('設定檔：remind 不可包含 00:00（00:00 發投票）')
+                } elseif (-not $seenRemind.Add($t)) {
+                    $errors.Add('設定檔：remind 的 HH:mm 重複')
+                }
+            }
         }
     }
 
