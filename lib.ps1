@@ -655,8 +655,10 @@ function Test-SddlAllowsDelete {
 
 function Resolve-TaskRemovable {
     param([string]$TaskSddl, [string]$FolderSddl, [Parameter(Mandatory)][string[]]$Sids, [string[]]$DenyOnlySids = @())
-    $task = if ($TaskSddl) { Test-SddlAllowsDelete -Sddl $TaskSddl -Sids $Sids -DenyOnlySids $DenyOnlySids }
-    $folder = if ($FolderSddl) { Test-SddlAllowsDelete -Sddl $FolderSddl -Sids $Sids -DenyOnlySids $DenyOnlySids }
+    $task = $null
+    if ($TaskSddl) { try { $task = Test-SddlAllowsDelete -Sddl $TaskSddl -Sids $Sids -DenyOnlySids $DenyOnlySids } catch { } }
+    $folder = $null
+    if ($FolderSddl) { try { $folder = Test-SddlAllowsDelete -Sddl $FolderSddl -Sids $Sids -DenyOnlySids $DenyOnlySids } catch { } }
     if ($task -eq $false -or $folder -eq $false) { return $false }
     if ($null -eq $task -or $null -eq $folder) { return $null }
     return $true

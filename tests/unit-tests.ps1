@@ -475,6 +475,16 @@ try {
         Assert-Equal $null (Resolve-TaskRemovable -TaskSddl $null -FolderSddl $ok -Sids $sids)
         Assert-Equal $false (Resolve-TaskRemovable -TaskSddl $null -FolderSddl $no -Sids $sids)
     }
+    Test-Case 'Resolve-TaskRemovable 有一邊的 SDDL 解析失敗時當成讀不到，另一邊的 false 仍然算數' {
+        $me = 'S-1-5-21-1-2-3-1001'
+        $sids = @($me)
+        $ok = "D:(A;;FA;;;$me)"
+        $no = "D:(A;;FR;;;$me)"
+        Assert-Equal $false (Resolve-TaskRemovable -TaskSddl $no -FolderSddl 'garbage' -Sids $sids)
+        Assert-Equal $null (Resolve-TaskRemovable -TaskSddl $ok -FolderSddl 'garbage' -Sids $sids)
+        Assert-Equal $false (Resolve-TaskRemovable -TaskSddl 'garbage' -FolderSddl $no -Sids $sids)
+        Assert-Equal $null (Resolve-TaskRemovable -TaskSddl 'garbage' -FolderSddl $ok -Sids $sids)
+    }
     Test-Case 'payload is utf8' {
         $bytes = New-DiscordPayload -Content '【楓之谷】每日任務'
         Assert-True ($bytes -is [byte[]]) 'expected byte[]'
