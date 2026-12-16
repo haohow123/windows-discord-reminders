@@ -8,6 +8,7 @@ export function UpcomingPanel({ draft, now }: { draft: Draft; now: LocalNow }) {
   const config = useMemo(() => previewConfig(draft), [draft])
   const events = useMemo(() => upcomingEvents(config, now), [config, now])
   const timeline = useMemo(() => upcomingTimeline(config, now), [config, now])
+  const remind = [...new Set(config.remind)].filter((t) => t !== "00:00")
 
   return (
     <Panel title="接下來 7 天" icon={CalendarClock}>
@@ -31,18 +32,21 @@ export function UpcomingPanel({ draft, now }: { draft: Draft; now: LocalNow }) {
           ))}
         </ul>
       ) : null}
+      {timeline.length > 0 && remind.length > 0 ? <p className="mb-3 text-sm text-dim tabular-nums">有待辦的日子，{remind.join("、")} 會再提醒一次。</p> : null}
       {timeline.length > 0 ? (
         <ol aria-label="提醒" className="relative flex flex-col gap-4 border-l-2 border-success/40 pl-4">
           {timeline.map((b) => (
-            <li key={`${b.day}-${b.time}`} className="relative">
+            <li key={`${b.day}-${b.kind}-${b.time}`} className="relative">
               <span className="absolute top-1.5 -left-[1.4rem] size-2.5 rounded-full border-2 border-success bg-page" aria-hidden />
               <p className="font-display text-sm font-semibold text-success tabular-nums">
                 {shortDate(b.day, now)} {b.time}
+                <span className="ml-2 font-sans text-xs font-normal text-dim">{b.kind === "tasks" ? "今日待辦（投票）" : "通知"}</span>
               </p>
               <ol className="mt-1 list-decimal rounded-lg bg-page/70 py-2 pr-3 pl-9 text-sm leading-relaxed marker:text-dim">
                 {b.reminders.map((r, i) => (
                   <li key={i} className="break-words">
                     {r.name}
+                    {r.after ? <span className="text-dim tabular-nums">（{r.after} 後）</span> : null}
                   </li>
                 ))}
               </ol>
@@ -53,7 +57,7 @@ export function UpcomingPanel({ draft, now }: { draft: Draft; now: LocalNow }) {
         <p className="text-sm text-dim">接下來 7 天沒有會發的提醒。新增一個提醒，或檢查開始日和結束日。</p>
       ) : null}
       <p className="mt-4 text-xs text-dim">
-        依你現在這台裝置的時間預覽，實際由安裝了排程的 Windows 電腦發送。那台電腦關機、睡眠或沒登入時不會發，之後也不會補發。
+        依你現在這台裝置的時間預覽，實際由安裝了排程的 Windows 電腦發送。那台電腦關機、睡眠或沒登入時不會發；00:00 的投票會在開機登入後補發，其他時間不補發。
       </p>
     </Panel>
   )

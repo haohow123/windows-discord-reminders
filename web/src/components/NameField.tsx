@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef } from "react"
-import { MAX_NAME, trimName } from "@/lib/reminders"
+import { trimName } from "@/lib/reminders"
 import { CharCount } from "./CharCount"
 import { joinLines, submitOnEnter } from "./oneLine"
 
@@ -8,6 +8,7 @@ export function NameField({
   name,
   placeholder,
   value,
+  max,
   onChange,
   invalid,
   errorsId,
@@ -17,6 +18,7 @@ export function NameField({
   name: string
   placeholder: string
   value: string
+  max: number
   onChange: (name: string) => void
   invalid: boolean
   errorsId: string
@@ -35,7 +37,7 @@ export function NameField({
         <label htmlFor={id} className="text-sm text-dim">
           {label}
         </label>
-        <CharCount id={countId} count={trimName(value).length} max={MAX_NAME} />
+        <CharCount id={countId} count={trimName(value).length} max={max} />
       </div>
       <div className="flex min-w-0 flex-1 items-baseline text-lg font-bold">
         <textarea

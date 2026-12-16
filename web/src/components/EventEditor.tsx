@@ -6,7 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { eventErrors, newId, parseAnnouncement, shortDate, type DraftEvent, type DraftEventDate } from "@/lib/model"
-import { MAX_NOTE, formatDate, parseDate, type LocalNow } from "@/lib/reminders"
+import { MAX_NAME, MAX_NOTE, formatDate, parseDate, type LocalNow } from "@/lib/reminders"
 import { CharCount } from "./CharCount"
 import { DeleteButton } from "./DeleteButton"
 import { TimeSelect } from "./Editor"
@@ -146,6 +146,7 @@ export function EventEditor({ events, event, now, onChange, onDelete, focusName 
         name="event-name"
         placeholder="例如 星期天楓之谷…"
         value={event.name}
+        max={MAX_NAME}
         onChange={(name) => onChange({ name })}
         invalid={Boolean(errors.name)}
         errorsId={errorsId}
