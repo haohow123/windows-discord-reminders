@@ -648,7 +648,7 @@ function Test-SddlAllowsDelete {
         $sid = $ace.SecurityIdentifier.Value
         if (-not ($ace.AccessMask -band $deleteOrGenericAll)) { continue }
         if ($ace.AceQualifier -eq [Security.AccessControl.AceQualifier]::AccessDenied -and ($Sids -contains $sid -or $DenyOnlySids -contains $sid)) { return $false }
-        if ($ace.AceQualifier -eq [Security.AccessControl.AceQualifier]::AccessAllowed -and $Sids -contains $sid) { $allowed = $true }
+        if ($ace.AceQualifier -eq [Security.AccessControl.AceQualifier]::AccessAllowed -and $Sids -contains $sid -and $DenyOnlySids -notcontains $sid) { $allowed = $true }
     }
     return $allowed
 }
@@ -666,7 +666,7 @@ function Resolve-TaskRemovable {
 
 function Get-DenyOnlySids {
     param([Security.Claims.Claim[]]$Claims = @())
-    return @($Claims | Where-Object { $_.Type -like '*/denyonly*sid' } | ForEach-Object { $_.Value })
+    return $Claims | Where-Object { $_.Type -like '*/denyonly*sid' } | ForEach-Object { $_.Value }
 }
 
 function Get-InstalledTaskDetails {
