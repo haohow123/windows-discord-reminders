@@ -4,7 +4,7 @@ import { ReminderList } from "@/components/ReminderList"
 import { ThemeSwitch } from "@/components/ThemeSwitch"
 import { UpcomingPanel } from "@/components/UpcomingPanel"
 import { editorReducer } from "@/lib/editorState"
-import { canStore, fromConfig, keepWebhook, loadDraft, presetDraft, saveDraft, watchDraft, shortDate, upcomingBatches, type Draft } from "@/lib/model"
+import { canStore, fromConfig, keepWebhook, loadDraft, presetDraft, saveDraft, watchDraft, shortDate, nextSend, type Draft } from "@/lib/model"
 import { localNow, type LocalNow } from "@/lib/reminders"
 
 function useNow(): LocalNow {
@@ -32,8 +32,7 @@ export function App() {
     return stopWatching
   }, [])
 
-  const batches = useMemo(() => upcomingBatches(draft, now), [draft, now])
-  const next = batches[0]
+  const next = useMemo(() => nextSend(draft, now), [draft, now])
   const replace = (d: Draft) => dispatch({ type: "replace", draft: d })
 
   return (
@@ -52,7 +51,7 @@ export function App() {
             {next ? (
               <p className="font-display text-lg font-semibold text-success tabular-nums">
                 {shortDate(next.day, now)} {next.time}
-                <span className="ml-2 font-sans text-sm font-normal text-foreground">共 {next.reminders.length} 個提醒</span>
+                <span className="ml-2 font-sans text-sm font-normal text-foreground">{next.label}</span>
               </p>
             ) : (
               <p className="text-sm">7 天內沒有</p>

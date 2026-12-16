@@ -1,12 +1,14 @@
 import {
   dayOfWeek,
   dueReminders,
+  dueTasks,
   formatDate,
   fromDayNumber,
   isRoleId,
   isWebhookUrl,
   MAX_NAME,
   MAX_NOTE,
+  MAX_TIMED_TASK_NAME,
   WEEKDAYS,
   isBlank,
   nextDates,
@@ -14,11 +16,11 @@ import {
   parseDate,
   parseMonth,
   startDay,
+  taskAfter,
   trimName,
   validateConfig,
   CONTROL_CHARS,
   upcomingDue,
-  type Batch,
   type DueReminder,
   type Every,
   type LocalNow,
@@ -27,12 +29,14 @@ import {
   type ReminderItem,
   type Weekday,
 } from "./reminders"
-export type { Batch } from "./reminders"
 import preset from "./preset.json" with { type: "json" }
+
+export type ItemKind = "task" | "notice"
 
 export interface DraftItem {
   id: string
   name: string
+  kind: ItemKind
   every: Every
   interval: string
   time: string
@@ -64,6 +68,7 @@ export type DraftSource = ({ kind: "preset" } | { kind: "file"; name: string } |
 export interface Draft {
   webhook?: string
   role?: string
+  remind: string[]
   items: DraftItem[]
   events: DraftEvent[]
   source: DraftSource
@@ -97,9 +102,10 @@ export function blankItem(now: LocalNow, overrides: Partial<DraftItem> = {}): Dr
   return {
     id: newId(),
     name: "",
+    kind: "task",
     every: "day",
     interval: "1",
-    time: "22:00",
+    time: "",
     weekday: "wed",
     day: 1,
     startDate: formatDate(now.day),
@@ -137,11 +143,12 @@ export function startDatePatch(d: DraftItem, startDate: string): Partial<DraftIt
 export function toItem(d: DraftItem): ReminderItem {
   return {
     name: trimName(d.name),
+    ...(d.kind === "notice" ? { kind: "notice" as const } : {}),
     every: d.every,
     interval: /^\d+$/.test(d.interval) ? Number(d.interval) : Number.NaN,
     ...(d.every === "week" ? { weekday: d.weekday } : {}),
     ...(d.every === "month" ? { day: d.day } : {}),
-    time: d.time,
+    ...(d.time ? { time: d.time } : {}),
     ...(usesStart(d) ? { start: d.every === "month" ? d.startMonth : d.startDate } : {}),
     ...(d.hasEnd ? { end: d.end } : {}),
   }
@@ -159,6 +166,7 @@ export function toConfig(draft: Draft, items = draft.items, events = draft.event
   return {
     ...webhookEntry(draft.webhook),
     ...(draft.role ? { role: draft.role } : {}),
+    ...(draft.remind.length > 0 ? { remind: draft.remind.toSorted() } : {}),
     items: items.map(toItem),
     ...(events.length > 0 ? { events: events.map(toEvent) } : {}),
   }
@@ -173,6 +181,7 @@ export function fromConfig(config: ReminderConfig, now: LocalNow, source: DraftS
     source,
     ...(typeof config.webhook === "string" ? { webhook: config.webhook } : {}),
     ...(config.role === undefined ? {} : { role: config.role }),
+    remind: config.remind ?? [],
     events: (config.events ?? []).map((e) => ({
       id: newId(),
       name: e.name,
@@ -182,9 +191,10 @@ export function fromConfig(config: ReminderConfig, now: LocalNow, source: DraftS
     items: config.items.map((i) =>
       blankItem(now, {
         name: i.name,
+        kind: i.kind === "notice" ? "notice" : "task",
         every: i.every,
         interval: String(i.interval ?? 1),
-        time: i.time,
+        time: i.kind === "notice" ? (i.time ?? "") : (taskAfter(i) ?? ""),
         weekday: i.weekday ?? "wed",
         day: i.day ?? 1,
         startDate: i.every !== "month" && i.start ? i.start : formatDate(now.day),
@@ -196,6 +206,8 @@ export function fromConfig(config: ReminderConfig, now: LocalNow, source: DraftS
     ),
   }
 }
+
+export const nameLimit = (d: DraftItem): number => (taskAfter(toItem(d)) === undefined ? MAX_NAME : MAX_TIMED_TASK_NAME)
 
 export interface FieldErrors {
   name?: string
@@ -210,12 +222,13 @@ export function fieldErrors(d: DraftItem, siblings: DraftItem[]): FieldErrors {
   if (isBlank(d.name)) e.name = "名稱不能空白。"
   else if (CONTROL_CHARS.test(d.name)) e.name = "名稱不能有換行或 tab。"
   else if (trimName(d.name).length > MAX_NAME) e.name = `名稱不能超過 ${MAX_NAME} 個字。`
+  else if (trimName(d.name).length > nameLimit(d)) e.name = `有時間的待辦，名稱不能超過 ${MAX_TIMED_TASK_NAME} 個字。`
   else if (siblings.some((s) => s.id !== d.id && trimName(s.name) === trimName(d.name))) e.name = "已經有這個名稱，換一個。"
 
   const n = Number(d.interval)
   if (!/^\d+$/.test(d.interval) || n < 1 || n > 99) e.interval = "間隔要是 1 到 99 的整數。"
 
-  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(d.time)) e.time = "請選一個時間。"
+  if ((d.kind === "notice" || d.time !== "") && !/^([01]\d|2[0-3]):[0-5]\d$/.test(d.time)) e.time = "請選一個時間。"
 
   if (usesStart(d)) {
     const ok = d.every === "month" ? parseMonth(d.startMonth) !== null : parseDate(d.startDate) !== null
@@ -313,7 +326,10 @@ export const hasErrors = (e: FieldErrors) => Object.keys(e).length > 0
 
 export function exportErrors(draft: Draft): string[] {
   const { webhook: _webhook, ...config } = toConfig(draft)
-  return validateConfig(config)
+  const remind = remindErrors(draft.remind)
+  if (remind.length === 0) return validateConfig(config)
+  const { remind: _remind, ...rest } = config
+  return [...remind, ...validateConfig(rest)]
 }
 
 export type ConfigCheck = { ok: true; config: ReminderConfig } | { ok: false; problem: "unreadable" | "invalid"; errors: string[] }
@@ -358,19 +374,25 @@ function isOldGroup(g: unknown): g is { role?: unknown; items: unknown[]; events
 export function describeItem(d: DraftItem): string {
   const n = Number(d.interval) > 1 ? Number(d.interval) : 1
   let when: string
-  if (d.every === "day") when = n === 1 ? "每天" : `每 ${n} 天`
-  else if (d.every === "week") when = n === 1 ? `每週${WEEKDAY_LABEL[d.weekday]}` : `每 ${n} 週的週${WEEKDAY_LABEL[d.weekday]}`
-  else {
-    const dayText = d.day === "last" ? "最後一天" : ` ${d.day} 號`
-    when = n === 1 ? `每月${dayText}` : `每 ${n} 個月的${dayText}`
-  }
-  return `${when} ${d.time}`
+  if (d.every === "day") when = n === 1 ? "" : `每 ${n} 天`
+  else if (d.every === "week") when = n === 1 ? "" : `每 ${n} 週`
+  else when = n === 1 ? "" : `每 ${n} 個月`
+  const after = taskAfter(toItem(d))
+  const time = d.kind === "notice" ? `${d.time} 發通知` : after ? `${after} 後` : ""
+  return [when, time].filter(Boolean).join(" · ")
+}
+
+export function remindErrors(remind: string[]): string[] {
+  const errors: string[] = []
+  if (remind.includes("00:00")) errors.push("再提醒不能設 00:00，那時候剛發投票。")
+  if (new Set(remind).size !== remind.length) errors.push("再提醒時段不能重複。")
+  return errors
 }
 
 export function itemSection(d: DraftItem): string {
   if (d.every === "day") return "每天"
   if (d.every === "week") return `週${WEEKDAY_LABEL[d.weekday]}`
-  return "每月"
+  return d.day === "last" ? "每月最後一天" : `每月 ${d.day} 號`
 }
 
 const sectionRank = (d: DraftItem) => (d.every === "day" ? 0 : d.every === "week" ? 1 + WEEKDAYS.indexOf(d.weekday) : 8)
@@ -433,14 +455,22 @@ export interface Occurrence {
 export function upcomingFor(d: DraftItem, draft: Draft, now: LocalNow, count = 5): Occurrence[] {
   const item = toItem(d)
   const config = previewConfig(draft)
-  return nextDates(item, startDay(item, now), count).map((day) => ({
+  return nextDates(item, d.kind === "notice" ? startDay(item, now) : now.day, count).map((day) => ({
     day,
-    companions: dueReminders(config, day, d.time).filter((r) => !r.dates && r.name !== d.name),
+    companions: (d.kind === "notice" ? dueReminders(config, day, d.time) : dueTasks(config, day)).filter((r) => !r.dates && r.name !== trimName(d.name)),
   }))
 }
 
-export function upcomingBatches(draft: Draft, now: LocalNow, days = 7): Batch[] {
-  return upcomingDue(previewConfig(draft), now, days)
+export function nextSend(draft: Draft, now: LocalNow): { day: number; time: string; label: string } | null {
+  const config = previewConfig(draft)
+  const later = (day: number, time: string) => day > now.day || time > now.time
+  const sends = upcomingDue(config, now).flatMap((b) => [
+    ...(later(b.day, b.time)
+      ? [{ day: b.day, time: b.time, label: b.kind === "tasks" ? `今日待辦 ${b.reminders.length} 項` : `通知 ${b.reminders.length} 則` }]
+      : []),
+    ...(b.kind === "tasks" ? (config.remind ?? []).filter((t) => t !== "00:00" && later(b.day, t)).map((time) => ({ day: b.day, time, label: "再提醒" })) : []),
+  ])
+  return sends.toSorted((a, b) => a.day - b.day || a.time.localeCompare(b.time))[0] ?? null
 }
 
 export const STORAGE_KEY = "windows-discord-reminders:draft:v1"
@@ -454,6 +484,7 @@ function looksLikeItem(d: unknown): d is DraftItem {
     isRecord(d) &&
     isString(d.id) &&
     isString(d.name) &&
+    (d.kind === undefined || d.kind === "task" || d.kind === "notice") &&
     (d.every === "day" || d.every === "week" || d.every === "month") &&
     isString(d.interval) &&
     isString(d.time) &&
@@ -497,14 +528,17 @@ function fromStoredGroups(v: Record<string, unknown>): Record<string, unknown> |
 
 function looksLikeDraft(v: unknown): v is Draft {
   if (!isRecord(v)) return false
-  const { source, webhook } = v
+  const { source, webhook, remind } = v
   if (!looksLikeList(v)) return false
   const sourceOk = isRecord(source) && (source.kind === "preset" || source.kind === "paste" || (source.kind === "file" && isString(source.name)))
   if (!sourceOk) return false
   if (webhook !== undefined && !isString(webhook)) return false
+  if (remind !== undefined && !(Array.isArray(remind) && remind.every(isString))) return false
   const ids = [...v.items.map((i) => i.id), ...(v.events ?? []).flatMap((e) => [e.id, ...e.dates.map((r) => r.id)])]
   return new Set(ids).size === ids.length
 }
+
+const fromV1Item = (i: DraftItem): DraftItem => (i.kind === undefined ? { ...i, kind: "task", time: i.time === "00:00" ? "" : i.time } : i)
 
 export function loadDraft(): Draft | null {
   try {
@@ -512,7 +546,7 @@ export function loadDraft(): Draft | null {
     if (!raw) return null
     const parsed: unknown = JSON.parse(raw)
     const v = isRecord(parsed) && Object.hasOwn(parsed, "groups") ? fromStoredGroups(parsed) : parsed
-    return looksLikeDraft(v) ? { ...v, events: v.events ?? [] } : null
+    return looksLikeDraft(v) ? { ...v, remind: v.remind ?? [], items: v.items.map(fromV1Item), events: v.events ?? [] } : null
   } catch {
     return null
   }

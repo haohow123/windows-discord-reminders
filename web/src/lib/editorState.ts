@@ -16,6 +16,7 @@ export type EditorAction =
   | { type: "replace"; draft: Draft }
   | { type: "changeWebhook"; webhook: string }
   | { type: "changeRole"; role: string }
+  | { type: "changeRemind"; remind: string[] }
   | { type: "changeItem"; itemId: string; patch: Partial<DraftItem> }
   | { type: "addItem"; item: DraftItem }
   | { type: "duplicateItem"; itemId: string; newId: string }
@@ -46,6 +47,8 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       return edited(state, { webhook: action.webhook })
     case "changeRole":
       return edited(state, { role: action.role })
+    case "changeRemind":
+      return edited(state, { remind: action.remind })
     case "changeItem":
       return edited(state, { items: items.map((i) => (i.id === action.itemId ? { ...i, ...action.patch } : i)) })
     case "addItem": {

@@ -13,32 +13,49 @@ import {
   fieldErrors,
   freezeLayout,
   fromConfig,
+  itemSection,
   keepWebhook,
   layoutItems,
   presetConfig,
   loadDraft,
+  nameLimit,
+  nextSend,
   parseAnnouncement,
   presetDraft,
   previewConfig,
+  remindErrors,
   roleError,
   saveDraft,
   startDatePatch,
   toConfig,
   toEvent,
   toItem,
-  upcomingBatches,
+  shortDate,
   upcomingFor,
   webhookError,
   type Draft,
   type DraftEvent,
   type DraftItem,
 } from "./model"
-import { formatDate, parseConfigText, parseDate, trimName, upcomingEvents, validateConfig, type ReminderConfig } from "./reminders"
+import {
+  formatDate,
+  parseConfigText,
+  parseDate,
+  trimName,
+  upcomingDue,
+  upcomingEvents,
+  upcomingTimeline,
+  validateConfig,
+  type LocalNow,
+  type ReminderConfig,
+} from "./reminders"
 
 const example = readFileSync(fileURLToPath(new URL("../../../reminders.example.json", import.meta.url)), "utf8")
 const at = (date: string, time: string) => ({ day: parseDate(date)!, time })
 const now = at("2026-12-01", "21:30")
-const draftOf = (items: DraftItem[], extra: Partial<Draft> = {}): Draft => ({ source: { kind: "preset" }, items, events: [], ...extra })
+const draftOf = (items: DraftItem[], extra: Partial<Draft> = {}): Draft => ({ source: { kind: "preset" }, remind: [], items, events: [], ...extra })
+const timeline = (draft: Draft, from: LocalNow, days?: number) =>
+  upcomingTimeline(previewConfig(draft), from, days).map((b) => `${formatDate(b.day)} ${b.time} ${b.kind} ${b.reminders.map((r) => r.name).join("+")}`)
 
 describe("匯出", () => {
   it("一律寫出 interval；間隔是 1、也沒有結束日時不寫 start", () => {
@@ -51,11 +68,11 @@ describe("匯出", () => {
   })
   it("間隔大於 1 時寫 start，月份類用 yyyy-MM", () => {
     const item = toItem(blankItem(now, { name: "a", every: "month", interval: "3", day: "last", startMonth: "2026-12" }))
-    expect(item).toEqual({ name: "a", every: "month", interval: 3, day: "last", time: "22:00", start: "2026-12" })
+    expect(item).toEqual({ name: "a", every: "month", interval: 3, day: "last", start: "2026-12" })
   })
   it("有結束日時寫 start 和 end", () => {
     const item = toItem(blankItem(now, { name: "a", every: "week", weekday: "thu", startDate: "2026-12-10", hasEnd: true, startSet: true, end: "2027-01-07" }))
-    expect(Object.keys(item)).toEqual(["name", "every", "interval", "weekday", "time", "start", "end"])
+    expect(Object.keys(item)).toEqual(["name", "every", "interval", "weekday", "start", "end"])
     expect(item.start).toBe("2026-12-10")
   })
   it("清單裡的提醒全部匯出；清單空的也寫 items", () => {
@@ -63,6 +80,27 @@ describe("匯出", () => {
     expect(toConfig(draft)).toEqual({ items: draft.items.map(toItem) })
     expect(toConfig(draftOf([]))).toEqual({ items: [] })
     expect(validateConfig(toConfig(draftOf([])))).toEqual([])
+  })
+  it("通知寫 kind 和 time；沒時間的待辦不寫 time；再提醒時段排序後寫在 items 前面", () => {
+    const notice = blankItem(now, { name: "n", kind: "notice", time: "18:00" })
+    const task = blankItem(now, { name: "t" })
+    const draft = draftOf([notice, task], { remind: ["21:00", "08:00"] })
+    expect(toConfig(draft)).toEqual({
+      remind: ["08:00", "21:00"],
+      items: [
+        { name: "n", kind: "notice", every: "day", interval: 1, time: "18:00" },
+        { name: "t", every: "day", interval: 1 },
+      ],
+    })
+    expect(Object.keys(toConfig({ ...draft, role: "111111111111111111" }))).toEqual(["role", "remind", "items"])
+    expect(Object.keys(toConfig(draftOf([task])))).toEqual(["items"])
+    const back = fromConfig(toConfig(draft), now)
+    expect(back.remind).toEqual(["08:00", "21:00"])
+    expect(back.items.map((i) => [i.kind, i.time])).toEqual([
+      ["notice", "18:00"],
+      ["task", ""],
+    ])
+    expect(toConfig(back)).toEqual(toConfig(draft))
   })
   it("間隔不是整數時，匯出前的檢查會報錯", () => {
     const draft = draftOf([blankItem(now, { name: "x", interval: "abc" })])
@@ -80,6 +118,22 @@ describe("匯入", () => {
   it("匯入後記下來源檔名", () => {
     const draft = fromConfig(parseConfigText(example).value as ReminderConfig, now, { kind: "file", name: "my.json" })
     expect(draft.source).toEqual({ kind: "file", name: "my.json" })
+  })
+  it("待辦的 00:00 當成沒有時間；通知的 00:00 保留", () => {
+    const draft = fromConfig(
+      {
+        items: [
+          { name: "舊的待辦", every: "day", interval: 1, time: "00:00" },
+          { name: "通知", kind: "notice", every: "day", interval: 1, time: "00:00" },
+        ],
+      },
+      now,
+    )
+    expect(draft.items.map((i) => [i.kind, i.time])).toEqual([
+      ["task", ""],
+      ["notice", "00:00"],
+    ])
+    expect(draft.remind).toEqual([])
   })
   it("checkConfigText 分開回報看不懂的 JSON 和 install.ps1 會拒絕的設定", () => {
     expect(checkConfigText(example)).toMatchObject({ ok: true })
@@ -148,6 +202,13 @@ describe("預設清單", () => {
     expect(validateConfig(presetConfig)).toEqual([])
     expect(toConfig(presetDraft(now))).toEqual(presetConfig)
   })
+
+  it("20:00 再提醒，兔兔樂園開始是通知，其他都是待辦", () => {
+    const draft = presetDraft(now)
+    expect(draft.remind).toEqual(["20:00"])
+    expect(draft.items.filter((i) => i.kind === "notice").map((i) => [i.name, i.time])).toEqual([["兔兔樂園開始", "18:00"]])
+    expect(draft.items.filter((i) => i.kind === "task").every((i) => i.time === "")).toBe(true)
+  })
 })
 
 describe("表單檢查", () => {
@@ -174,6 +235,32 @@ describe("表單檢查", () => {
     expect(fieldErrors(ok, [ok]).end).toBeUndefined()
     expect(fieldErrors(bad, [bad]).end).toBeDefined()
   })
+  it("有時間的待辦名稱最多 46 個字；沒時間的待辦、00:00 的待辦和通知最多 50 個字", () => {
+    const name46 = "楓".repeat(46)
+    const name47 = "楓".repeat(47)
+    const timed = (name: string) => blankItem(now, { name, time: "18:00" })
+    const errorOf = (i: DraftItem) => fieldErrors(i, [i]).name
+    expect(errorOf(timed(name46))).toBeUndefined()
+    expect(errorOf(timed(name47))).toBe("有時間的待辦，名稱不能超過 46 個字。")
+    for (const i of [
+      blankItem(now, { name: name47 }),
+      blankItem(now, { name: "楓".repeat(50) }),
+      blankItem(now, { name: "楓".repeat(50), time: "00:00" }),
+      blankItem(now, { name: "楓".repeat(50), kind: "notice", time: "18:00" }),
+    ]) {
+      expect(errorOf(i)).toBeUndefined()
+    }
+    expect(nameLimit(timed(""))).toBe(46)
+    expect(nameLimit(blankItem(now))).toBe(50)
+    expect(nameLimit(blankItem(now, { time: "00:00" }))).toBe(50)
+    expect(nameLimit(blankItem(now, { kind: "notice", time: "18:00" }))).toBe(50)
+  })
+  it("通知一定要有時間，待辦可以沒有", () => {
+    const notice = blankItem(now, { name: "n", kind: "notice" })
+    const task = blankItem(now, { name: "t" })
+    expect(fieldErrors(notice, [notice]).time).toBe("請選一個時間。")
+    expect(fieldErrors(task, [task])).toEqual({})
+  })
   it("間隔超出範圍", () => {
     for (const v of ["0", "100", "", "1.5"]) {
       const i = blankItem(now, { name: "a", interval: v })
@@ -184,42 +271,105 @@ describe("表單檢查", () => {
 
 describe("文字描述", () => {
   it.each([
-    [{ every: "day" as const }, "每天 22:00"],
-    [{ every: "day" as const, interval: "2" }, "每 2 天 22:00"],
-    [{ every: "week" as const, weekday: "wed" as const }, "每週三 22:00"],
-    [{ every: "week" as const, interval: "2", weekday: "thu" as const }, "每 2 週的週四 22:00"],
-    [{ every: "month" as const, day: "last" as const }, "每月最後一天 22:00"],
-    [{ every: "month" as const, day: 15 }, "每月 15 號 22:00"],
-    [{ every: "month" as const, interval: "3", day: 15 }, "每 3 個月的 15 號 22:00"],
+    [{ every: "day" as const }, ""],
+    [{ every: "day" as const, interval: "2" }, "每 2 天"],
+    [{ every: "week" as const, interval: "2", weekday: "thu" as const }, "每 2 週"],
+    [{ every: "month" as const, interval: "3", day: 15 }, "每 3 個月"],
+    [{ every: "week" as const, time: "18:00" }, "18:00 後"],
+    [{ every: "day" as const, time: "00:00" }, ""],
+    [{ every: "week" as const, interval: "2", kind: "notice" as const, time: "18:00" }, "每 2 週 · 18:00 發通知"],
   ])("%o → %s", (o, text) => {
     expect(describeItem(blankItem(now, o))).toBe(text)
+  })
+
+  it.each([
+    [{ every: "day" as const }, "每天"],
+    [{ every: "week" as const, weekday: "wed" as const }, "週三"],
+    [{ every: "month" as const, day: 1 }, "每月 1 號"],
+    [{ every: "month" as const, day: "last" as const }, "每月最後一天"],
+  ])("分組標題 %o → %s", (o, text) => {
+    expect(itemSection(blankItem(now, o))).toBe(text)
   })
 })
 
 describe("預覽", () => {
-  const draft = draftOf([
-    blankItem(now, { name: "每日任務", every: "day", time: "22:00" }),
-    blankItem(now, { name: "每週 BOSS", every: "week", weekday: "wed", time: "22:00" }),
-    blankItem(now, { name: "早上", every: "day", time: "08:00" }),
-  ])
+  const draft = draftOf(
+    [
+      blankItem(now, { name: "每日任務", every: "day" }),
+      blankItem(now, { name: "每週 BOSS", every: "week", weekday: "wed" }),
+      blankItem(now, { name: "早上", every: "day", kind: "notice", time: "08:00" }),
+      blankItem(now, { name: "晚上", every: "day", kind: "notice", time: "22:00" }),
+    ],
+    { remind: ["20:00"] },
+  )
 
-  it("接下來 7 天：同時間合成一則，今天已經過的時間不算", () => {
-    const batches = upcomingBatches(draft, now, 2)
-    expect(batches.map((b) => `${formatDate(b.day)} ${b.time} ${b.reminders.map((r) => r.name).join("+")}`)).toEqual([
-      "2026-12-01 22:00 每日任務",
-      "2026-12-02 08:00 早上",
-      "2026-12-02 22:00 每日任務+每週 BOSS",
+  it("接下來 7 天：今天的待辦整天都列，通知今天過了的時間不列", () => {
+    expect(timeline(draft, now, 2)).toEqual([
+      "2026-12-01 00:00 tasks 每日任務",
+      "2026-12-01 22:00 notices 晚上",
+      "2026-12-02 00:00 tasks 每日任務+每週 BOSS",
+      "2026-12-02 08:00 notices 早上",
+      "2026-12-02 22:00 notices 晚上",
     ])
   })
-  it("今天的時間已經過了，下次從明天算；同一則訊息還有誰", () => {
-    const late = at("2026-12-02", "22:00")
-    const occ = upcomingFor(draft.items[1]!, draft, late, 2)
-    expect(occ.map((o) => formatDate(o.day))).toEqual(["2026-12-09", "2026-12-16"])
-    expect(occ[0]!.companions.map((c) => c.name)).toEqual(["每日任務"])
+  it("待辦從今天算、同一則投票還有誰；通知的時間過了從明天算、同一則訊息還有誰", () => {
+    const late = at("2026-12-02", "22:30")
+    const task = upcomingFor(draft.items[1]!, draft, late, 2)
+    expect(task.map((o) => formatDate(o.day))).toEqual(["2026-12-02", "2026-12-09"])
+    expect(task[0]!.companions.map((c) => c.name)).toEqual(["每日任務"])
+    const morning = blankItem(now, { name: "早上二", every: "day", kind: "notice", time: "08:00" })
+    const withMorning = draftOf([...draft.items, morning])
+    const notice = upcomingFor(morning, withMorning, late, 1)
+    expect(notice.map((o) => formatDate(o.day))).toEqual(["2026-12-03"])
+    expect(notice[0]!.companions.map((c) => c.name)).toEqual(["早上"])
   })
   it("表單有錯的提醒不放進預覽", () => {
-    const broken = draftOf([blankItem(now, { name: "", time: "23:00" })])
-    expect(upcomingBatches(broken, now)).toEqual([])
+    const broken = draftOf([blankItem(now, { name: "", kind: "notice", time: "23:00" }), blankItem(now, { name: "" })], { remind: ["23:30"] })
+    expect(timeline(broken, now)).toEqual([])
+    expect(nextSend(broken, now)).toBeNull()
+  })
+
+  describe("下次發送", () => {
+    const tasksOnly = draftOf([blankItem(now, { name: "每日任務" })], { remind: ["20:00"] })
+
+    it("今天 13:00、20:00 再提醒時，下次是今天 20:00 再提醒", () => {
+      const noon = at("2026-12-17", "13:00")
+      const next = nextSend(tasksOnly, noon)
+      expect(next).toEqual({ day: noon.day, time: "20:00", label: "再提醒" })
+      expect(`${shortDate(next!.day, noon)} ${next!.time} ${next!.label}`).toBe("今天 12/17（四） 20:00 再提醒")
+    })
+    it("再提醒過了，下次是明天 00:00 的今日待辦，寫幾項", () => {
+      const draft2 = draftOf([...tasksOnly.items, blankItem(now, { name: "週王", every: "week", weekday: "fri" })], { remind: ["20:00"] })
+      expect(nextSend(draft2, at("2026-12-17", "20:00"))).toEqual({ day: parseDate("2026-12-18")!, time: "00:00", label: "今日待辦 2 項" })
+    })
+    it("通知比再提醒早就先顯示通知，寫幾則", () => {
+      const withNotice = draftOf([...tasksOnly.items, blankItem(now, { name: "通知", kind: "notice", time: "18:00" })], { remind: ["20:00"] })
+      expect(nextSend(withNotice, at("2026-12-17", "13:00"))).toEqual({ day: parseDate("2026-12-17")!, time: "18:00", label: "通知 1 則" })
+    })
+    it("沒有待辦的日子不再提醒；00:00 不算再提醒", () => {
+      const noticeOnly = draftOf([blankItem(now, { name: "通知", every: "week", weekday: "sat", kind: "notice", time: "21:00" })], {
+        remind: ["00:00", "20:00"],
+      })
+      expect(nextSend(noticeOnly, at("2026-12-17", "13:00"))).toEqual({ day: parseDate("2026-12-19")!, time: "21:00", label: "通知 1 則" })
+    })
+  })
+})
+
+describe("再提醒時段", () => {
+  it("不能設 00:00，不能重複", () => {
+    expect(remindErrors([])).toEqual([])
+    expect(remindErrors(["20:00", "08:00"])).toEqual([])
+    expect(remindErrors(["00:00"])).toEqual(["再提醒不能設 00:00，那時候剛發投票。"])
+    expect(remindErrors(["20:00", "20:00"])).toEqual(["再提醒時段不能重複。"])
+    expect(remindErrors(["00:00", "20:00", "00:00"])).toEqual(["再提醒不能設 00:00，那時候剛發投票。", "再提醒時段不能重複。"])
+  })
+  it("匯出前的檢查用畫面上的說法報再提醒時段，同一個問題只報一次，其他問題照報", () => {
+    expect(exportErrors(draftOf([], { remind: ["00:00"] }))).toEqual(["再提醒不能設 00:00，那時候剛發投票。"])
+    expect(exportErrors(draftOf([blankItem(now, { name: " " })], { remind: ["20:00", "20:00"] }))).toEqual([
+      "再提醒時段不能重複。",
+      "第 1 項：name 必須是非空字串",
+    ])
+    expect(exportErrors(draftOf([], { remind: ["20:00"] }))).toEqual([])
   })
 })
 
@@ -291,17 +441,17 @@ describe("名稱前後的空白", () => {
   })
 
   it("匯入時名稱原樣保留，匯出時才去掉前後的空白", () => {
-    const config = { items: [{ name: " 水道 、 旗幟 、 公會任務 ", every: "day" as const, interval: 1, time: "00:00" }] }
+    const config = { items: [{ name: " 水道 、 旗幟 、 公會任務 ", every: "day" as const, interval: 1, time: "20:00" }] }
     const draft = fromConfig(config, now)
     expect(draft.items[0]!.name).toBe(" 水道 、 旗幟 、 公會任務 ")
-    expect(toConfig(draft)).toEqual({ items: [{ name: "水道 、 旗幟 、 公會任務", every: "day", interval: 1, time: "00:00" }] })
+    expect(toConfig(draft)).toEqual({ items: [{ name: "水道 、 旗幟 、 公會任務", every: "day", interval: 1, time: "20:00" }] })
     expect(exportErrors(draft)).toEqual([])
   })
 
   it("匯出和預覽都用去掉空白的名稱", () => {
     const draft = draftOf([blankItem(now, { name: "每日任務 ", time: "22:00" })])
     expect(toConfig(draft)).toMatchObject({ items: [{ name: "每日任務" }] })
-    expect(upcomingBatches(draft, now)[0]!.reminders[0]).toMatchObject({ name: "每日任務" })
+    expect(upcomingTimeline(previewConfig(draft), now)[0]!.reminders[0]).toMatchObject({ name: "每日任務" })
   })
 
   it("只差在前後空白的兩個名稱算重複", () => {
@@ -313,7 +463,7 @@ describe("名稱前後的空白", () => {
 
 describe("身分組 ID", () => {
   const roleId = "111111111111111111"
-  const withRole = (role?: string): Draft => draftOf([blankItem(now, { name: "每日任務", time: "22:00" })], role === undefined ? {} : { role })
+  const withRole = (role?: string): Draft => draftOf([blankItem(now, { name: "每日任務", kind: "notice", time: "22:00" })], role === undefined ? {} : { role })
 
   it("匯入讀 role，匯出只在非空時寫、放在 webhook 後 items 前，匯入再匯出相等", () => {
     const config: ReminderConfig = {
@@ -341,12 +491,12 @@ describe("身分組 ID", () => {
     expect(exportErrors(withRole(roleId))).toEqual([])
   })
 
-  it("預覽的批次帶 role", () => {
-    expect(upcomingBatches(withRole(roleId), now)[0]!.reminders[0]).toMatchObject({ name: "每日任務", role: roleId })
+  it("預覽的通知帶 role", () => {
+    expect(upcomingTimeline(previewConfig(withRole(roleId)), now)[0]!.reminders[0]).toMatchObject({ name: "每日任務", role: roleId })
   })
 
-  it("身分組 ID 格式不對時，預覽的批次不帶 role", () => {
-    const reminder = upcomingBatches(withRole("123"), now)[0]!.reminders[0]!
+  it("身分組 ID 格式不對時，預覽的通知不帶 role", () => {
+    const reminder = upcomingTimeline(previewConfig(withRole("123")), now)[0]!.reminders[0]!
     expect(reminder).toMatchObject({ name: "每日任務" })
     expect(reminder.role).toBeUndefined()
   })
@@ -422,6 +572,71 @@ describe("Discord Webhook 網址", () => {
     } finally {
       vi.unstubAllGlobals()
     }
+  })
+})
+
+describe("瀏覽器裡存的草稿", () => {
+  const v1Item = (id: string, name: string, time: string) => ({
+    id,
+    name,
+    every: "week",
+    interval: "1",
+    time,
+    weekday: "wed",
+    day: 1,
+    startDate: "2026-12-01",
+    startMonth: "2026-12",
+    startSet: false,
+    hasEnd: false,
+    end: "2026-12-31",
+  })
+  const v1Draft = {
+    source: { kind: "file", name: "reminders.json", edited: true },
+    items: [v1Item("a", "週王", "00:00"), v1Item("b", "賣結晶石", "20:00")],
+    events: [],
+  }
+  const withStore = (run: (store: Map<string, string>) => void) => {
+    const store = new Map<string, string>()
+    vi.stubGlobal("localStorage", { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) })
+    try {
+      run(store)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  }
+
+  it("改版前存的草稿：都變成待辦，00:00 當成沒有時間，再提醒時段是空的", () => {
+    withStore((store) => {
+      store.set("windows-discord-reminders:draft:v1", JSON.stringify(v1Draft))
+      expect(loadDraft()).toEqual({
+        ...v1Draft,
+        remind: [],
+        items: [
+          { ...v1Draft.items[0], kind: "task", time: "" },
+          { ...v1Draft.items[1], kind: "task", time: "20:00" },
+        ],
+      })
+    })
+  })
+
+  it("新版草稿存了再讀一樣，包括 00:00 的通知和再提醒時段", () => {
+    withStore(() => {
+      const draft = draftOf([{ ...blankItem(now, { name: "通知", kind: "notice", time: "00:00" }), id: "n" }], { remind: ["20:00"] })
+      expect(saveDraft(draft)).toBe(true)
+      expect(loadDraft()).toEqual(draft)
+    })
+  })
+
+  it("kind 或 remind 壞掉的草稿不載入", () => {
+    withStore((store) => {
+      const good = draftOf([{ ...blankItem(now, { name: "x" }), id: "x" }])
+      store.set("windows-discord-reminders:draft:v1", JSON.stringify({ ...good, items: [{ ...good.items[0], kind: "event" }] }))
+      expect(loadDraft()).toBeNull()
+      for (const remind of ["20:00", [20]]) {
+        store.set("windows-discord-reminders:draft:v1", JSON.stringify({ ...good, remind }))
+        expect(loadDraft()).toBeNull()
+      }
+    })
   })
 })
 
@@ -569,6 +784,7 @@ describe("活動", () => {
         source: old.source,
         webhook: old.webhook,
         role: "111111111111111111",
+        remind: [],
         items: [a, b],
         events: [ev()],
       })
@@ -579,17 +795,17 @@ describe("活動", () => {
     }
   })
 
-  it("upcomingBatches：活動排第一並帶之後的日期；有錯的活動不進預覽", () => {
+  it("活動跟通知一起發並帶之後的日期，不進待辦的投票；有錯的活動不進預覽", () => {
     const tomorrow = formatDate(now.day + 1)
     const good = ev({ dates: [{ id: "r1", date: tomorrow, note: "內容" }] })
-    const batch = upcomingBatches(listOf([good]), now)[0]!
-    expect(batch.time).toBe("00:00")
-    expect(batch.reminders.map((r) => [r.name, r.dates])).toEqual([
-      ["週日活動", [{ date: tomorrow, note: "內容" }]],
-      ["每日任務", undefined],
+    const batches = upcomingDue(previewConfig(listOf([good])), now, 2)
+    expect(batches.map((b) => [formatDate(b.day), b.time, b.kind, b.reminders.map((r) => [r.name, r.dates])])).toEqual([
+      [formatDate(now.day), "00:00", "tasks", [["每日任務", undefined]]],
+      [tomorrow, "00:00", "tasks", [["每日任務", undefined]]],
+      [tomorrow, "00:00", "notices", [["週日活動", [{ date: tomorrow, note: "內容" }]]]],
     ])
     const bad = ev({ name: "", dates: [{ id: "r1", date: tomorrow, note: "內容" }] })
-    expect(upcomingBatches(listOf([bad]), now)[0]!.reminders.map((r) => r.name)).toEqual(["每日任務"])
+    expect(upcomingDue(previewConfig(listOf([bad])), now, 2).map((b) => b.kind)).toEqual(["tasks", "tasks"])
   })
 
   it("exportErrors：活動 time 壞掉", () => {
@@ -679,25 +895,30 @@ describe("清單分段排序", () => {
       ["週三", ["週王", "水道, 旗幟, 公會任務", "活動懸賞金硬幣商店方塊", "賣結晶石", "師徒商店", "每周 3000 隻", "用完氣息"]],
       ["週五", ["兔兔樂園開始"]],
       ["週日", ["兔兔樂園今晚結算"]],
-      ["每月", ["黑魔法師", "里程早上0900過期", "本月Happy Day最後一天", "Happy Day商店最後一天", "花完GamaPlay 簽到幣"]],
+      ["每月最後一天", ["黑魔法師", "里程早上0900過期", "本月Happy Day最後一天", "Happy Day商店最後一天", "花完GamaPlay 簽到幣"]],
     ])
   })
 
-  it("每月先比日期再比時間，最後一天排在 31 號後面", () => {
+  it("每月依日期分組，最後一天排在 31 號後面", () => {
     const items = [
       item("最後一天早上", { every: "month", day: "last", time: "08:00" }),
       item("31 號晚上", { every: "month", day: 31, time: "23:00" }),
       item("1 號晚上", { every: "month", day: 1, time: "22:00" }),
       item("15 號", { every: "month", day: 15, time: "00:00" }),
     ]
-    expect(names(layoutItems(items, null))).toEqual([["每月", ["1 號晚上", "15 號", "31 號晚上", "最後一天早上"]]])
+    expect(names(layoutItems(items, null))).toEqual([
+      ["每月 1 號", ["1 號晚上"]],
+      ["每月 15 號", ["15 號"]],
+      ["每月 31 號", ["31 號晚上"]],
+      ["每月最後一天", ["最後一天早上"]],
+    ])
   })
 
   it("凍結後改了星期幾也留在原位；收起來（不凍結）才歸位", () => {
     const frozen = freezeLayout(userItems)
     const moved = userItems.map((i) => (i.name === "幸運箱重置" ? { ...i, weekday: "sat" as const } : i))
     expect(names(layoutItems(moved, frozen))[1]).toEqual(["週二", ["幸運箱重置"]])
-    expect(names(layoutItems(moved, null)).map(([label]) => label)).toEqual(["每天", "週三", "週五", "週六", "週日", "每月"])
+    expect(names(layoutItems(moved, null)).map(([label]) => label)).toEqual(["每天", "週三", "週五", "週六", "週日", "每月最後一天"])
   })
 
   it("新增的提醒凍結在最上面、沒有段落標題；刪掉的提醒不再出現，空的段落拿掉", () => {
