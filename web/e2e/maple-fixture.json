@@ -1,25 +1,23 @@
 {
+  "remind": ["20:00"],
   "items": [
     {
       "name": "週王",
       "every": "week",
       "interval": 1,
-      "weekday": "wed",
-      "time": "00:00"
+      "weekday": "wed"
     },
     {
       "name": "水道 、 旗幟 、 公會任務",
       "every": "week",
       "interval": 1,
-      "weekday": "wed",
-      "time": "00:00"
+      "weekday": "wed"
     },
     {
       "name": "黑魔法師",
       "every": "month",
       "interval": 1,
-      "day": "last",
-      "time": "00:00"
+      "day": "last"
     },
     {
       "name": "賣結晶石",
@@ -60,8 +58,7 @@
       "name": "里程過期",
       "every": "month",
       "interval": 1,
-      "day": "last",
-      "time": "00:00"
+      "day": "last"
     },
     {
       "name": "每日任務",
@@ -71,6 +68,7 @@
     },
     {
       "name": "兔兔樂園開始",
+      "kind": "notice",
       "every": "week",
       "interval": 2,
       "weekday": "fri",
@@ -82,7 +80,6 @@
       "every": "week",
       "interval": 2,
       "weekday": "sun",
-      "time": "00:00",
       "start": "2026-12-06"
     }
   ],

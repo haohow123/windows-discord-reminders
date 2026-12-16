@@ -272,11 +272,9 @@
   ]
  },
  {
-  "label": "item missing time",
+  "label": "task without time",
   "json": "{\"items\":[{\"name\":\"n\",\"every\":\"day\"}]}",
-  "errors": [
-   "第 1 項：time 必填"
-  ]
+  "errors": []
  },
  {
   "label": "time out of range",
@@ -677,7 +675,6 @@
    "設定檔：role 必須是 Discord 身分組 ID（17 到 20 位數字）",
    "第 1 項：name 必填",
    "第 1 項：every 必填",
-   "第 1 項：time 必填",
    "第 1 個活動：name 必填",
    "第 1 個活動：time 必填",
    "第 1 個活動：dates 必填"
@@ -685,7 +682,7 @@
  },
  {
   "label": "item name 50 chars ok",
-  "json": "{\"items\":[{\"name\":\"楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓\",\"every\":\"day\",\"time\":\"09:00\"}]}",
+  "json": "{\"items\":[{\"name\":\"楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓\",\"every\":\"day\",\"time\":\"00:00\"}]}",
   "errors": []
  },
  {
@@ -718,5 +715,91 @@
   "errors": [
    "第 1 個活動：2026-12-13 的內容不可超過 500 個字"
   ]
+ },
+ {
+  "label": "notice without time",
+  "json": "{\"items\":[{\"name\":\"n\",\"every\":\"day\",\"kind\":\"notice\"}]}",
+  "errors": [
+   "第 1 項：time 必填（kind=notice）"
+  ]
+ },
+ {
+  "label": "kind task is not allowed",
+  "json": "{\"items\":[{\"name\":\"n\",\"every\":\"day\",\"kind\":\"task\"}]}",
+  "errors": [
+   "第 1 項：kind 只能是 \"notice\""
+  ]
+ },
+ {
+  "label": "task with 47 chars and time",
+  "json": "{\"items\":[{\"name\":\"楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓\",\"every\":\"day\",\"time\":\"18:00\"}]}",
+  "errors": [
+   "第 1 項：name 不可超過 46 個字（有 time 的待辦）"
+  ]
+ },
+ {
+  "label": "task with 47 chars and time 00:00",
+  "json": "{\"items\":[{\"name\":\"楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓\",\"every\":\"day\",\"time\":\"00:00\"}]}",
+  "errors": []
+ },
+ {
+  "label": "task with 47 chars without time",
+  "json": "{\"items\":[{\"name\":\"楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓\",\"every\":\"day\"}]}",
+  "errors": []
+ },
+ {
+  "label": "notice with 47 chars and time",
+  "json": "{\"items\":[{\"name\":\"楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓\",\"every\":\"day\",\"kind\":\"notice\",\"time\":\"18:00\"}]}",
+  "errors": []
+ },
+ {
+  "label": "remind is not an array",
+  "json": "{\"remind\":\"20:00\",\"items\":[]}",
+  "errors": [
+   "設定檔：remind 必須是陣列"
+  ]
+ },
+ {
+  "label": "remind bad format",
+  "json": "{\"remind\":[\"20:00\",\"8:00\"],\"items\":[]}",
+  "errors": [
+   "設定檔：remind 第 2 個時間格式必須是 HH:mm（24 小時制）"
+  ]
+ },
+ {
+  "label": "remind has 00:00",
+  "json": "{\"remind\":[\"00:00\"],\"items\":[]}",
+  "errors": [
+   "設定檔：remind 不可包含 00:00（00:00 發投票）"
+  ]
+ },
+ {
+  "label": "remind duplicate",
+  "json": "{\"remind\":[\"20:00\",\"23:00\",\"20:00\"],\"items\":[]}",
+  "errors": [
+   "設定檔：remind 的 HH:mm 重複"
+  ]
+ },
+ {
+  "label": "remind empty",
+  "json": "{\"remind\":[],\"items\":[]}",
+  "errors": []
+ },
+ {
+  "label": "old style config",
+  "json": "{\"items\":[{\"name\":\"n\",\"every\":\"day\",\"time\":\"22:00\"},{\"name\":\"m\",\"every\":\"week\",\"weekday\":\"wed\",\"time\":\"00:00\"}]}",
+  "errors": []
+ },
+ {
+  "label": "remind triple duplicate",
+  "json": "{\"remind\":[\"20:00\",\"20:00\",\"20:00\"],\"items\":[]}",
+  "errors": [
+   "設定檔：remind 的 HH:mm 重複"
+  ]
+ },
+ {
+  "label": "task with 46 chars and time",
+  "json": "{\"items\":[{\"name\":\"楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓\",\"every\":\"day\",\"time\":\"18:00\"}]}",
+  "errors": []
  }
 ]

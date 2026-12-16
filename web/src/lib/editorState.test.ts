@@ -6,7 +6,7 @@ import { parseDate } from "./reminders"
 const now = { day: parseDate("2026-12-01")!, time: "21:30" }
 const item = (id: string, name: string) => ({ ...blankItem(now, { name }), id })
 const start = (items: DraftItem[] = [item("a", "每日任務")], events: DraftEvent[] = []): EditorState => ({
-  draft: { source: { kind: "preset" }, items, events },
+  draft: { source: { kind: "preset" }, remind: [], items, events },
   selected: null,
 })
 const names = (s: EditorState) => s.draft.items.map((i) => i.name)
@@ -19,7 +19,7 @@ describe("editorReducer", () => {
   })
 
   it("replace 換掉整份資料、收起展開的列，不算修改", () => {
-    const next: Draft = { source: { kind: "paste" }, items: [], events: [] }
+    const next: Draft = { source: { kind: "paste" }, remind: [], items: [], events: [] }
     const s = editorReducer({ ...start(), selected: { itemId: "a" } }, { type: "replace", draft: next })
     expect(s.draft).toBe(next)
     expect(s.selected).toBeNull()
@@ -32,6 +32,12 @@ describe("editorReducer", () => {
     expect(s.draft).toMatchObject({ webhook: "https://example.test/x", role: "111111111111111111" })
     expect(s.draft.source.edited).toBe(true)
     expect(s.selected).toBe(selected)
+  })
+
+  it("changeRemind 換掉再提醒時段並標成已修改", () => {
+    const s = editorReducer(start(), { type: "changeRemind", remind: ["20:00", "08:00"] })
+    expect(s.draft.remind).toEqual(["20:00", "08:00"])
+    expect(s.draft.source.edited).toBe(true)
   })
 
   it("changeItem 只改指定的提醒", () => {

@@ -18,11 +18,13 @@ $webhookField = '"webhook":"http://127.0.0.1:9/",'
 $future = (Get-Date).AddDays(30).ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
 $yesterday = (Get-Date).AddDays(-1).ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
 $threeTimes = '{' + $webhookField + '"items":[' +
-    '{"name":"a","every":"day","time":"20:00"},' +
-    '{"name":"b","every":"day","time":"22:00"},' +
-    '{"name":"c","every":"day","time":"21:00","end":"' + $future + '"},' +
-    '{"name":"d","every":"day","time":"20:00"}]}'
-$onlyNine = '{' + $webhookField + '"items":[{"name":"only","every":"day","time":"09:00"}]}'
+    '{"name":"a","kind":"notice","every":"day","time":"20:00"},' +
+    '{"name":"b","kind":"notice","every":"day","time":"22:00"},' +
+    '{"name":"c","kind":"notice","every":"day","time":"21:00","end":"' + $future + '"},' +
+    '{"name":"d","kind":"notice","every":"day","time":"20:00"}]}'
+$onlyNine = '{' + $webhookField + '"items":[{"name":"only","kind":"notice","every":"day","time":"09:00"}]}'
+$pollItems = '{"name":"t1","every":"day"},{"name":"t2","every":"week","weekday":"mon","time":"18:00"}'
+$expiredItems = '{"name":"old1","every":"day","end":"' + $yesterday + '"},{"name":"old2","every":"day","time":"18:00","end":"' + $yesterday + '"}'
 
 function Get-TestTasks {
     try {
@@ -60,6 +62,118 @@ function New-Json([string]$Name, [string]$Content) {
 
 function Get-TaskNames { return @(Get-TestTasks | ForEach-Object { $_.TaskName } | Sort-Object) -join ',' }
 
+function Start-FakeDiscord([int]$GetStatus = 200) {
+    $probe = New-Object Net.Sockets.TcpListener ([Net.IPAddress]::Loopback), 0
+    $probe.Start()
+    $port = $probe.LocalEndpoint.Port
+    $probe.Stop()
+    $requests = Join-Path $tmp ('requests-' + [guid]::NewGuid().ToString('N') + '.log')
+    $job = Start-Job -ArgumentList $port, $GetStatus, $requests -ScriptBlock {
+        param($Port, $GetStatus, $RequestLog)
+        $utf8 = New-Object Text.UTF8Encoding $false
+        $listener = New-Object Net.Sockets.TcpListener ([Net.IPAddress]::Loopback), $Port
+        $listener.Start()
+        [IO.File]::WriteAllText($RequestLog, '', $utf8)
+        $messageId = 300
+        while ($true) {
+            if (-not $listener.Pending()) { Start-Sleep -Milliseconds 20; continue }
+            $client = $listener.AcceptTcpClient()
+            try {
+                $stream = $client.GetStream()
+                $stream.ReadTimeout = 5000
+                $head = New-Object Text.StringBuilder
+                while (-not $head.ToString().EndsWith("`r`n`r`n")) {
+                    $b = $stream.ReadByte()
+                    if ($b -lt 0) { break }
+                    $null = $head.Append([char]$b)
+                }
+                $text = $head.ToString()
+                if ($text -match '(?im)^Expect:\s*100-continue') {
+                    $go = [Text.Encoding]::ASCII.GetBytes("HTTP/1.1 100 Continue`r`n`r`n")
+                    $stream.Write($go, 0, $go.Length)
+                }
+                $length = if ($text -match '(?im)^Content-Length:\s*(\d+)') { [int]$Matches[1] } else { 0 }
+                $body = New-Object byte[] $length
+                $read = 0
+                while ($read -lt $length) {
+                    $n = $stream.Read($body, $read, $length - $read)
+                    if ($n -le 0) { break }
+                    $read += $n
+                }
+                $method, $path = @($text -split ' ')[0..1]
+                $entry = @{ method = $method; path = $path; body = $utf8.GetString($body, 0, $read) } | ConvertTo-Json -Compress
+                [IO.File]::AppendAllText($RequestLog, $entry + "`n", $utf8)
+                if ($method -eq 'GET') {
+                    $status = $GetStatus
+                    $reply = '{"guild_id":"100"}'
+                } else {
+                    $status = 200
+                    $reply = '{"id":"' + $messageId + '","channel_id":"200"}'
+                    $messageId++
+                }
+                $replyBytes = $utf8.GetBytes($reply)
+                $headBytes = [Text.Encoding]::ASCII.GetBytes("HTTP/1.1 $status Fake`r`nContent-Type: application/json`r`nContent-Length: $($replyBytes.Length)`r`nConnection: close`r`n`r`n")
+                $stream.Write($headBytes, 0, $headBytes.Length)
+                $stream.Write($replyBytes, 0, $replyBytes.Length)
+            } finally {
+                $client.Close()
+            }
+        }
+    }
+    $server = [pscustomobject]@{ Url = "http://127.0.0.1:$port/hook"; Job = $job; Requests = $requests }
+    $deadline = (Get-Date).AddSeconds(30)
+    while (-not (Test-Path -LiteralPath $requests)) {
+        if ((Get-Date) -gt $deadline -or $job.State -ne 'Running') {
+            Stop-FakeDiscord $server
+            throw "fake Discord did not start: $($job.State)"
+        }
+        Start-Sleep -Milliseconds 100
+    }
+    return $server
+}
+
+function Stop-FakeDiscord($Server) {
+    Stop-Job -Job $Server.Job
+    Remove-Job -Job $Server.Job -Force
+}
+
+function Get-FakeRequests($Server) {
+    $all = @(Get-Content -LiteralPath $Server.Requests -Encoding UTF8 | Where-Object { $_ } | ForEach-Object { $_ | ConvertFrom-Json })
+    [IO.File]::WriteAllText($Server.Requests, '', $utf8NoBom)
+    return $all
+}
+
+function Invoke-TimedSend([string]$Dir, [string]$Config, [string]$Time, [string]$Date) {
+    $cfg = Join-Path $Dir 'config.json'
+    [IO.File]::WriteAllText($cfg, $Config, $utf8NoBom)
+    $log = Join-Path $Dir 'reminders.log'
+    & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $scripts 'send.ps1') -Time $Time -Date $Date -NoFailureToast -ConfigPath $cfg -LogPath $log | Out-Null
+    $code = $LASTEXITCODE
+    $state = Join-Path $Dir 'reminders.state.json'
+    $result = [pscustomobject]@{
+        Code  = $code
+        Log   = $(if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log -Raw -Encoding UTF8 } else { '' })
+        State = $(if (Test-Path -LiteralPath $state) { [IO.File]::ReadAllText($state) })
+    }
+    foreach ($text in $result.Log, $result.State) {
+        foreach ($leak in '127.0.0.1', '/hook') { Assert-True (-not "$text".Contains($leak)) "webhook leaked into log or state: $text" }
+    }
+    return $result
+}
+
+function New-SendDir {
+    $dir = Join-Path $tmp ('send-' + [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $dir | Out-Null
+    return $dir
+}
+
+function Get-PollConfig([string]$Url) {
+    $tasks = @(1..13 | ForEach-Object { '{"name":"t' + $_ + '","every":"day"}' }) -join ','
+    return '{"webhook":"' + $Url + '","role":"123456789012345678","remind":["20:00"],"items":[' + $tasks + ',{"name":"n0","kind":"notice","every":"day","time":"00:00"}]}'
+}
+
+function Get-RequestLines($Requests) { return (@($Requests | ForEach-Object { "$($_.method) $($_.path)" }) -join ',') }
+
 try {
     Clear-TestFolder
     $three = New-Json 'three.json' $threeTimes
@@ -88,7 +202,7 @@ try {
     Test-Case 'all expired creates no tasks' {
         Clear-TestFolder
         Assert-Equal 0 (Invoke-Install -Config $three).Code
-        $exp = New-Json 'expired.json' ('{' + $webhookField + '"items":[{"name":"old","every":"day","time":"09:00","end":"' + $yesterday + '"}]}')
+        $exp = New-Json 'expired.json' ('{' + $webhookField + '"items":[{"name":"old","kind":"notice","every":"day","time":"09:00","end":"' + $yesterday + '"}]}')
         $r = Invoke-Install -Config $exp
         Assert-Equal 0 $r.Code
         Assert-Equal 0 @(Get-TestTasks).Count
@@ -117,12 +231,71 @@ try {
         $inv = [Globalization.CultureInfo]::InvariantCulture
         $past = $nowDt.AddMinutes(-1).ToString('HH:mm', $inv)
         $today = $nowDt.ToString('yyyy-MM-dd', $inv)
-        $cfg = New-Json 'today.json' ('{' + $webhookField + '"items":[{"name":"late","every":"day","time":"' + $past + '","end":"' + $today + '"},{"name":"daily","every":"day","time":"' + $past + '"}]}')
+        $cfg = New-Json 'today.json' ('{' + $webhookField + '"items":[{"name":"late","kind":"notice","every":"day","time":"' + $past + '","end":"' + $today + '"},{"name":"daily","kind":"notice","every":"day","time":"' + $past + '"}]}')
         $r = Invoke-Install -Config $cfg -DryRun
         Assert-Equal 0 $r.Code
         Assert-Match '(?m)^late  已過期' $r.Output
         $tomorrow = $nowDt.AddDays(1).ToString('yyyy-MM-dd', $inv)
         Assert-Match "(?m)^daily .*下次：$tomorrow" $r.Output
+    }
+
+    Test-Case '有任務時建立 00-00、提醒時間和通知時間，只有 00-00 補跑' {
+        Clear-TestFolder
+        $cfg = New-Json 'poll.json' ('{' + $webhookField + '"items":[' + $pollItems + ',{"name":"n","kind":"notice","every":"day","time":"18:00"}],"remind":["20:00","23:00"]}')
+        $r = Invoke-Install -Config $cfg
+        Assert-Equal 0 $r.Code
+        Assert-Equal '00-00,18-00,20-00,23-00' (Get-TaskNames)
+        foreach ($t in Get-TestTasks) {
+            Assert-Equal ($t.TaskName -eq '00-00') ([bool]$t.Settings.StartWhenAvailable)
+        }
+    }
+
+    Test-Case '任務都過期時不建立 00-00 和提醒時間' {
+        Clear-TestFolder
+        $cfg = New-Json 'pollold.json' ('{' + $webhookField + '"items":[' + $expiredItems + ',{"name":"n","kind":"notice","every":"day","time":"18:00"}],"remind":["20:00"]}')
+        $r = Invoke-Install -Config $cfg
+        Assert-Equal 0 $r.Code
+        Assert-Equal '18-00' (Get-TaskNames)
+        Assert-Match '(?m)^old1  已過期' $r.Output
+    }
+
+    Test-Case '今天結束且沒有時間的任務仍會建立 00-00' {
+        Clear-TestFolder
+        $today = (Get-Date).ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
+        $cfg = New-Json 'polltoday.json' ('{' + $webhookField + '"items":[{"name":"t","every":"day","end":"' + $today + '"}]}')
+        $r = Invoke-Install -Config $cfg
+        Assert-Equal 0 $r.Code
+        Assert-Equal '00-00' (Get-TaskNames)
+    }
+
+    Test-Case '提醒時間和通知時間相同時只建立一個排程' {
+        Clear-TestFolder
+        $cfg = New-Json 'pollshared.json' ('{' + $webhookField + '"items":[{"name":"t","every":"day"},{"name":"n","kind":"notice","every":"day","time":"20:00"}],"remind":["20:00"]}')
+        $r = Invoke-Install -Config $cfg
+        Assert-Equal 0 $r.Code
+        Assert-Equal '00-00,20-00' (Get-TaskNames)
+    }
+
+    Test-Case '舊格式設定（全部有 time、沒有 kind）只建立 00-00' {
+        Clear-TestFolder
+        $cfg = New-Json 'oldstyle.json' ('{' + $webhookField + '"items":[{"name":"a","every":"day","time":"20:00"},{"name":"b","every":"day","time":"00:00"}]}')
+        $r = Invoke-Install -Config $cfg
+        Assert-Equal 0 $r.Code
+        Assert-Equal '00-00' (Get-TaskNames)
+    }
+
+    Test-Case '-DryRun -Json 的每筆 preview 都有 kind' {
+        $cfg = New-Json 'pollprev.json' ('{' + $webhookField + '"items":[' + $pollItems + ',{"name":"n","kind":"notice","every":"day","time":"18:00"}],"remind":["20:00"]}')
+        $saved = [Console]::OutputEncoding
+        [Console]::OutputEncoding = $utf8NoBom
+        try { $out = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $install -Json -DryRun -ConfigPath $cfg -TaskFolder $testFolder -SnapshotPath $snapFile -LogPath $logFile) }
+        finally { [Console]::OutputEncoding = $saved }
+        Assert-Equal 1 $out.Count
+        $preview = @(($out[0] | ConvertFrom-Json).preview)
+        Assert-True ($preview.Count -gt 0) 'no preview'
+        Assert-Equal 0 @($preview | Where-Object { $_.kind -ne 'tasks' -and $_.kind -ne 'notices' }).Count
+        Assert-True (@($preview | Where-Object { $_.kind -eq 'tasks' -and $_.time -eq '00:00' }).Count -gt 0) 'no tasks entry'
+        Assert-True (@($preview | Where-Object { $_.kind -eq 'notices' -and $_.time -eq '18:00' }).Count -gt 0) 'no notices entry'
     }
 
     Test-Case 'events add their times' {
@@ -303,14 +476,109 @@ try {
         Assert-Equal 0 $LASTEXITCODE
     }
 
+    Test-Case '00:00 發投票、記下第一則的連結，同一天再跑不重發；再提醒附上連結' {
+        $server = Start-FakeDiscord
+        try {
+            $dir = New-SendDir
+            $config = Get-PollConfig $server.Url
+            $r = Invoke-TimedSend $dir $config '00:00' '2027-03-31'
+            Assert-Equal 0 $r.Code
+            $req = Get-FakeRequests $server
+            Assert-Equal 'POST /hook?wait=true,GET /hook,POST /hook?wait=true,POST /hook' (Get-RequestLines $req)
+            $first = $req[0].body | ConvertFrom-Json
+            $second = $req[2].body | ConvertFrom-Json
+            Assert-Equal '<@&123456789012345678>' $first.content
+            Assert-Equal '123456789012345678' (@($first.allowed_mentions.roles) -join ',')
+            Assert-Equal '3/31（三）今日待辦（1/2）' $first.poll.question.text
+            Assert-Equal 10 @($first.poll.answers).Count
+            Assert-Equal $true $first.poll.allow_multiselect
+            Assert-Equal 24 $first.poll.duration
+            Assert-True (@($second.PSObject.Properties.Name) -notcontains 'content') "second poll tagged: $($req[2].body)"
+            Assert-Equal 0 @($second.allowed_mentions.roles).Count
+            Assert-Equal '3/31（三）今日待辦（2/2）' $second.poll.question.text
+            Assert-Equal 't11,t12,t13' (@($second.poll.answers | ForEach-Object { $_.poll_media.text }) -join ',')
+            Assert-Equal "<@&123456789012345678>`n1. n0" ($req[3].body | ConvertFrom-Json).content
+            Assert-Equal '{"date":"2027-03-31","link":"https://discord.com/channels/100/200/300"}' $r.State
+
+            $r = Invoke-TimedSend $dir $config '00:00' '2027-03-31'
+            Assert-Equal 0 $r.Code
+            Assert-Equal 'POST /hook' (Get-RequestLines (Get-FakeRequests $server))
+            Assert-Match 'INFO 今天的投票已經發過' $r.Log
+
+            $r = Invoke-TimedSend $dir $config '20:00' '2027-03-31'
+            Assert-Equal 0 $r.Code
+            $req = Get-FakeRequests $server
+            Assert-Equal 'POST /hook' (Get-RequestLines $req)
+            Assert-Equal "<@&123456789012345678>`n今天的事做完了嗎？`nhttps://discord.com/channels/100/200/300" ($req[0].body | ConvertFrom-Json).content
+        } finally {
+            Stop-FakeDiscord $server
+        }
+    }
+
+    Test-Case '狀態檔是昨天的、寫一半或被改過時，再提醒照發但不附連結' {
+        $server = Start-FakeDiscord
+        try {
+            $dir = New-SendDir
+            $config = Get-PollConfig $server.Url
+            $states = '{"date":"2027-03-30","link":"https://discord.com/channels/100/200/300"}',
+                '{"date":"2027-03-31","li',
+                '{"date":"2027-03-31","link":"https://evil.example/x"}'
+            foreach ($state in $states) {
+                [IO.File]::WriteAllText((Join-Path $dir 'reminders.state.json'), $state, $utf8NoBom)
+                $r = Invoke-TimedSend $dir $config '20:00' '2027-03-31'
+                Assert-Equal 0 $r.Code
+                $req = Get-FakeRequests $server
+                Assert-Equal 'POST /hook' (Get-RequestLines $req)
+                Assert-Equal "<@&123456789012345678>`n今天的事做完了嗎？" ($req[0].body | ConvertFrom-Json).content
+            }
+        } finally {
+            Stop-FakeDiscord $server
+        }
+    }
+
+    Test-Case '讀不到 guild 時投票仍算發出，不寫狀態檔，再提醒不附連結' {
+        $server = Start-FakeDiscord -GetStatus 500
+        try {
+            $dir = New-SendDir
+            $config = Get-PollConfig $server.Url
+            $r = Invoke-TimedSend $dir $config '00:00' '2027-03-31'
+            Assert-Equal 0 $r.Code
+            Assert-Equal 'POST /hook?wait=true,GET /hook,POST /hook?wait=true,POST /hook' (Get-RequestLines (Get-FakeRequests $server))
+            Assert-True ($null -eq $r.State) "state written: $($r.State)"
+            Assert-Match 'ERROR 投票連結沒有存下來' $r.Log
+            Assert-True (-not $r.Log.Contains('發送失敗')) "log: $($r.Log)"
+
+            $r = Invoke-TimedSend $dir $config '20:00' '2027-03-31'
+            Assert-Equal 0 $r.Code
+            Assert-Equal "<@&123456789012345678>`n今天的事做完了嗎？" (@(Get-FakeRequests $server)[0].body | ConvertFrom-Json).content
+        } finally {
+            Stop-FakeDiscord $server
+        }
+    }
+
+    Test-Case '當天沒有待辦時，再提醒時段不發任何訊息' {
+        $server = Start-FakeDiscord
+        try {
+            $dir = New-SendDir
+            $config = '{"webhook":"' + $server.Url + '","remind":["20:00"],"items":[{"name":"m","every":"month","day":1}]}'
+            foreach ($t in '00:00', '20:00') {
+                $r = Invoke-TimedSend $dir $config $t '2027-03-31'
+                Assert-Equal 0 $r.Code
+                Assert-Equal 0 @(Get-FakeRequests $server).Count
+                Assert-Equal '' $r.Log
+            }
+        } finally {
+            Stop-FakeDiscord $server
+        }
+    }
+
     Test-Case 'task runs send.ps1' {
         Clear-TestFolder
         if (Test-Path -LiteralPath $logFile) { Remove-Item -LiteralPath $logFile -Force }
         $hhmm = (Get-Date).AddMinutes(2).ToString('HH:mm', [Globalization.CultureInfo]::InvariantCulture)
-        $runJson = '{' + $webhookField + '"items":[{"name":"run item","every":"day","time":"' + $hhmm + '"}]}'
+        $runJson = '{' + $webhookField + '"items":[{"name":"run item","kind":"notice","every":"day","time":"' + $hhmm + '"}]}'
         $cfg = New-Json 'run.json' $runJson
         Assert-Equal 0 (Invoke-Install -Config $cfg).Code
-        # 弄壞原本的 json，確認排程讀的是快照
         [IO.File]::WriteAllText($cfg, '{', $utf8NoBom)
         $task = @(Get-TestTasks)[0]
         $taskArgs = $task.Actions[0].Arguments

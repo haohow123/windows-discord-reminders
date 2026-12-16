@@ -17,9 +17,19 @@ function Hide-Url {
     return ([string]$Text -replace 'https?://\S+', '<網址>')
 }
 
+function Get-TaskAfter {
+    param([Parameter(Mandatory)]$Item)
+    $props = @($Item.PSObject.Properties | ForEach-Object { $_.Name })
+    if ($props -contains 'kind') { return $null }
+    if ($props -notcontains 'time') { return $null }
+    $time = $Item.time
+    if ($time -isnot [string] -or $time -cnotmatch '^([01][0-9]|2[0-3]):[0-5][0-9]\z' -or $time -ceq '00:00') { return $null }
+    return $time
+}
+
 function Test-ReminderItem {
     param([Parameter(Mandatory)]$Item, [Parameter(Mandatory)][string]$Prefix, [Parameter(Mandatory)]$Errors)
-    $allowed = 'name', 'every', 'interval', 'time', 'weekday', 'day', 'start', 'end'
+    $allowed = 'name', 'every', 'interval', 'time', 'weekday', 'day', 'start', 'end', 'kind'
     $weekdays = 'mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'
     $inv = [Globalization.CultureInfo]::InvariantCulture
     $none = [Globalization.DateTimeStyles]::None
@@ -37,6 +47,8 @@ function Test-ReminderItem {
         $Errors.Add("${Prefix}：name 不可包含控制字元（換行、tab 等）")
     } elseif ($Item.name.Length -gt 50) {
         $Errors.Add("${Prefix}：name 不可超過 50 個字")
+    } elseif ($Item.name.Length -gt 46 -and $null -ne (Get-TaskAfter -Item $Item)) {
+        $Errors.Add("${Prefix}：name 不可超過 46 個字（有 time 的待辦）")
     }
 
     $every = $null
@@ -48,8 +60,17 @@ function Test-ReminderItem {
         $every = $Item.every
     }
 
+    $isNotice = $false
+    if ($props -contains 'kind') {
+        if ($Item.kind -is [string] -and $Item.kind -ceq 'notice') {
+            $isNotice = $true
+        } else {
+            $Errors.Add("${Prefix}：kind 只能是 `"notice`"")
+        }
+    }
+
     if ($props -notcontains 'time') {
-        $Errors.Add("${Prefix}：time 必填")
+        if ($isNotice) { $Errors.Add("${Prefix}：time 必填（kind=notice）") }
     } elseif ($Item.time -isnot [string] -or $Item.time -cnotmatch '^([01][0-9]|2[0-3]):[0-5][0-9]\z') {
         $Errors.Add("${Prefix}：time 格式必須是 HH:mm（24 小時制）")
     }
@@ -197,7 +218,7 @@ function Test-ReminderConfig {
         return $errors.ToArray()
     }
     foreach ($p in $top) {
-        if ('webhook', 'role', 'items', 'events' -notcontains $p) { $errors.Add("設定檔：$p 不是允許的欄位") }
+        if ('webhook', 'role', 'remind', 'items', 'events' -notcontains $p) { $errors.Add("設定檔：$p 不是允許的欄位") }
     }
     if ($top -contains 'webhook' -and -not (Test-WebhookUrl $Config.webhook)) {
         $errors.Add('設定檔：webhook 必須是 Discord Webhook 網址（https://discord.com/api/webhooks/ 開頭）')
@@ -209,6 +230,26 @@ function Test-ReminderConfig {
             $errors.Add("設定檔：role 要加引號寫成字串，例如 `"111111111111111111`"（數字太大，不加引號會讀錯）")
         } elseif ($role -isnot [string] -or $role -cnotmatch '^[0-9]{17,20}\z') {
             $errors.Add('設定檔：role 必須是 Discord 身分組 ID（17 到 20 位數字）')
+        }
+    }
+
+    if ($top -contains 'remind') {
+        $remind = $Config.remind
+        if ($remind -isnot [array]) {
+            $errors.Add('設定檔：remind 必須是陣列')
+        } else {
+            $seenRemind = New-Object 'System.Collections.Generic.HashSet[string]'
+            $reportedRemind = New-Object 'System.Collections.Generic.HashSet[string]'
+            for ($r = 0; $r -lt $remind.Count; $r++) {
+                $t = $remind[$r]
+                if ($t -isnot [string] -or $t -cnotmatch '^([01][0-9]|2[0-3]):[0-5][0-9]\z') {
+                    $errors.Add("設定檔：remind 第 $($r + 1) 個時間格式必須是 HH:mm（24 小時制）")
+                } elseif ($t -ceq '00:00') {
+                    $errors.Add('設定檔：remind 不可包含 00:00（00:00 發投票）')
+                } elseif (-not $seenRemind.Add($t)) {
+                    if ($reportedRemind.Add($t)) { $errors.Add('設定檔：remind 的 HH:mm 重複') }
+                }
+            }
         }
     }
 
@@ -348,26 +389,121 @@ function Get-DueReminders {
     }
     foreach ($every in 'day', 'week', 'month') {
         foreach ($item in @($Config.items)) {
-            if ($item.every -ceq $every -and $item.time -ceq $Time -and (Test-ReminderDue -Item $item -Date $Date)) {
+            if ($item.kind -ceq 'notice' -and $item.every -ceq $every -and $item.time -ceq $Time -and (Test-ReminderDue -Item $item -Date $Date)) {
                 [pscustomobject]@{ Name = $item.name; Role = $Config.role; Dates = $null }
             }
         }
     }
 }
 
+function Get-DueTasks {
+    param([Parameter(Mandatory)]$Config, [Parameter(Mandatory)][datetime]$Date)
+    $keys = New-Object System.Collections.Generic.List[string]
+    $tasks = New-Object System.Collections.Generic.List[object]
+    foreach ($every in 'day', 'week', 'month') {
+        foreach ($item in @($Config.items)) {
+            if ($item.kind -cne 'notice' -and $item.every -ceq $every -and (Test-ReminderDue -Item $item -Date $Date)) {
+                $after = Get-TaskAfter -Item $item
+                $keys.Add(('{0}|{1:D6}' -f $(if ($after) { $after } else { '00:00' }), $tasks.Count))
+                $tasks.Add([pscustomobject]@{ Name = [string]$item.name; After = $after })
+            }
+        }
+    }
+    $keyArray = $keys.ToArray()
+    [Array]::Sort($keyArray, [StringComparer]::Ordinal)
+    foreach ($key in $keyArray) { $tasks[[int]$key.Substring($key.Length - 6)] }
+}
+
+function Format-PollOption {
+    param([Parameter(Mandatory)]$Task)
+    if ($Task.After) { return "$($Task.Name)（$($Task.After) 後）" }
+    return [string]$Task.Name
+}
+
+function Format-PollTitle {
+    param([Parameter(Mandatory)][datetime]$Date)
+    return '{0}/{1}（{2}）今日待辦' -f $Date.Month, $Date.Day, '日一二三四五六'[[int]$Date.DayOfWeek]
+}
+
+function New-PollMessages {
+    param([Parameter(Mandatory)][object[]]$Tasks, [Parameter(Mandatory)][datetime]$Date, [AllowNull()][AllowEmptyCollection()][string[]]$Roles = @())
+    $title = Format-PollTitle -Date $Date
+    $options = @($Tasks | ForEach-Object { Format-PollOption -Task $_ })
+    $count = [int][math]::Ceiling($options.Count / 10)
+    for ($i = 0; $i -lt $count; $i++) {
+        $last = [math]::Min(($i + 1) * 10, $options.Count) - 1
+        [pscustomobject]@{
+            Title   = $(if ($count -gt 1) { "$title（$($i + 1)/$count）" } else { $title })
+            Options = @($options[($i * 10)..$last])
+            Roles   = @(if ($i -eq 0) { @($Roles) | Where-Object { $_ } })
+        }
+    }
+}
+
+function New-DiscordPollPayload {
+    param([Parameter(Mandatory)][string]$Title, [Parameter(Mandatory)][string[]]$Options, [AllowNull()][AllowEmptyCollection()][string[]]$Roles = @())
+    $roleIds = @(@($Roles) | Where-Object { $_ })
+    $payload = @{
+        allowed_mentions = @{ parse = @(); roles = $roleIds }
+        poll             = @{ question = @{ text = $Title }; answers = @($Options | ForEach-Object { @{ poll_media = @{ text = $_ } } }); duration = 24; allow_multiselect = $true }
+    }
+    if ($roleIds.Count -gt 0) { $payload.content = Format-RoleTags -Roles $roleIds }
+    $json = $payload | ConvertTo-Json -Compress -Depth 6
+    return ,(New-Object System.Text.UTF8Encoding $false).GetBytes($json)
+}
+
+function Format-PollLink {
+    param([AllowNull()]$GuildId, [AllowNull()]$ChannelId, [AllowNull()]$MessageId)
+    foreach ($id in $GuildId, $ChannelId, $MessageId) {
+        if ($id -isnot [string] -or $id -cnotmatch '^[0-9]+\z') { return $null }
+    }
+    return "https://discord.com/channels/$GuildId/$ChannelId/$MessageId"
+}
+
+function Get-PollStatePath {
+    param([Parameter(Mandatory)][string]$LogPath)
+    return [IO.Path]::Combine([IO.Path]::GetDirectoryName($LogPath), 'reminders.state.json')
+}
+
+function Read-PollLink {
+    param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][datetime]$Date)
+    try { $state = [IO.File]::ReadAllText($Path) | ConvertFrom-Json } catch { return $null }
+    if ($state -isnot [System.Management.Automation.PSCustomObject]) { return $null }
+    if ($state.date -isnot [string] -or $state.date -cne $Date.ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)) { return $null }
+    if ($state.link -isnot [string] -or $state.link -cnotmatch '^https://discord\.com/channels/[0-9]+/[0-9]+/[0-9]+\z') { return $null }
+    return $state.link
+}
+
+function Write-PollState {
+    param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][datetime]$Date, [Parameter(Mandatory)][string]$Link)
+    $json = [ordered]@{ date = $Date.ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture); link = $Link } | ConvertTo-Json -Compress
+    $tmp = "$Path.tmp"
+    try {
+        [IO.File]::WriteAllText($tmp, $json, (New-Object System.Text.UTF8Encoding $false))
+        Move-Item -LiteralPath $tmp -Destination $Path -Force -ErrorAction Stop
+    } catch {
+        Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
+        throw
+    }
+}
+
 function Get-UpcomingReminders {
     param([Parameter(Mandatory)]$Config, [Parameter(Mandatory)][datetime]$Now, [int]$Days = 7)
     $inv = [Globalization.CultureInfo]::InvariantCulture
-    $times = [string[]]@(@($Config.items) | ForEach-Object { [string]$_.time } | Select-Object -Unique)
+    $times = [string[]]@(@($Config.items) | Where-Object { $_.kind -ceq 'notice' } | ForEach-Object { [string]$_.time } | Select-Object -Unique)
     [Array]::Sort($times, [StringComparer]::Ordinal)
     $nowTime = $Now.ToString('HH:mm', $inv)
     for ($i = 0; $i -lt $Days; $i++) {
         $day = $Now.Date.AddDays($i)
+        $tasks = @(Get-DueTasks -Config $Config -Date $day)
+        if ($tasks.Count -gt 0) {
+            [pscustomobject]@{ Date = $day.ToString('yyyy-MM-dd', $inv); Time = '00:00'; Kind = 'tasks'; Names = @($tasks | ForEach-Object { Format-PollOption -Task $_ }) }
+        }
         foreach ($time in $times) {
             if ($i -eq 0 -and [string]::CompareOrdinal($time, $nowTime) -le 0) { continue }
             $due = @(Get-DueReminders -Config $Config -Date $day -Time $time | Where-Object { $null -eq $_.Dates })
             if ($due.Count -gt 0) {
-                [pscustomobject]@{ Date = $day.ToString('yyyy-MM-dd', $inv); Time = $time; Names = @($due | ForEach-Object { [string]$_.Name }) }
+                [pscustomobject]@{ Date = $day.ToString('yyyy-MM-dd', $inv); Time = $time; Kind = 'notices'; Names = @($due | ForEach-Object { [string]$_.Name }) }
             }
         }
     }
@@ -472,17 +608,19 @@ function Format-ReminderSchedule {
     $interval = 1
     if ($Item.interval -is [int] -or $Item.interval -is [long]) { $interval = [int]$Item.interval }
     $text = ''
+    $after = Get-TaskAfter -Item $Item
+    $timeText = if ($Item.kind -ceq 'notice') { " $($Item.time)" } elseif ($after) { " $after 後" } else { '' }
     switch ($Item.every) {
         'day' {
-            $text = if ($interval -gt 1) { "每 $interval 天 $($Item.time)" } else { "每天 $($Item.time)" }
+            $text = if ($interval -gt 1) { "每 $interval 天$timeText" } else { "每天$timeText" }
         }
         'week' {
             $zh = @{ mon = '一'; tue = '二'; wed = '三'; thu = '四'; fri = '五'; sat = '六'; sun = '日' }
-            $text = if ($interval -gt 1) { "每 $interval 週的週$($zh[$Item.weekday]) $($Item.time)" } else { "每週$($zh[$Item.weekday]) $($Item.time)" }
+            $text = if ($interval -gt 1) { "每 $interval 週的週$($zh[$Item.weekday])$timeText" } else { "每週$($zh[$Item.weekday])$timeText" }
         }
         'month' {
             $dayText = if ($Item.day -eq 'last') { '最後一天' } else { "$($Item.day) 號" }
-            $text = if ($interval -gt 1) { "每 $interval 個月的$(if ($Item.day -eq 'last') { '' } else { ' ' })$dayText $($Item.time)" } else { "每月$(if ($Item.day -eq 'last') { '' } else { ' ' })$dayText $($Item.time)" }
+            $text = if ($interval -gt 1) { "每 $interval 個月的$(if ($Item.day -eq 'last') { '' } else { ' ' })$dayText$timeText" } else { "每月$(if ($Item.day -eq 'last') { '' } else { ' ' })$dayText$timeText" }
         }
     }
     $hasStart = [bool]$Item.start
@@ -503,6 +641,7 @@ function New-ReminderTaskXml {
     )
     $start = "2000-01-01T${Time}:00"
     $schedule = '<ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay>'
+    $catchUp = if ($Time -ceq '00:00') { 'true' } else { 'false' }
 
     $cmdArgs = "--headless powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$SendScript`" -Time `"$Time`""
     if ($ConfigPath) { $cmdArgs += " -ConfigPath `"$ConfigPath`"" }
@@ -531,7 +670,7 @@ function New-ReminderTaskXml {
     <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
     <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
     <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
-    <StartWhenAvailable>false</StartWhenAvailable>
+    <StartWhenAvailable>$catchUp</StartWhenAvailable>
     <ExecutionTimeLimit>PT5M</ExecutionTimeLimit>
     <Enabled>true</Enabled>
   </Settings>

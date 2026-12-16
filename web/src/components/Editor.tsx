@@ -10,6 +10,7 @@ import {
   WEEKDAY_LABEL,
   fieldErrors,
   hasErrors,
+  nameLimit,
   shortDate,
   startDatePatch,
   upcomingFor,
@@ -108,12 +109,47 @@ export function TimeSelect({ label, value, onChange }: { label: string; value: s
 
 const companionText = (o: Occurrence) => o.companions.map((c) => c.name).join("、")
 
+const KINDS = [
+  { value: "task", label: "待辦", hint: "放進每天 00:00 的投票，點一下就算做完。" },
+  { value: "notice", label: "通知", hint: "時間到另外發一則訊息，不進投票。" },
+] as const
+
+function KindField({ item, onChange }: { item: DraftItem; onChange: (patch: Partial<DraftItem>) => void }) {
+  const hint = KINDS.find((k) => k.value === item.kind)?.hint
+  return (
+    <fieldset className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+      <legend className="sr-only">類型</legend>
+      <div className="inline-flex gap-0.5 rounded-lg border border-rim-strong bg-slot p-0.5">
+        {KINDS.map((k) => (
+          <label
+            key={k.value}
+            className="cursor-pointer rounded-md px-3.5 py-1 text-sm font-medium text-dim transition-colors hover:text-foreground has-checked:bg-highlight has-checked:text-on-highlight has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring"
+          >
+            <input
+              type="radio"
+              name={`kind-${item.id}`}
+              value={k.value}
+              checked={item.kind === k.value}
+              onChange={() => onChange(k.value === "notice" ? { kind: "notice", time: item.time || "20:00" } : { kind: "task", time: "" })}
+              className="sr-only"
+            />
+            {k.label}
+          </label>
+        ))}
+      </div>
+      <p className="text-sm text-dim">{hint}</p>
+    </fieldset>
+  )
+}
+
 export function ItemEditor({ draft, item, now, onChange, onDelete, onDuplicate, focusName }: Props) {
   const errorsId = useId()
 
   const errors = fieldErrors(item, draft.items)
   const broken = hasErrors(errors)
   const occurrences = broken ? [] : upcomingFor(item, draft, now, 3)
+  const together =
+    item.kind === "notice" ? { with: "同一則訊息還會有：", alone: "這則訊息只有這一項" } : { with: "同一則投票還會有：", alone: "這天的投票只有這一項" }
 
   return (
     <section aria-label="編輯提醒" className="flex flex-col gap-4 rounded-lg border border-rim bg-page/60 p-4">
@@ -122,11 +158,14 @@ export function ItemEditor({ draft, item, now, onChange, onDelete, onDuplicate, 
         name="reminder-name"
         placeholder="例如 每週 BOSS…"
         value={item.name}
+        max={nameLimit(item)}
         onChange={(name) => onChange({ name })}
         invalid={Boolean(errors.name)}
         errorsId={errorsId}
         focus={focusName}
       />
+
+      <KindField item={item} onChange={onChange} />
 
       <div className="flex flex-wrap items-center gap-x-2 gap-y-2.5 text-lg">
         <span>每</span>
@@ -147,7 +186,7 @@ export function ItemEditor({ draft, item, now, onChange, onDelete, onDuplicate, 
         {item.every === "month" ? (
           <SlotSelect label="幾號" value={String(item.day)} items={DAY_ITEMS} onChange={(v) => onChange({ day: v === "last" ? "last" : Number(v) })} />
         ) : null}
-        <TimeSelect label="時間" value={item.time} onChange={(time) => onChange({ time })} />
+        {item.kind === "notice" ? <TimeSelect label="時間" value={item.time} onChange={(time) => onChange({ time })} /> : null}
       </div>
 
       {typeof item.day === "number" && item.day >= 29 && item.every === "month" ? (
@@ -179,6 +218,21 @@ export function ItemEditor({ draft, item, now, onChange, onDelete, onDuplicate, 
               />
             )}
             <span>開始算{Number(item.interval) > 1 ? `，之後每 ${item.interval} ${EVERY_LABEL[item.every]}一次` : ""}</span>
+          </div>
+        ) : null}
+
+        {item.kind === "task" ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="flex items-center gap-2">
+              <Checkbox checked={item.time !== ""} onCheckedChange={(checked) => onChange({ time: checked ? "18:00" : "" })} />
+              幾點後才能做
+            </label>
+            {item.time !== "" ? (
+              <>
+                <TimeSelect label="幾點後" value={item.time} onChange={(time) => onChange({ time })} />
+                <span>後（投票裡會寫「{item.time} 後」）</span>
+              </>
+            ) : null}
           </div>
         ) : null}
 
@@ -231,9 +285,9 @@ export function ItemEditor({ draft, item, now, onChange, onDelete, onDuplicate, 
                   return (
                     <li key={o.day}>
                       <span className="font-display font-semibold whitespace-nowrap text-success tabular-nums">
-                        {shortDate(o.day, now)} {item.time}
+                        {shortDate(o.day, now)} {item.kind === "notice" ? item.time : "00:00 今日待辦"}
                       </span>
-                      {changed ? <p className="text-dim">{text ? `同一則訊息還會有：${text}` : "這則訊息只有這一項"}</p> : null}
+                      {changed ? <p className="text-dim">{text ? `${together.with}${text}` : together.alone}</p> : null}
                     </li>
                   )
                 })}

@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type Dispatch, type ReactNode } from "react"
-import { CalendarPlus, Plus, ScrollText } from "lucide-react"
+import { CalendarPlus, Plus, ScrollText, X } from "lucide-react"
 import { cn } from "cn"
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
 import { Button } from "@/components/ui/button"
@@ -15,12 +15,14 @@ import {
   hasErrors,
   layoutItems,
   newId,
+  remindErrors,
   roleError,
   type Draft,
   type FrozenLayout,
 } from "@/lib/model"
 import type { LocalNow } from "@/lib/reminders"
-import { ItemEditor } from "./Editor"
+import { ItemEditor, TimeSelect } from "./Editor"
+import { ErrorList } from "./ErrorBox"
 import { EventEditor } from "./EventEditor"
 import { Panel } from "./Panel"
 
@@ -68,6 +70,37 @@ function RoleField({ role, onChange }: { role: string; onChange: (role: string) 
   )
 }
 
+function RemindField({ remind, onChange }: { remind: string[]; onChange: (remind: string[]) => void }) {
+  const errorsId = useId()
+  const errors = remindErrors(remind)
+  const nextFree = ["20:00", "23:00", "22:00", "21:00"].find((t) => !remind.includes(t)) ?? "12:00"
+  const remove = (i: number) => {
+    onChange(remind.filter((_, j) => j !== i))
+    focusLater(remind.length > 1 ? `[data-remind-delete="${Math.min(i, remind.length - 2)}"]` : "[data-add-remind]")
+  }
+  return (
+    <fieldset className="flex flex-col gap-1.5 px-0.5 pb-1" aria-describedby={errors.length > 0 ? errorsId : undefined}>
+      <legend className="mb-1 text-sm text-dim">再提醒時段（選填）</legend>
+      <div className="flex flex-wrap items-center gap-2">
+        {remind.map((time, i) => (
+          <div key={i} className="flex items-center gap-0.5 rounded-lg border border-rim py-1 pr-0.5 pl-1.5">
+            <TimeSelect label={`第 ${i + 1} 個再提醒時段`} value={time} onChange={(t) => onChange(remind.map((x, j) => (j === i ? t : x)))} />
+            <Button variant="ghost" size="icon" aria-label={`刪除第 ${i + 1} 個再提醒 ${time}`} data-remind-delete={i} onClick={() => remove(i)}>
+              <X />
+            </Button>
+          </div>
+        ))}
+        <Button variant="ghost" size="sm" data-add-remind onClick={() => onChange([...remind, nextFree])}>
+          <Plus data-icon="inline-start" />
+          新增時段
+        </Button>
+      </div>
+      <p className="text-xs text-dim">到這些時間會發「今天的事做完了嗎？」並附上今天投票的連結。那天沒有待辦就不發。</p>
+      <ErrorList id={errorsId} errors={errors} />
+    </fieldset>
+  )
+}
+
 function RowLabel({ name, summary, broken }: { name: string; summary: string; broken: boolean }) {
   return (
     <div className="flex min-w-0 flex-1 items-center gap-3 py-0.5">
@@ -75,7 +108,7 @@ function RowLabel({ name, summary, broken }: { name: string; summary: string; br
         <span data-row-name className="w-full truncate font-medium">
           {name || "（未命名）"}
         </span>
-        <span className="font-display text-sm text-dim tabular-nums">{summary}</span>
+        {summary ? <span className="font-display text-sm text-dim tabular-nums">{summary}</span> : null}
       </span>
       {broken ? <span className="shrink-0 text-xs font-medium text-destructive">要修正</span> : null}
     </div>
@@ -167,14 +200,18 @@ export function ReminderList({ draft, now, selected, dispatch }: Props) {
       icon={ScrollText}
       actions={
         <span className="font-display text-sm text-dim tabular-nums">
-          共 {items.length} 個提醒{events.length > 0 ? `、${events.length} 個活動` : ""}
+          {items.filter((i) => i.kind === "task").length} 個待辦、{items.filter((i) => i.kind === "notice").length} 個通知
+          {events.length > 0 ? `、${events.length} 個活動` : ""}
         </span>
       }
     >
-      <p className="mb-4 text-sm text-dim">清單裡的提醒都會寫進 reminders.json。點一列展開就能修改，改完直接生效；不需要的提醒在展開後最下面刪除。</p>
+      <p className="mb-4 text-sm text-dim">
+        待辦每天 00:00 合成一則 Discord 投票，點一下就算做完；通知在時間到時另外發。點一列展開就能修改，改完直接生效；不需要的在展開後最下面刪除。
+      </p>
 
       <div ref={listRef} className="flex flex-col gap-1.5">
         <RoleField role={draft.role ?? ""} onChange={(role) => dispatch({ type: "changeRole", role })} />
+        <RemindField remind={draft.remind} onChange={(remind) => dispatch({ type: "changeRemind", remind })} />
 
         <div className="flex flex-wrap gap-1">
           <Button variant="ghost" size="sm" data-add-item onClick={() => dispatch({ type: "addItem", item: blankItem(now) })}>

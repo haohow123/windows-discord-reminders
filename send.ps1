@@ -14,21 +14,36 @@ function Write-SafeLog([string]$Message) {
     try { Write-ReminderLog -Path $LogPath -Message $Message } catch { }
 }
 
-function Send-ReminderMessage([string]$Url, [string]$Message, [string[]]$Roles = @(), [int]$MaxAttempts = 3) {
+function Invoke-DiscordPost([string]$Url, [byte[]]$Body, [string]$LogText, [int]$MaxAttempts = 3) {
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-    $body = New-DiscordPayload -Content $Message -Roles $Roles
+    $failure = $null
     for ($attempt = 1; $attempt -le $MaxAttempts; $attempt++) {
         try {
-            Invoke-RestMethod -Uri $Url -Method Post -ContentType 'application/json; charset=utf-8' -Body $body -UseBasicParsing -TimeoutSec 30 | Out-Null
-            return $null
+            $response = Invoke-RestMethod -Uri $Url -Method Post -ContentType 'application/json; charset=utf-8' -Body $Body -UseBasicParsing -TimeoutSec 30
+            return [pscustomobject]@{ Failure = $null; Response = $response }
         } catch {
             $failure = Get-SendFailure $_.Exception
-            Write-SafeLog "ERROR 發送失敗（第 $attempt 次）：$($Message.Replace("`n", ' | '))：$(Hide-Url $_.Exception.Message)"
+            Write-SafeLog "ERROR 發送失敗（第 $attempt 次）：$($LogText.Replace("`n", ' | '))：$(Hide-Url $_.Exception.Message)"
             if ($failure.Reason -eq 'webhook_gone') { break }
             if ($attempt -lt $MaxAttempts) { Start-Sleep -Seconds 10 }
         }
     }
-    return $failure
+    return [pscustomobject]@{ Failure = $failure; Response = $null }
+}
+
+function Save-PollLink([string]$Url, $Response, [string]$StatePath, [datetime]$Day) {
+    try {
+        $hook = Invoke-RestMethod -Uri $Url -Method Get -UseBasicParsing -TimeoutSec 30
+        $link = Format-PollLink -GuildId $hook.guild_id -ChannelId $Response.channel_id -MessageId $Response.id
+        if (-not $link) { throw 'Discord 的回應裡沒有組連結需要的 ID' }
+        Write-PollState -Path $StatePath -Date $Day -Link $link
+    } catch {
+        Write-SafeLog "ERROR 投票連結沒有存下來，之後的再提醒不會附連結：$(Hide-Url $_.Exception.Message)"
+    }
+}
+
+function Format-Numbered([string[]]$Lines) {
+    return (@(for ($i = 0; $i -lt $Lines.Count; $i++) { "$($i + 1). $($Lines[$i])" }) -join "`n")
 }
 
 function Exit-Test($Failure) {
@@ -118,9 +133,37 @@ try {
             $broken = $true
         }
         if (-not $broken) {
-            $due = @(Get-DueReminders -Config $config -Date $day -Time $Time)
-            if ($due.Count -eq 0) { exit 0 }
-            $messages = @(Get-ReminderMessages -Reminders $due -NoRoles:(-not $url))
+            $tasks = @(Get-DueTasks -Config $config -Date $day)
+            $options = @($tasks | ForEach-Object { Format-PollOption -Task $_ })
+            $statePath = Get-PollStatePath -LogPath $LogPath
+            if ($url) { $roles = @(Get-ConfigRoles -Config $config) }
+            $messages = @(
+                if ($Time -ceq '00:00' -and $tasks.Count -gt 0) {
+                    if (Read-PollLink -Path $statePath -Date $day) {
+                        Write-SafeLog 'INFO 今天的投票已經發過，這次不重發'
+                    } elseif ($url) {
+                        $polls = @(New-PollMessages -Tasks $tasks -Date $day -Roles $roles)
+                        for ($i = 0; $i -lt $polls.Count; $i++) {
+                            [pscustomobject]@{ Title = $polls[$i].Title; Text = (Format-Numbered $polls[$i].Options); Roles = $polls[$i].Roles; Poll = $polls[$i]; SaveLink = ($i -eq 0) }
+                        }
+                    } else {
+                        [pscustomobject]@{ Title = (Format-PollTitle -Date $day); Text = (Format-Numbered $options); Roles = @() }
+                    }
+                }
+                Get-ReminderMessages -Reminders @(Get-DueReminders -Config $config -Date $day -Time $Time) -NoRoles:(-not $url)
+                if (@($config.remind) -ccontains $Time -and $tasks.Count -gt 0) {
+                    if ($url) {
+                        $lines = New-Object System.Collections.Generic.List[string]
+                        $lines.Add('今天的事做完了嗎？')
+                        $link = Read-PollLink -Path $statePath -Date $day
+                        if ($link) { $lines.Add($link) }
+                        New-ReminderMessage -Lines $lines -Roles $roles
+                    } else {
+                        [pscustomobject]@{ Title = '今天的事做完了嗎？'; Text = (Format-Numbered $options); Roles = @() }
+                    }
+                }
+            )
+            if ($messages.Count -eq 0) { exit 0 }
         }
     } else {
         Write-SafeLog 'ERROR 需要 -Time HH:mm 或 -Test'
@@ -129,16 +172,21 @@ try {
 
     foreach ($m in $messages) {
         $messageFailure = $null
-        if ($url) {
+        $logText = if ($m.Title) { "$($m.Title)`n$($m.Text)" } else { $m.Text }
+        if ($url -and $m.Poll) {
+            $post = Invoke-DiscordPost -Url ($url + '?wait=true') -Body (New-DiscordPollPayload -Title $m.Poll.Title -Options $m.Poll.Options -Roles $m.Roles) -LogText $logText -MaxAttempts $maxAttempts
+            $messageFailure = $post.Failure
+            if (-not $messageFailure -and $m.SaveLink) { Save-PollLink -Url $url -Response $post.Response -StatePath $statePath -Day $day }
+        } elseif ($url) {
             foreach ($part in @(Split-ReminderMessage -Message $m.Text -Limit 2000)) {
-                $messageFailure = Send-ReminderMessage -Url $url -Message $part -Roles $m.Roles -MaxAttempts $maxAttempts
+                $messageFailure = (Invoke-DiscordPost -Url $url -Body (New-DiscordPayload -Content $part -Roles $m.Roles) -LogText $part -MaxAttempts $maxAttempts).Failure
                 if ($messageFailure) { break }
             }
-        } elseif (-not (Show-ReminderToasts -Title $toastTitle -Message $m.Text)) {
+        } elseif (-not (Show-ReminderToasts -Title $(if ($m.Title) { $m.Title } else { $toastTitle }) -Message $m.Text)) {
             $messageFailure = [pscustomobject]@{ Reason = 'toast_failed'; Status = $null }
         }
         if ($messageFailure) { if (-not $failure) { $failure = $messageFailure } }
-        elseif (-not $broken) { Write-SafeLog ("OK $okLabel" + $m.Text.Replace("`n", ' | ')) }
+        elseif (-not $broken) { Write-SafeLog ("OK $okLabel" + $logText.Replace("`n", ' | ')) }
     }
     if ($Test) { Exit-Test $failure }
     if ($failure.Reason -eq 'toast_failed') { exit 1 }
