@@ -567,7 +567,7 @@ export function localNow(date = new Date()): LocalNow {
 }
 
 export function startDay(item: Pick<ReminderItem, "time">, now: LocalNow): number {
-  return item.time! > now.time ? now.day : now.day + 1
+  return (item.time ?? "00:00") > now.time ? now.day : now.day + 1
 }
 
 export interface EventDate {
@@ -579,6 +579,7 @@ export interface DueReminder {
   name: string
   role?: string
   dates?: EventDate[]
+  after?: string
 }
 
 export const comingDates = (event: ReminderEvent, dayText: string): EventDate[] =>
@@ -600,26 +601,46 @@ export function dueReminders(config: ReminderConfig, day: number, time: string):
   }
   for (const every of ["day", "week", "month"] as const) {
     for (const item of config.items) {
-      if (item.every === every && item.time === time && isDue(item, day)) result.push(withRole(item.name))
+      if (item.kind === "notice" && item.every === every && item.time === time && isDue(item, day)) result.push(withRole(item.name))
     }
   }
   return result
 }
 
+export function dueTasks(config: ReminderConfig, day: number): DueReminder[] {
+  const tasks: DueReminder[] = []
+  for (const every of ["day", "week", "month"] as const) {
+    for (const item of config.items) {
+      if (item.kind === undefined && item.every === every && isDue(item, day)) {
+        const after = taskAfter(item)
+        tasks.push({ name: item.name, ...(config.role === undefined ? {} : { role: config.role }), ...(after === undefined ? {} : { after }) })
+      }
+    }
+  }
+  return tasks.toSorted((a, b) => (a.after ?? "").localeCompare(b.after ?? ""))
+}
+
+export const pollOption = (r: DueReminder): string => (r.after === undefined ? r.name : `${r.name}（${r.after} 後）`)
+
 export interface Batch {
+  kind: "tasks" | "notices"
   day: number
   time: string
   reminders: DueReminder[]
 }
 
 export function upcomingDue(config: ReminderConfig, now: LocalNow, days = 7): Batch[] {
-  const times = [...new Set([...config.items.map((i) => i.time!), ...(config.events ?? []).map((e) => e.time)])].toSorted()
+  const times = [
+    ...new Set([...config.items.flatMap((i) => (i.kind === "notice" && i.time !== undefined ? [i.time] : [])), ...(config.events ?? []).map((e) => e.time)]),
+  ].toSorted()
   const batches: Batch[] = []
   for (let day = now.day; day < now.day + days; day++) {
+    const tasks = dueTasks(config, day)
+    if (tasks.length > 0) batches.push({ kind: "tasks", day, time: "00:00", reminders: tasks })
     for (const time of times) {
       if (day === now.day && time <= now.time) continue
       const reminders = dueReminders(config, day, time)
-      if (reminders.length > 0) batches.push({ day, time, reminders })
+      if (reminders.length > 0) batches.push({ kind: "notices", day, time, reminders })
     }
   }
   return batches

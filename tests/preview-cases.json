@@ -4,25 +4,126 @@
   "now": "2026-12-10 20:00",
   "config": {
    "items": [
-    { "name": "a", "every": "day", "time": "20:00" },
-    { "name": "b", "every": "day", "time": "21:00" }
+    {
+     "name": "a",
+     "kind": "notice",
+     "every": "day",
+     "time": "20:00"
+    },
+    {
+     "name": "b",
+     "kind": "notice",
+     "every": "day",
+     "time": "21:00"
+    }
    ]
   },
   "events": [],
   "preview": [
-   { "date": "2026-12-10", "time": "21:00", "names": ["b"] },
-   { "date": "2026-12-11", "time": "20:00", "names": ["a"] },
-   { "date": "2026-12-11", "time": "21:00", "names": ["b"] },
-   { "date": "2026-12-12", "time": "20:00", "names": ["a"] },
-   { "date": "2026-12-12", "time": "21:00", "names": ["b"] },
-   { "date": "2026-12-13", "time": "20:00", "names": ["a"] },
-   { "date": "2026-12-13", "time": "21:00", "names": ["b"] },
-   { "date": "2026-12-14", "time": "20:00", "names": ["a"] },
-   { "date": "2026-12-14", "time": "21:00", "names": ["b"] },
-   { "date": "2026-12-15", "time": "20:00", "names": ["a"] },
-   { "date": "2026-12-15", "time": "21:00", "names": ["b"] },
-   { "date": "2026-12-16", "time": "20:00", "names": ["a"] },
-   { "date": "2026-12-16", "time": "21:00", "names": ["b"] }
+   {
+    "date": "2026-12-10",
+    "time": "21:00",
+    "kind": "notices",
+    "names": [
+     "b"
+    ]
+   },
+   {
+    "date": "2026-12-11",
+    "time": "20:00",
+    "kind": "notices",
+    "names": [
+     "a"
+    ]
+   },
+   {
+    "date": "2026-12-11",
+    "time": "21:00",
+    "kind": "notices",
+    "names": [
+     "b"
+    ]
+   },
+   {
+    "date": "2026-12-12",
+    "time": "20:00",
+    "kind": "notices",
+    "names": [
+     "a"
+    ]
+   },
+   {
+    "date": "2026-12-12",
+    "time": "21:00",
+    "kind": "notices",
+    "names": [
+     "b"
+    ]
+   },
+   {
+    "date": "2026-12-13",
+    "time": "20:00",
+    "kind": "notices",
+    "names": [
+     "a"
+    ]
+   },
+   {
+    "date": "2026-12-13",
+    "time": "21:00",
+    "kind": "notices",
+    "names": [
+     "b"
+    ]
+   },
+   {
+    "date": "2026-12-14",
+    "time": "20:00",
+    "kind": "notices",
+    "names": [
+     "a"
+    ]
+   },
+   {
+    "date": "2026-12-14",
+    "time": "21:00",
+    "kind": "notices",
+    "names": [
+     "b"
+    ]
+   },
+   {
+    "date": "2026-12-15",
+    "time": "20:00",
+    "kind": "notices",
+    "names": [
+     "a"
+    ]
+   },
+   {
+    "date": "2026-12-15",
+    "time": "21:00",
+    "kind": "notices",
+    "names": [
+     "b"
+    ]
+   },
+   {
+    "date": "2026-12-16",
+    "time": "20:00",
+    "kind": "notices",
+    "names": [
+     "a"
+    ]
+   },
+   {
+    "date": "2026-12-16",
+    "time": "21:00",
+    "kind": "notices",
+    "names": [
+     "b"
+    ]
+   }
   ]
  },
  {
@@ -30,19 +131,65 @@
   "now": "2026-12-28 08:00",
   "config": {
    "items": [
-    { "name": "w", "every": "week", "weekday": "wed", "time": "20:00" },
-    { "name": "m", "every": "month", "day": "last", "time": "20:00" }
+    {
+     "name": "w",
+     "kind": "notice",
+     "every": "week",
+     "weekday": "wed",
+     "time": "20:00"
+    },
+    {
+     "name": "m",
+     "kind": "notice",
+     "every": "month",
+     "day": "last",
+     "time": "20:00"
+    }
    ],
    "events": [
-    { "name": "e", "time": "20:00", "dates": { "2026-12-31": "x", "2027-01-02": "y" } }
+    {
+     "name": "e",
+     "time": "20:00",
+     "dates": {
+      "2026-12-31": "x",
+      "2027-01-02": "y"
+     }
+    }
    ]
   },
   "events": [
-   { "name": "e", "time": "20:00", "dates": [{ "date": "2026-12-31", "note": "x" }, { "date": "2027-01-02", "note": "y" }] }
+   {
+    "name": "e",
+    "time": "20:00",
+    "dates": [
+     {
+      "date": "2026-12-31",
+      "note": "x"
+     },
+     {
+      "date": "2027-01-02",
+      "note": "y"
+     }
+    ]
+   }
   ],
   "preview": [
-   { "date": "2026-12-30", "time": "20:00", "names": ["w"] },
-   { "date": "2026-12-31", "time": "20:00", "names": ["m"] }
+   {
+    "date": "2026-12-30",
+    "time": "20:00",
+    "kind": "notices",
+    "names": [
+     "w"
+    ]
+   },
+   {
+    "date": "2026-12-31",
+    "time": "20:00",
+    "kind": "notices",
+    "names": [
+     "m"
+    ]
+   }
   ]
  },
  {
@@ -50,21 +197,90 @@
   "now": "2026-12-10 10:00",
   "config": {
    "items": [
-    { "name": "a", "every": "day", "time": "09:00", "end": "2026-12-11" }
+    {
+     "name": "a",
+     "kind": "notice",
+     "every": "day",
+     "time": "09:00",
+     "end": "2026-12-11"
+    }
    ],
    "events": [
-    { "name": "晚", "time": "21:00", "dates": { "2026-12-25": "後面", "2026-12-12": "" } },
-    { "name": "跨週", "time": "09:00", "dates": { "2026-12-01": "過去", "2026-12-10": "今天", "2026-12-20": "第 11 天" } },
-    { "name": "早", "time": "08:00", "dates": { "2026-12-12": "同一天早一點" } }
+    {
+     "name": "晚",
+     "time": "21:00",
+     "dates": {
+      "2026-12-25": "後面",
+      "2026-12-12": ""
+     }
+    },
+    {
+     "name": "跨週",
+     "time": "09:00",
+     "dates": {
+      "2026-12-01": "過去",
+      "2026-12-10": "今天",
+      "2026-12-20": "第 11 天"
+     }
+    },
+    {
+     "name": "早",
+     "time": "08:00",
+     "dates": {
+      "2026-12-12": "同一天早一點"
+     }
+    }
    ]
   },
   "events": [
-   { "name": "跨週", "time": "09:00", "dates": [{ "date": "2026-12-10", "note": "今天" }, { "date": "2026-12-20", "note": "第 11 天" }] },
-   { "name": "早", "time": "08:00", "dates": [{ "date": "2026-12-12", "note": "同一天早一點" }] },
-   { "name": "晚", "time": "21:00", "dates": [{ "date": "2026-12-12", "note": "" }, { "date": "2026-12-25", "note": "後面" }] }
+   {
+    "name": "跨週",
+    "time": "09:00",
+    "dates": [
+     {
+      "date": "2026-12-10",
+      "note": "今天"
+     },
+     {
+      "date": "2026-12-20",
+      "note": "第 11 天"
+     }
+    ]
+   },
+   {
+    "name": "早",
+    "time": "08:00",
+    "dates": [
+     {
+      "date": "2026-12-12",
+      "note": "同一天早一點"
+     }
+    ]
+   },
+   {
+    "name": "晚",
+    "time": "21:00",
+    "dates": [
+     {
+      "date": "2026-12-12",
+      "note": ""
+     },
+     {
+      "date": "2026-12-25",
+      "note": "後面"
+     }
+    ]
+   }
   ],
   "preview": [
-   { "date": "2026-12-11", "time": "09:00", "names": ["a"] }
+   {
+    "date": "2026-12-11",
+    "time": "09:00",
+    "kind": "notices",
+    "names": [
+     "a"
+    ]
+   }
   ]
  },
  {
@@ -73,13 +289,40 @@
   "config": {
    "items": [],
    "events": [
-    { "name": "太遠", "time": "09:00", "dates": { "2026-12-17": "第 8 天" } },
-    { "name": "過去", "time": "09:00", "dates": { "2026-12-09": "昨天" } },
-    { "name": "最後一天", "time": "23:59", "dates": { "2026-12-16": "第 7 天" } }
+    {
+     "name": "太遠",
+     "time": "09:00",
+     "dates": {
+      "2026-12-17": "第 8 天"
+     }
+    },
+    {
+     "name": "過去",
+     "time": "09:00",
+     "dates": {
+      "2026-12-09": "昨天"
+     }
+    },
+    {
+     "name": "最後一天",
+     "time": "23:59",
+     "dates": {
+      "2026-12-16": "第 7 天"
+     }
+    }
    ]
   },
   "events": [
-   { "name": "最後一天", "time": "23:59", "dates": [{ "date": "2026-12-16", "note": "第 7 天" }] }
+   {
+    "name": "最後一天",
+    "time": "23:59",
+    "dates": [
+     {
+      "date": "2026-12-16",
+      "note": "第 7 天"
+     }
+    ]
+   }
   ],
   "preview": []
  },
@@ -88,12 +331,25 @@
   "now": "2026-12-10 10:00",
   "config": {
    "items": [
-    { "name": "old", "every": "day", "time": "09:00", "end": "2026-12-11" }
+    {
+     "name": "old",
+     "kind": "notice",
+     "every": "day",
+     "time": "09:00",
+     "end": "2026-12-11"
+    }
    ]
   },
   "events": [],
   "preview": [
-   { "date": "2026-12-11", "time": "09:00", "names": ["old"] }
+   {
+    "date": "2026-12-11",
+    "time": "09:00",
+    "kind": "notices",
+    "names": [
+     "old"
+    ]
+   }
   ]
  },
  {
@@ -101,22 +357,277 @@
   "now": "2026-12-10 08:59",
   "config": {
    "items": [
-    { "name": "i", "every": "day", "interval": 2, "start": "2026-12-10", "time": "09:00" }
+    {
+     "name": "i",
+     "kind": "notice",
+     "every": "day",
+     "interval": 2,
+     "start": "2026-12-10",
+     "time": "09:00"
+    }
    ]
   },
   "events": [],
   "preview": [
-   { "date": "2026-12-10", "time": "09:00", "names": ["i"] },
-   { "date": "2026-12-12", "time": "09:00", "names": ["i"] },
-   { "date": "2026-12-14", "time": "09:00", "names": ["i"] },
-   { "date": "2026-12-16", "time": "09:00", "names": ["i"] }
+   {
+    "date": "2026-12-10",
+    "time": "09:00",
+    "kind": "notices",
+    "names": [
+     "i"
+    ]
+   },
+   {
+    "date": "2026-12-12",
+    "time": "09:00",
+    "kind": "notices",
+    "names": [
+     "i"
+    ]
+   },
+   {
+    "date": "2026-12-14",
+    "time": "09:00",
+    "kind": "notices",
+    "names": [
+     "i"
+    ]
+   },
+   {
+    "date": "2026-12-16",
+    "time": "09:00",
+    "kind": "notices",
+    "names": [
+     "i"
+    ]
+   }
   ]
  },
  {
   "label": "沒有提醒",
   "now": "2026-12-10 10:00",
-  "config": { "items": [] },
+  "config": {
+   "items": []
+  },
   "events": [],
   "preview": []
+ },
+ {
+  "label": "今天 00:00 已過也列出每日任務；有時間的任務名稱帶「後」；提醒只列在它的那天",
+  "now": "2026-12-17 13:00",
+  "config": {
+   "items": [
+    {
+     "name": "daily",
+     "every": "day"
+    },
+    {
+     "name": "thu",
+     "every": "week",
+     "weekday": "thu",
+     "time": "18:00"
+    },
+    {
+     "name": "n",
+     "kind": "notice",
+     "every": "week",
+     "weekday": "fri",
+     "time": "18:00"
+    }
+   ]
+  },
+  "events": [],
+  "preview": [
+   {
+    "date": "2026-12-17",
+    "time": "00:00",
+    "kind": "tasks",
+    "names": [
+     "daily",
+     "thu（18:00 後）"
+    ]
+   },
+   {
+    "date": "2026-12-18",
+    "time": "00:00",
+    "kind": "tasks",
+    "names": [
+     "daily"
+    ]
+   },
+   {
+    "date": "2026-12-18",
+    "time": "18:00",
+    "kind": "notices",
+    "names": [
+     "n"
+    ]
+   },
+   {
+    "date": "2026-12-19",
+    "time": "00:00",
+    "kind": "tasks",
+    "names": [
+     "daily"
+    ]
+   },
+   {
+    "date": "2026-12-20",
+    "time": "00:00",
+    "kind": "tasks",
+    "names": [
+     "daily"
+    ]
+   },
+   {
+    "date": "2026-12-21",
+    "time": "00:00",
+    "kind": "tasks",
+    "names": [
+     "daily"
+    ]
+   },
+   {
+    "date": "2026-12-22",
+    "time": "00:00",
+    "kind": "tasks",
+    "names": [
+     "daily"
+    ]
+   },
+   {
+    "date": "2026-12-23",
+    "time": "00:00",
+    "kind": "tasks",
+    "names": [
+     "daily"
+    ]
+   }
+  ]
+ },
+ {
+  "label": "時間是 00:00 的任務名稱不帶後",
+  "now": "2026-12-10 10:00",
+  "config": {
+   "items": [
+    {
+     "name": "z",
+     "every": "day",
+     "time": "00:00",
+     "end": "2026-12-11"
+    }
+   ]
+  },
+  "events": [],
+  "preview": [
+   {
+    "date": "2026-12-10",
+    "time": "00:00",
+    "kind": "tasks",
+    "names": [
+     "z"
+    ]
+   },
+   {
+    "date": "2026-12-11",
+    "time": "00:00",
+    "kind": "tasks",
+    "names": [
+     "z"
+    ]
+   }
+  ]
+ },
+ {
+  "label": "同一天 00:00 有任務和提醒時，任務先列",
+  "now": "2026-12-10 10:00",
+  "config": {
+   "items": [
+    {
+     "name": "t",
+     "every": "day",
+     "end": "2026-12-11"
+    },
+    {
+     "name": "n",
+     "kind": "notice",
+     "every": "day",
+     "time": "00:00",
+     "end": "2026-12-11"
+    }
+   ]
+  },
+  "events": [],
+  "preview": [
+   {
+    "date": "2026-12-10",
+    "time": "00:00",
+    "kind": "tasks",
+    "names": [
+     "t"
+    ]
+   },
+   {
+    "date": "2026-12-11",
+    "time": "00:00",
+    "kind": "tasks",
+    "names": [
+     "t"
+    ]
+   },
+   {
+    "date": "2026-12-11",
+    "time": "00:00",
+    "kind": "notices",
+    "names": [
+     "n"
+    ]
+   }
+  ]
+ },
+ {
+  "label": "任務依時間排序，沒有時間的排最前面，同時間照原順序",
+  "now": "2026-12-10 10:00",
+  "config": {
+   "items": [
+    {
+     "name": "b",
+     "every": "day",
+     "time": "20:00",
+     "end": "2026-12-10"
+    },
+    {
+     "name": "a",
+     "every": "day",
+     "end": "2026-12-10"
+    },
+    {
+     "name": "c",
+     "every": "day",
+     "time": "18:00",
+     "end": "2026-12-10"
+    },
+    {
+     "name": "d",
+     "every": "day",
+     "time": "18:00",
+     "end": "2026-12-10"
+    }
+   ]
+  },
+  "events": [],
+  "preview": [
+   {
+    "date": "2026-12-10",
+    "time": "00:00",
+    "kind": "tasks",
+    "names": [
+     "a",
+     "c（18:00 後）",
+     "d（18:00 後）",
+     "b（20:00 後）"
+    ]
+   }
+  ]
  }
 ]

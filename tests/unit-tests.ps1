@@ -198,7 +198,7 @@ try {
         Assert-Equal $long ($p -join '')
     }
     Test-Case 'due reminders follow file order' {
-        $cfg = '{"items":[{"name":"a1","every":"day","time":"20:00"},{"name":"a2","every":"day","time":"22:00"},{"name":"b1","every":"month","day":"last","time":"20:00"}]}' | ConvertFrom-Json
+        $cfg = '{"items":[{"name":"a1","kind":"notice","every":"day","time":"20:00"},{"name":"a2","kind":"notice","every":"day","time":"22:00"},{"name":"b1","kind":"notice","every":"month","day":"last","time":"20:00"}]}' | ConvertFrom-Json
         $r = @(Get-DueReminders -Config $cfg -Date ([datetime]'2026-12-31') -Time '20:00')
         Assert-Equal 'a1,b1' (($r | ForEach-Object { $_.Name }) -join ',')
         $r = @(Get-DueReminders -Config $cfg -Date ([datetime]'2026-12-30') -Time '20:00')
@@ -238,8 +238,8 @@ try {
         Assert-True (@($cases).Count -gt 0) 'no cases'
         foreach ($c in $cases) {
             $now = [datetime]::ParseExact($c.now, 'yyyy-MM-dd HH:mm', [Globalization.CultureInfo]::InvariantCulture)
-            $got = @(Get-UpcomingReminders -Config $c.config -Now $now -Days 7 | ForEach-Object { "$($_.Date) $($_.Time) $($_.Names -join ',')" }) -join '|'
-            $want = @($c.preview | ForEach-Object { "$($_.date) $($_.time) $($_.names -join ',')" }) -join '|'
+            $got = @(Get-UpcomingReminders -Config $c.config -Now $now -Days 7 | ForEach-Object { "$($_.Date) $($_.Time) $($_.Kind) $($_.Names -join ',')" }) -join '|'
+            $want = @($c.preview | ForEach-Object { "$($_.date) $($_.time) $($_.kind) $($_.names -join ',')" }) -join '|'
             if ($got -cne $want) { throw "$($c.label): expected [$want] but got [$got]" }
             $got = @(Get-UpcomingEvents -Config $c.config -Now $now -Days 7 | ForEach-Object { "$($_.Name) $($_.Time) " + (@($_.Dates | ForEach-Object { "$($_.Date)=$($_.Note)" }) -join ',') }) -join '|'
             $want = @($c.events | ForEach-Object { "$($_.name) $($_.time) " + (@($_.dates | ForEach-Object { "$($_.date)=$($_.note)" }) -join ',') }) -join '|'
@@ -247,10 +247,10 @@ try {
         }
     }
     Test-Case 'due reminders carry role' {
-        $cfg = '{"role":"111111111111111111","items":[{"name":"a1","every":"day","time":"20:00"}]}' | ConvertFrom-Json
+        $cfg = '{"role":"111111111111111111","items":[{"name":"a1","kind":"notice","every":"day","time":"20:00"}]}' | ConvertFrom-Json
         $r = @(Get-DueReminders -Config $cfg -Date ([datetime]'2026-12-30') -Time '20:00')
         Assert-Equal '111111111111111111' $r[0].Role
-        $cfg = '{"items":[{"name":"b1","every":"day","time":"20:00"}]}' | ConvertFrom-Json
+        $cfg = '{"items":[{"name":"b1","kind":"notice","every":"day","time":"20:00"}]}' | ConvertFrom-Json
         $r = @(Get-DueReminders -Config $cfg -Date ([datetime]'2026-12-30') -Time '20:00')
         Assert-True ($null -eq $r[0].Role) 'expected null Role'
     }

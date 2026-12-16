@@ -370,7 +370,8 @@ function Get-NextReminderDates {
 function Get-ReminderStartDay {
     param([Parameter(Mandatory)]$Item, [Parameter(Mandatory)][datetime]$Now)
     $nowText = $Now.ToString('HH:mm', [Globalization.CultureInfo]::InvariantCulture)
-    if ([string]::CompareOrdinal([string]$Item.time, $nowText) -gt 0) { return $Now.Date }
+    $itemTime = if ($null -ne $Item.time) { [string]$Item.time } else { '00:00' }
+    if ([string]::CompareOrdinal($itemTime, $nowText) -gt 0) { return $Now.Date }
     return $Now.Date.AddDays(1)
 }
 
@@ -389,26 +390,51 @@ function Get-DueReminders {
     }
     foreach ($every in 'day', 'week', 'month') {
         foreach ($item in @($Config.items)) {
-            if ($item.every -ceq $every -and $item.time -ceq $Time -and (Test-ReminderDue -Item $item -Date $Date)) {
+            if ($item.kind -ceq 'notice' -and $item.every -ceq $every -and $item.time -ceq $Time -and (Test-ReminderDue -Item $item -Date $Date)) {
                 [pscustomobject]@{ Name = $item.name; Role = $Config.role; Dates = $null }
             }
         }
     }
 }
 
+function Get-DueTasks {
+    param([Parameter(Mandatory)]$Config, [Parameter(Mandatory)][datetime]$Date)
+    $index = 0
+    $found = foreach ($every in 'day', 'week', 'month') {
+        foreach ($item in @($Config.items)) {
+            $index++
+            if ($item.kind -cne 'notice' -and $item.every -ceq $every -and (Test-ReminderDue -Item $item -Date $Date)) {
+                $after = Get-TaskAfter -Item $item
+                [pscustomobject]@{ Key = [string]$after; Index = $index; Task = [pscustomobject]@{ Name = [string]$item.name; After = $after } }
+            }
+        }
+    }
+    @($found) | Sort-Object -Property Key, Index | ForEach-Object { $_.Task }
+}
+
+function Format-PollOption {
+    param([Parameter(Mandatory)]$Task)
+    if ($Task.After) { return "$($Task.Name)（$($Task.After) 後）" }
+    return [string]$Task.Name
+}
+
 function Get-UpcomingReminders {
     param([Parameter(Mandatory)]$Config, [Parameter(Mandatory)][datetime]$Now, [int]$Days = 7)
     $inv = [Globalization.CultureInfo]::InvariantCulture
-    $times = [string[]]@(@($Config.items) | ForEach-Object { [string]$_.time } | Select-Object -Unique)
+    $times = [string[]]@(@($Config.items) | Where-Object { $_.kind -ceq 'notice' } | ForEach-Object { [string]$_.time } | Select-Object -Unique)
     [Array]::Sort($times, [StringComparer]::Ordinal)
     $nowTime = $Now.ToString('HH:mm', $inv)
     for ($i = 0; $i -lt $Days; $i++) {
         $day = $Now.Date.AddDays($i)
+        $tasks = @(Get-DueTasks -Config $Config -Date $day)
+        if ($tasks.Count -gt 0) {
+            [pscustomobject]@{ Date = $day.ToString('yyyy-MM-dd', $inv); Time = '00:00'; Kind = 'tasks'; Names = @($tasks | ForEach-Object { Format-PollOption -Task $_ }) }
+        }
         foreach ($time in $times) {
             if ($i -eq 0 -and [string]::CompareOrdinal($time, $nowTime) -le 0) { continue }
             $due = @(Get-DueReminders -Config $Config -Date $day -Time $time | Where-Object { $null -eq $_.Dates })
             if ($due.Count -gt 0) {
-                [pscustomobject]@{ Date = $day.ToString('yyyy-MM-dd', $inv); Time = $time; Names = @($due | ForEach-Object { [string]$_.Name }) }
+                [pscustomobject]@{ Date = $day.ToString('yyyy-MM-dd', $inv); Time = $time; Kind = 'notices'; Names = @($due | ForEach-Object { [string]$_.Name }) }
             }
         }
     }
