@@ -55,14 +55,16 @@ if ($errors.Count -gt 0) {
 $now = Get-Date
 $inv = [Globalization.CultureInfo]::InvariantCulture
 $times = @()
+$hasLiveTask = $false
 foreach ($item in @($config.items)) {
     $prefix = "$($item.name)  "
-    $startDay = Get-ReminderStartDay -Item $item -Now $now
+    $isNotice = $item.kind -ceq 'notice'
+    $startDay = if ($isNotice) { Get-ReminderStartDay -Item $item -Now $now } else { $now.Date }
     if ($item.end -and [datetime]::ParseExact([string]$item.end, 'yyyy-MM-dd', $inv) -lt $startDay) {
         Say ($prefix + "已過期（$($item.end) 結束），不會發")
         continue
     }
-    $times += [string]$item.time
+    if ($isNotice) { $times += [string]$item.time } else { $hasLiveTask = $true }
     $next = @(Get-NextReminderDates -Item $item -From $startDay -Count 1)
     $nextText = if ($next.Count -gt 0) { $next[0].ToString('yyyy-MM-dd', $inv) } else { '無' }
     Say ($prefix + (Format-ReminderSchedule -Item $item) + "  下次：$nextText")
@@ -79,6 +81,7 @@ foreach ($ev in @($config.events | Where-Object { $null -ne $_ })) {
     $next = @($keys | Where-Object { $_ -ge $start })[0]
     Say ($prefix + "活動 $($ev.time)  下次：$next")
 }
+if ($hasLiveTask) { $times += '00:00'; $times += @($config.remind | Where-Object { $null -ne $_ } | ForEach-Object { [string]$_ }) }
 $times = @($times | Sort-Object -Unique)
 $names = @($times | ForEach-Object { Get-ReminderTaskName -Time $_ })
 $channel = if (Get-ConfigWebhook -Config $config) { 'discord' } else { 'windows' }
@@ -89,7 +92,7 @@ if ($channel -eq 'windows') {
 
 if ($DryRun) {
     if ($Json) {
-        $preview = @(Get-UpcomingReminders -Config $config -Now $now -Days 7 | ForEach-Object { @{ date = $_.Date; time = $_.Time; names = @($_.Names) } })
+        $preview = @(Get-UpcomingReminders -Config $config -Now $now -Days 7 | ForEach-Object { @{ date = $_.Date; time = $_.Time; kind = $_.Kind; names = @($_.Names) } })
         $events = @(Get-UpcomingEvents -Config $config -Now $now -Days 7 | ForEach-Object { [ordered]@{ name = $_.Name; time = $_.Time; dates = @($_.Dates | ForEach-Object { [ordered]@{ date = $_.Date; note = $_.Note } }) } })
         Write-JsonResult @{ ok = $true; errors = @(); channel = $channel; times = $times; events = $events; preview = $preview }
     } else {

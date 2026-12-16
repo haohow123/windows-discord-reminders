@@ -541,17 +541,19 @@ function Format-ReminderSchedule {
     $interval = 1
     if ($Item.interval -is [int] -or $Item.interval -is [long]) { $interval = [int]$Item.interval }
     $text = ''
+    $after = Get-TaskAfter -Item $Item
+    $timeText = if ($Item.kind -ceq 'notice') { " $($Item.time)" } elseif ($after) { " $after 後" } else { '' }
     switch ($Item.every) {
         'day' {
-            $text = if ($interval -gt 1) { "每 $interval 天 $($Item.time)" } else { "每天 $($Item.time)" }
+            $text = if ($interval -gt 1) { "每 $interval 天$timeText" } else { "每天$timeText" }
         }
         'week' {
             $zh = @{ mon = '一'; tue = '二'; wed = '三'; thu = '四'; fri = '五'; sat = '六'; sun = '日' }
-            $text = if ($interval -gt 1) { "每 $interval 週的週$($zh[$Item.weekday]) $($Item.time)" } else { "每週$($zh[$Item.weekday]) $($Item.time)" }
+            $text = if ($interval -gt 1) { "每 $interval 週的週$($zh[$Item.weekday])$timeText" } else { "每週$($zh[$Item.weekday])$timeText" }
         }
         'month' {
             $dayText = if ($Item.day -eq 'last') { '最後一天' } else { "$($Item.day) 號" }
-            $text = if ($interval -gt 1) { "每 $interval 個月的$(if ($Item.day -eq 'last') { '' } else { ' ' })$dayText $($Item.time)" } else { "每月$(if ($Item.day -eq 'last') { '' } else { ' ' })$dayText $($Item.time)" }
+            $text = if ($interval -gt 1) { "每 $interval 個月的$(if ($Item.day -eq 'last') { '' } else { ' ' })$dayText$timeText" } else { "每月$(if ($Item.day -eq 'last') { '' } else { ' ' })$dayText$timeText" }
         }
     }
     $hasStart = [bool]$Item.start
@@ -572,6 +574,7 @@ function New-ReminderTaskXml {
     )
     $start = "2000-01-01T${Time}:00"
     $schedule = '<ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay>'
+    $catchUp = if ($Time -ceq '00:00') { 'true' } else { 'false' }
 
     $cmdArgs = "--headless powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$SendScript`" -Time `"$Time`""
     if ($ConfigPath) { $cmdArgs += " -ConfigPath `"$ConfigPath`"" }
@@ -600,7 +603,7 @@ function New-ReminderTaskXml {
     <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
     <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
     <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
-    <StartWhenAvailable>false</StartWhenAvailable>
+    <StartWhenAvailable>$catchUp</StartWhenAvailable>
     <ExecutionTimeLimit>PT5M</ExecutionTimeLimit>
     <Enabled>true</Enabled>
   </Settings>

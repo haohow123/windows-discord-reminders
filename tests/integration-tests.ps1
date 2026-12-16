@@ -18,11 +18,13 @@ $webhookField = '"webhook":"http://127.0.0.1:9/",'
 $future = (Get-Date).AddDays(30).ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
 $yesterday = (Get-Date).AddDays(-1).ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
 $threeTimes = '{' + $webhookField + '"items":[' +
-    '{"name":"a","every":"day","time":"20:00"},' +
-    '{"name":"b","every":"day","time":"22:00"},' +
-    '{"name":"c","every":"day","time":"21:00","end":"' + $future + '"},' +
-    '{"name":"d","every":"day","time":"20:00"}]}'
-$onlyNine = '{' + $webhookField + '"items":[{"name":"only","every":"day","time":"09:00"}]}'
+    '{"name":"a","kind":"notice","every":"day","time":"20:00"},' +
+    '{"name":"b","kind":"notice","every":"day","time":"22:00"},' +
+    '{"name":"c","kind":"notice","every":"day","time":"21:00","end":"' + $future + '"},' +
+    '{"name":"d","kind":"notice","every":"day","time":"20:00"}]}'
+$onlyNine = '{' + $webhookField + '"items":[{"name":"only","kind":"notice","every":"day","time":"09:00"}]}'
+$pollItems = '{"name":"t1","every":"day"},{"name":"t2","every":"week","weekday":"mon","time":"18:00"}'
+$expiredItems = '{"name":"old1","every":"day","end":"' + $yesterday + '"},{"name":"old2","every":"day","time":"18:00","end":"' + $yesterday + '"}'
 
 function Get-TestTasks {
     try {
@@ -88,7 +90,7 @@ try {
     Test-Case 'all expired creates no tasks' {
         Clear-TestFolder
         Assert-Equal 0 (Invoke-Install -Config $three).Code
-        $exp = New-Json 'expired.json' ('{' + $webhookField + '"items":[{"name":"old","every":"day","time":"09:00","end":"' + $yesterday + '"}]}')
+        $exp = New-Json 'expired.json' ('{' + $webhookField + '"items":[{"name":"old","kind":"notice","every":"day","time":"09:00","end":"' + $yesterday + '"}]}')
         $r = Invoke-Install -Config $exp
         Assert-Equal 0 $r.Code
         Assert-Equal 0 @(Get-TestTasks).Count
@@ -117,12 +119,54 @@ try {
         $inv = [Globalization.CultureInfo]::InvariantCulture
         $past = $nowDt.AddMinutes(-1).ToString('HH:mm', $inv)
         $today = $nowDt.ToString('yyyy-MM-dd', $inv)
-        $cfg = New-Json 'today.json' ('{' + $webhookField + '"items":[{"name":"late","every":"day","time":"' + $past + '","end":"' + $today + '"},{"name":"daily","every":"day","time":"' + $past + '"}]}')
+        $cfg = New-Json 'today.json' ('{' + $webhookField + '"items":[{"name":"late","kind":"notice","every":"day","time":"' + $past + '","end":"' + $today + '"},{"name":"daily","kind":"notice","every":"day","time":"' + $past + '"}]}')
         $r = Invoke-Install -Config $cfg -DryRun
         Assert-Equal 0 $r.Code
         Assert-Match '(?m)^late  已過期' $r.Output
         $tomorrow = $nowDt.AddDays(1).ToString('yyyy-MM-dd', $inv)
         Assert-Match "(?m)^daily .*下次：$tomorrow" $r.Output
+    }
+
+    Test-Case '有任務時建立 00-00、提醒時間和通知時間，只有 00-00 補跑' {
+        Clear-TestFolder
+        $cfg = New-Json 'poll.json' ('{' + $webhookField + '"items":[' + $pollItems + ',{"name":"n","kind":"notice","every":"day","time":"18:00"}],"remind":["20:00","23:00"]}')
+        $r = Invoke-Install -Config $cfg
+        Assert-Equal 0 $r.Code
+        Assert-Equal '00-00,18-00,20-00,23-00' (Get-TaskNames)
+        foreach ($t in Get-TestTasks) {
+            Assert-Equal ($t.TaskName -eq '00-00') ([bool]$t.Settings.StartWhenAvailable)
+        }
+    }
+
+    Test-Case '任務都過期時不建立 00-00 和提醒時間' {
+        Clear-TestFolder
+        $cfg = New-Json 'pollold.json' ('{' + $webhookField + '"items":[' + $expiredItems + ',{"name":"n","kind":"notice","every":"day","time":"18:00"}],"remind":["20:00"]}')
+        $r = Invoke-Install -Config $cfg
+        Assert-Equal 0 $r.Code
+        Assert-Equal '18-00' (Get-TaskNames)
+        Assert-Match '(?m)^old1  已過期' $r.Output
+    }
+
+    Test-Case '舊格式設定（全部有 time、沒有 kind）只建立 00-00' {
+        Clear-TestFolder
+        $cfg = New-Json 'oldstyle.json' ('{' + $webhookField + '"items":[{"name":"a","every":"day","time":"20:00"},{"name":"b","every":"day","time":"00:00"}]}')
+        $r = Invoke-Install -Config $cfg
+        Assert-Equal 0 $r.Code
+        Assert-Equal '00-00' (Get-TaskNames)
+    }
+
+    Test-Case '-DryRun -Json 的每筆 preview 都有 kind' {
+        $cfg = New-Json 'pollprev.json' ('{' + $webhookField + '"items":[' + $pollItems + ',{"name":"n","kind":"notice","every":"day","time":"18:00"}],"remind":["20:00"]}')
+        $saved = [Console]::OutputEncoding
+        [Console]::OutputEncoding = $utf8NoBom
+        try { $out = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $install -Json -DryRun -ConfigPath $cfg -TaskFolder $testFolder -SnapshotPath $snapFile -LogPath $logFile) }
+        finally { [Console]::OutputEncoding = $saved }
+        Assert-Equal 1 $out.Count
+        $preview = @(($out[0] | ConvertFrom-Json).preview)
+        Assert-True ($preview.Count -gt 0) 'no preview'
+        Assert-Equal 0 @($preview | Where-Object { $_.kind -ne 'tasks' -and $_.kind -ne 'notices' }).Count
+        Assert-True (@($preview | Where-Object { $_.kind -eq 'tasks' -and $_.time -eq '00:00' }).Count -gt 0) 'no tasks entry'
+        Assert-True (@($preview | Where-Object { $_.kind -eq 'notices' -and $_.time -eq '18:00' }).Count -gt 0) 'no notices entry'
     }
 
     Test-Case 'events add their times' {
@@ -307,7 +351,7 @@ try {
         Clear-TestFolder
         if (Test-Path -LiteralPath $logFile) { Remove-Item -LiteralPath $logFile -Force }
         $hhmm = (Get-Date).AddMinutes(2).ToString('HH:mm', [Globalization.CultureInfo]::InvariantCulture)
-        $runJson = '{' + $webhookField + '"items":[{"name":"run item","every":"day","time":"' + $hhmm + '"}]}'
+        $runJson = '{' + $webhookField + '"items":[{"name":"run item","kind":"notice","every":"day","time":"' + $hhmm + '"}]}'
         $cfg = New-Json 'run.json' $runJson
         Assert-Equal 0 (Invoke-Install -Config $cfg).Code
         # 弄壞原本的 json，確認排程讀的是快照

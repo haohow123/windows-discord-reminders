@@ -374,7 +374,7 @@ try {
         Assert-Equal '20-00' (Get-ReminderTaskName -Time '20:00')
     }
     Test-Case 'schedule text' {
-        function Fmt([string]$j) { Format-ReminderSchedule -Item ($j | ConvertFrom-Json) }
+        function Fmt([string]$j) { Format-ReminderSchedule -Item (($j -replace '^\{', '{"kind":"notice",') | ConvertFrom-Json) }
         Assert-Equal '每天 22:00' (Fmt '{"every":"day","time":"22:00"}')
         Assert-Equal '每週三 22:00' (Fmt '{"every":"week","interval":1,"weekday":"wed","time":"22:00"}')
         Assert-Equal '每月 1 號 12:00' (Fmt '{"every":"month","day":1,"time":"12:00"}')
@@ -385,6 +385,21 @@ try {
         Assert-Equal '每 3 個月的最後一天 20:00（2026-12 起）' (Fmt '{"every":"month","interval":3,"day":"last","start":"2026-12","time":"20:00"}')
         Assert-Equal '每天 21:00（2026-12-10 ~ 2027-01-07）' (Fmt '{"every":"day","start":"2026-12-10","end":"2027-01-07","time":"21:00"}')
         Assert-Equal '每天 21:00（~ 2027-01-07）' (Fmt '{"every":"day","end":"2027-01-07","time":"21:00"}')
+    }
+    Test-Case 'task schedule text shows time as 後 only when it is not 00:00' {
+        function FmtTask([string]$j) { Format-ReminderSchedule -Item ($j | ConvertFrom-Json) }
+        Assert-Equal '每週三' (FmtTask '{"every":"week","weekday":"wed"}')
+        Assert-Equal '每週三 18:00 後' (FmtTask '{"every":"week","weekday":"wed","time":"18:00"}')
+        Assert-Equal '每週三' (FmtTask '{"every":"week","weekday":"wed","time":"00:00"}')
+        Assert-Equal '每天 18:00 後（~ 2027-01-07）' (FmtTask '{"every":"day","time":"18:00","end":"2027-01-07"}')
+        Assert-Equal '每週三 18:00' (Format-ReminderSchedule -Item ('{"kind":"notice","every":"week","weekday":"wed","time":"18:00"}' | ConvertFrom-Json))
+    }
+    Test-Case 'catch-up xml only for the 00:00 task' {
+        $ns0 = Get-XmlNs ([xml](New-ReminderTaskXml -Time '00:00' -SendScript 'C:\r\send.ps1' -UserId 'PC\me'))
+        $x0 = [xml](New-ReminderTaskXml -Time '00:00' -SendScript 'C:\r\send.ps1' -UserId 'PC\me')
+        Assert-Equal 'true' $x0.SelectSingleNode('//t:StartWhenAvailable', $ns0).InnerText
+        $x1 = [xml](New-ReminderTaskXml -Time '20:00' -SendScript 'C:\r\send.ps1' -UserId 'PC\me')
+        Assert-Equal 'false' $x1.SelectSingleNode('//t:StartWhenAvailable', $ns0).InnerText
     }
     Test-Case 'daily wake xml' {
         $raw = New-ReminderTaskXml -Time '20:00' -SendScript 'C:\r\send.ps1' -UserId 'PC\me'
@@ -699,7 +714,7 @@ try {
         return [pscustomobject]@{ Code = $LASTEXITCODE; Text = $out }
     }
     Test-Case 'install -DryRun lists events' {
-        $json = '{"webhook":"http://127.0.0.1:9/","items":[{"name":"n","every":"day","time":"22:00"}],"events":[{"name":"星期天楓之谷","time":"00:00","dates":{"2099-01-04":"a","2099-01-11":"b"}}]}'
+        $json = '{"webhook":"http://127.0.0.1:9/","items":[{"name":"n","every":"day"},{"name":"晚間","kind":"notice","every":"day","time":"22:00"}],"events":[{"name":"星期天楓之谷","time":"00:00","dates":{"2099-01-04":"a","2099-01-11":"b"}}]}'
         $r = Invoke-DryRunInstall 'evlist' $json
         Assert-Equal 0 $r.Code
         Assert-Match '(?m)^星期天楓之谷  活動 00:00  下次：2099-01-04' $r.Text
@@ -720,17 +735,19 @@ try {
     }
     Test-Case 'install -DryRun -Json prints one json line with channel, times and preview' {
         $weekday = (Get-Date).AddDays(2).DayOfWeek.ToString().Substring(0, 3).ToLower()
-        $r = Invoke-JsonInstall 'jsondry' ('{"items":[{"name":"每日","every":"day","time":"22:00"},{"name":"每週","every":"week","weekday":"' + $weekday + '","time":"09:00"}],"events":[{"name":"舊活動","time":"00:00","dates":{"2000-01-01":"a"}}]}') @('-DryRun')
+        $r = Invoke-JsonInstall 'jsondry' ('{"items":[{"name":"每日","kind":"notice","every":"day","time":"22:00"},{"name":"每週","kind":"notice","every":"week","weekday":"' + $weekday + '","time":"09:00"},{"name":"任務","every":"day"}],"remind":["20:00"],"events":[{"name":"舊活動","time":"00:00","dates":{"2000-01-01":"a"}}]}') @('-DryRun')
         Assert-Equal 0 $r.Code
         Assert-Equal 1 $r.Lines.Count
         Assert-Equal $true $r.Result.ok
         Assert-Equal 0 @($r.Result.errors).Count
         Assert-Equal 'windows' $r.Result.channel
-        Assert-Equal '09:00,22:00' (@($r.Result.times) -join ',')
+        Assert-Equal '00:00,09:00,20:00,22:00' (@($r.Result.times) -join ',')
         $preview = @($r.Result.preview)
-        Assert-True ($preview.Count -ge 6 -and $preview.Count -le 8) "preview: $($r.Lines[0])"
-        Assert-Equal 1 @($preview | Where-Object { $_.time -eq '09:00' -and @($_.names) -join ',' -eq '每週' }).Count
-        Assert-True (@($preview | Where-Object { $_.time -eq '22:00' }).Count -ge 6) "preview: $($r.Lines[0])"
+        Assert-Equal 0 @($preview | Where-Object { -not $_.kind }).Count
+        Assert-Equal 7 @($preview | Where-Object { $_.kind -eq 'tasks' -and $_.time -eq '00:00' -and @($_.names) -join ',' -eq '任務' }).Count
+        Assert-True ($preview.Count -ge 13 -and $preview.Count -le 15) "preview: $($r.Lines[0])"
+        Assert-Equal 1 @($preview | Where-Object { $_.kind -eq 'notices' -and $_.time -eq '09:00' -and @($_.names) -join ',' -eq '每週' }).Count
+        Assert-True (@($preview | Where-Object { $_.kind -eq 'notices' -and $_.time -eq '22:00' }).Count -ge 6) "preview: $($r.Lines[0])"
         Assert-True (-not (Test-Path -LiteralPath $r.Snapshot)) 'dry run wrote a snapshot'
     }
     Test-Case 'install -DryRun -Json：活動另外列，帶之後所有的日期；沒有活動時是空陣列' {
@@ -740,7 +757,7 @@ try {
         $d1 = (Get-Date).AddDays(1).ToString('yyyy-MM-dd')
         $d2 = (Get-Date).AddDays(2).ToString('yyyy-MM-dd')
         $d20 = (Get-Date).AddDays(20).ToString('yyyy-MM-dd')
-        $json = '{"items":[{"name":"每日","every":"day","time":"22:00"}],"events":[{"name":"活動","time":"22:00","dates":{"' + $d20 + '":"","' + $d1 + '":"第一天"}},{"name":"單日","time":"08:00","dates":{"' + $d2 + '":"只有一天"}}]}'
+        $json = '{"items":[{"name":"每日","kind":"notice","every":"day","time":"22:00"}],"events":[{"name":"活動","time":"22:00","dates":{"' + $d20 + '":"","' + $d1 + '":"第一天"}},{"name":"單日","time":"08:00","dates":{"' + $d2 + '":"只有一天"}}]}'
         $r = Invoke-JsonInstall 'jsonevents' $json @('-DryRun')
         Assert-Equal 0 $r.Code
         Assert-True ($r.Lines[0].Contains('"events":[{"name":"活動","time":"22:00","dates":[{"date":"' + $d1 + '","note":"第一天"},{"date":"' + $d20 + '","note":""}]},{"name":"單日","time":"08:00","dates":[{"date":"' + $d2 + '","note":"只有一天"}]}]')) $r.Lines[0]
@@ -780,7 +797,7 @@ try {
         Assert-Equal 'old' ([IO.File]::ReadAllText($snap))
     }
     Test-Case 'install -DryRun skips expired events' {
-        $json = '{"webhook":"http://127.0.0.1:9/","items":[{"name":"n","every":"day","time":"22:00"}],"events":[{"name":"舊活動","time":"00:00","dates":{"2000-01-01":"a"}}]}'
+        $json = '{"webhook":"http://127.0.0.1:9/","items":[{"name":"n","kind":"notice","every":"day","time":"22:00"}],"events":[{"name":"舊活動","time":"00:00","dates":{"2000-01-01":"a"}}]}'
         $r = Invoke-DryRunInstall 'evold' $json
         Assert-Equal 0 $r.Code
         Assert-Match '已過期（2000-01-01 結束），不會發' $r.Text
