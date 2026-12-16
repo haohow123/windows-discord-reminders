@@ -31,12 +31,12 @@ function Invoke-DiscordPost([string]$Url, [byte[]]$Body, [string]$LogText, [int]
     return [pscustomobject]@{ Failure = $failure; Response = $null }
 }
 
-function Save-PollLink($Response) {
+function Save-PollLink([string]$Url, $Response, [string]$StatePath, [datetime]$Day) {
     try {
-        $hook = Invoke-RestMethod -Uri $url -Method Get -UseBasicParsing -TimeoutSec 30
+        $hook = Invoke-RestMethod -Uri $Url -Method Get -UseBasicParsing -TimeoutSec 30
         $link = Format-PollLink -GuildId $hook.guild_id -ChannelId $Response.channel_id -MessageId $Response.id
         if (-not $link) { throw 'Discord 的回應裡沒有組連結需要的 ID' }
-        Write-PollState -Path $statePath -Date $day -Link $link
+        Write-PollState -Path $StatePath -Date $Day -Link $link
     } catch {
         Write-SafeLog "ERROR 投票連結沒有存下來，之後的再提醒不會附連結：$(Hide-Url $_.Exception.Message)"
     }
@@ -176,7 +176,7 @@ try {
         if ($url -and $m.Poll) {
             $post = Invoke-DiscordPost -Url ($url + '?wait=true') -Body (New-DiscordPollPayload -Title $m.Poll.Title -Options $m.Poll.Options -Roles $m.Roles) -LogText $logText -MaxAttempts $maxAttempts
             $messageFailure = $post.Failure
-            if (-not $messageFailure -and $m.SaveLink) { Save-PollLink $post.Response }
+            if (-not $messageFailure -and $m.SaveLink) { Save-PollLink -Url $url -Response $post.Response -StatePath $statePath -Day $day }
         } elseif ($url) {
             foreach ($part in @(Split-ReminderMessage -Message $m.Text -Limit 2000)) {
                 $messageFailure = (Invoke-DiscordPost -Url $url -Body (New-DiscordPayload -Content $part -Roles $m.Roles) -LogText $part -MaxAttempts $maxAttempts).Failure
