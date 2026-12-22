@@ -14,12 +14,24 @@ function Write-SafeLog([string]$Message) {
     try { Write-ReminderLog -Path $LogPath -Message $Message } catch { }
 }
 
+function Invoke-DiscordRequest([hashtable]$Request) {
+    $response = Invoke-WebRequest @Request -UseBasicParsing -TimeoutSec 30 -MaximumRedirection 0 -ErrorAction SilentlyContinue
+    if ($response.StatusCode -ge 300) {
+        throw [Net.WebException]::new("Discord 回應重新導向（$($response.StatusCode)），沒有跟過去", $null, [Net.WebExceptionStatus]::ProtocolError, $response.BaseResponse)
+    }
+    return $response
+}
+
+function ConvertFrom-DiscordResponse($Response) {
+    try { return ($Response.Content | ConvertFrom-Json) } catch { throw 'Discord 的回應不是有效的 JSON' }
+}
+
 function Invoke-DiscordPost([string]$Url, [byte[]]$Body, [string]$LogText, [int]$MaxAttempts = 3) {
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
     $failure = $null
     for ($attempt = 1; $attempt -le $MaxAttempts; $attempt++) {
         try {
-            $response = Invoke-RestMethod -Uri $Url -Method Post -ContentType 'application/json; charset=utf-8' -Body $Body -UseBasicParsing -TimeoutSec 30
+            $response = Invoke-DiscordRequest @{ Uri = $Url; Method = 'Post'; ContentType = 'application/json; charset=utf-8'; Body = $Body }
             return [pscustomobject]@{ Failure = $null; Response = $response }
         } catch {
             $failure = Get-SendFailure $_.Exception
@@ -33,8 +45,9 @@ function Invoke-DiscordPost([string]$Url, [byte[]]$Body, [string]$LogText, [int]
 
 function Save-PollLink([string]$Url, $Response, [string]$StatePath, [datetime]$Day) {
     try {
-        $hook = Invoke-RestMethod -Uri $Url -Method Get -UseBasicParsing -TimeoutSec 30
-        $link = Format-PollLink -GuildId $hook.guild_id -ChannelId $Response.channel_id -MessageId $Response.id
+        $message = ConvertFrom-DiscordResponse $Response
+        $hook = ConvertFrom-DiscordResponse (Invoke-DiscordRequest @{ Uri = $Url; Method = 'Get' })
+        $link = Format-PollLink -GuildId $hook.guild_id -ChannelId $message.channel_id -MessageId $message.id
         if (-not $link) { throw 'Discord 的回應裡沒有組連結需要的 ID' }
         Write-PollState -Path $StatePath -Date $Day -Link $link
     } catch {
