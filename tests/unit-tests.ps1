@@ -908,6 +908,16 @@ try {
         Assert-Equal 0 @($r.Result.preview | Where-Object { @($_.names) -contains '活動' -or @($_.names) -contains '單日' }).Count
         Assert-Equal 0 @($r.Result.preview | Where-Object { $_.time -ne '22:00' }).Count
     }
+    Test-Case 'install -DryRun -Json：counts 算設定檔裡全部的項目和活動，含已過期的' {
+        $r = Invoke-JsonInstall 'jsoncounts' '{"items":[{"name":"任務","every":"day"},{"name":"通知","kind":"notice","every":"day","time":"22:00"},{"name":"過期","every":"day","end":"2000-01-01"}],"events":[{"name":"舊活動","time":"00:00","dates":{"2000-01-01":"a"}},{"name":"新活動","time":"00:00","dates":{"2099-01-01":"a"}}]}' @('-DryRun')
+        Assert-Equal 0 $r.Code
+        Assert-True ($r.Lines[0].Contains('"counts":{"items":3,"events":2}')) $r.Lines[0]
+        foreach ($json in '{"items":[]}', '{"items":[],"events":[]}') {
+            $r = Invoke-JsonInstall 'jsoncountsempty' $json @('-DryRun')
+            Assert-Equal 0 $r.Code
+            Assert-True ($r.Lines[0].Contains('"counts":{"items":0,"events":0}')) $r.Lines[0]
+        }
+    }
     Test-Case 'install -Json says discord when there is a webhook, and never prints it' {
         $r = Invoke-JsonInstall 'jsonhook' '{"webhook":"http://127.0.0.1:9/secret-token","items":[{"name":"a","every":"day","time":"22:00"}]}' @('-DryRun')
         Assert-Equal 'discord' $r.Result.channel
