@@ -115,6 +115,11 @@ try {
             Write-SafeLog "ERROR 讀不到已安裝的設定（請重新執行 install.ps1）：$configError"
             Exit-Test ([pscustomobject]@{ Reason = 'no_config'; Status = $null })
         }
+        if (-not $url -and $config -and $config.PSObject.Properties['webhook']) {
+            $channel = $null
+            Write-SafeLog 'ERROR 已安裝的設定裡 webhook 無效（請重新執行 install.ps1）'
+            Exit-Test ([pscustomobject]@{ Reason = 'no_config'; Status = $null })
+        }
         $maxAttempts = 1
         if (-not $url) {
             $messages = @([pscustomobject]@{ Text = '【測試】reminders 通知正常'; Roles = @() })
