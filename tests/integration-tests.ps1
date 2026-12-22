@@ -453,7 +453,54 @@ try {
         } finally { $fs.Dispose() }
         Assert-Equal 1 $r.Code
         Assert-Match '寫入快照失敗' $r.Output
+        Assert-Match '舊的排程可能已被清掉' $r.Output
         Assert-True (-not (Test-Path -LiteralPath "$snapFile.tmp")) 'tmp snapshot left behind'
+    }
+
+    Test-Case '暫存快照寫不進去時，舊排程和快照都不動' {
+        Clear-TestFolder
+        Assert-Equal 0 (Invoke-Install -Config $three).Code
+        $before = Get-Content -LiteralPath $snapFile -Raw -Encoding UTF8
+        $fs = [IO.File]::Open("$snapFile.tmp", 'Create', 'ReadWrite', 'None')
+        try {
+            $r = Invoke-Install -Config (New-Json 'one-locked.json' $onlyNine)
+        } finally {
+            $fs.Dispose()
+            Remove-Item -LiteralPath "$snapFile.tmp" -Force
+        }
+        Assert-Equal 1 $r.Code
+        Assert-Match '寫入快照失敗' $r.Output
+        Assert-Match '沒有更動任何排程' $r.Output
+        Assert-Equal '20-00,21-00,22-00' (Get-TaskNames)
+        Assert-Equal $before (Get-Content -LiteralPath $snapFile -Raw -Encoding UTF8)
+    }
+
+    Test-Case '排程資料夾沒有權限刪時，uninstall 回報要用系統管理員身分執行，快照留著' {
+        Clear-TestFolder
+        Assert-Equal 0 (Invoke-Install -Config $three).Code
+        $svc = New-Object -ComObject Schedule.Service
+        $svc.Connect()
+        $folder = $svc.GetFolder($testFolder.TrimEnd('\'))
+        $original = $folder.GetSecurityDescriptor(4)
+        $me = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+        $folder.SetSecurityDescriptor(($original -replace '^D:(AI)?', "D:`$1(D;;SDDC;;;$me)"), 0)
+        try {
+            $saved = [Console]::OutputEncoding
+            [Console]::OutputEncoding = $utf8NoBom
+            try { $out = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $uninstall -Json -TaskFolder $testFolder -SnapshotPath $snapFile) }
+            finally { [Console]::OutputEncoding = $saved }
+            Assert-Equal 1 $LASTEXITCODE
+            $result = $out[0] | ConvertFrom-Json
+            Assert-Equal $false $result.ok
+            Assert-Equal '錯誤：沒有權限更動排程，可能是用系統管理員身分安裝的。請用系統管理員身分開啟 PowerShell，執行一次 uninstall.ps1。' (@($result.errors) -join '|')
+            Assert-True (Test-FolderExists) 'folder was deleted despite the deny ACE'
+            Assert-True (Test-Path -LiteralPath $snapFile) 'snapshot removed although uninstall failed'
+        } finally {
+            $folder.SetSecurityDescriptor($original, 0)
+        }
+        Clear-TestFolder
+        Assert-True (-not (Test-FolderExists)) 'folder still exists after restoring access'
+        Assert-True (-not (Test-Path -LiteralPath $snapFile)) 'snapshot still exists after uninstall'
     }
 
     Test-Case 'invalid json does not touch snapshot' {

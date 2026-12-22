@@ -544,6 +544,18 @@ try {
         $sddl = "D:(A;;FA;;;$me)"
         Assert-Equal $false (Resolve-TaskRemovable -TaskSddl $sddl -FolderSddl $sddl -Sids @($me, 'S-1-1-0') -DenyOnlySids (Get-DenyOnlySids -Claims $claims))
     }
+    Test-Case 'Get-TaskErrorText 遇到存取被拒（含被包住的、COM 的）時改成提示用系統管理員身分執行 uninstall.ps1' {
+        $denied = New-Object UnauthorizedAccessException 'Access is denied. (Exception from HRESULT: 0x80070005 (E_ACCESSDENIED))'
+        $wrapped = New-Object Management.Automation.MethodInvocationException 'Exception calling "DeleteTask"', $denied
+        $com = New-Object Runtime.InteropServices.COMException 'Access is denied.', (-2147024891)
+        foreach ($e in $denied, $wrapped, $com) {
+            Assert-Equal '沒有權限更動排程，可能是用系統管理員身分安裝的。請用系統管理員身分開啟 PowerShell，執行一次 uninstall.ps1。' (Get-TaskErrorText -Exception $e)
+        }
+    }
+    Test-Case 'Get-TaskErrorText 其他錯誤照原本的訊息，網址遮掉' {
+        $e = New-Object IO.FileNotFoundException 'missing https://discord.com/api/webhooks/1/x'
+        Assert-Equal 'missing <網址>' (Get-TaskErrorText -Exception $e)
+    }
     Test-Case 'payload is utf8' {
         $bytes = New-DiscordPayload -Content '【楓之谷】每日任務'
         Assert-True ($bytes -is [byte[]]) 'expected byte[]'
@@ -938,7 +950,7 @@ try {
         Assert-Equal '' (Hide-Url $null)
     }
     Test-Case 'scripts print exception messages only through Hide-Url' {
-        $bad = @(Select-String -Path (Join-Path $scripts 'install.ps1'), (Join-Path $scripts 'send.ps1') -Pattern 'Exception\.Message' |
+        $bad = @(Select-String -Path (Join-Path $scripts 'install.ps1'), (Join-Path $scripts 'send.ps1'), (Join-Path $scripts 'uninstall.ps1') -Pattern 'Exception\.Message' |
             Where-Object { $_.Line -notmatch 'Hide-Url' } | ForEach-Object { "$($_.Filename):$($_.LineNumber)" })
         Assert-True ($bad.Count -eq 0) "unmasked exception message: $($bad -join ', ')"
     }

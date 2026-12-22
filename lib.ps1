@@ -807,6 +807,17 @@ function Resolve-TaskRemovable {
     return $true
 }
 
+function Get-TaskErrorText {
+    param([Parameter(Mandatory)][Exception]$Exception)
+    $accessDenied = -2147024891
+    for ($e = $Exception; $null -ne $e; $e = $e.InnerException) {
+        if ($e.HResult -eq $accessDenied) {
+            return '沒有權限更動排程，可能是用系統管理員身分安裝的。請用系統管理員身分開啟 PowerShell，執行一次 uninstall.ps1。'
+        }
+    }
+    return Hide-Url $Exception.Message
+}
+
 function Get-DenyOnlySids {
     param([Security.Claims.Claim[]]$Claims = @())
     return $Claims | Where-Object { $_.Type -like '*/denyonly*sid' } | ForEach-Object { $_.Value }
