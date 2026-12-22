@@ -97,7 +97,8 @@ if ($DryRun) {
     if ($Json) {
         $preview = @(Get-UpcomingReminders -Config $config -Now $now -Days 7 | ForEach-Object { @{ date = $_.Date; time = $_.Time; kind = $_.Kind; names = @($_.Names) } })
         $events = @(Get-UpcomingEvents -Config $config -Now $now -Days 7 | ForEach-Object { [ordered]@{ name = $_.Name; time = $_.Time; dates = @($_.Dates | ForEach-Object { [ordered]@{ date = $_.Date; note = $_.Note } }) } })
-        Write-JsonResult @{ ok = $true; errors = @(); channel = $channel; times = $times; events = $events; preview = $preview }
+        $counts = [ordered]@{ items = @($config.items).Count; events = @($config.events | Where-Object { $null -ne $_ }).Count }
+        Write-JsonResult @{ ok = $true; errors = @(); channel = $channel; times = $times; events = $events; preview = $preview; counts = $counts }
     } else {
         Write-Host ('會建立的排程：' + ($names -join ', '))
     }

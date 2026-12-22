@@ -159,7 +159,7 @@ powershell -ExecutionPolicy Bypass -File uninstall.ps1          # 刪除所有�
 
 | 用途 | 指令 | 成功時的 JSON |
 |---|---|---|
-| 檢查設定、預覽接下來 7 天，不改任何東西 | `install.ps1 -ConfigPath <檔> -DryRun -Json` | `ok`、`errors`、`channel`（`discord` 或 `windows`）、`times`（會建排程的 `HH:mm`）、`events`（`[{name, time, dates: [{date, note}]}]`）、`preview`（`[{date, time, kind, names}]`） |
+| 檢查設定、預覽接下來 7 天，不改任何東西 | `install.ps1 -ConfigPath <檔> -DryRun -Json` | `ok`、`errors`、`channel`（`discord` 或 `windows`）、`times`（會建排程的 `HH:mm`）、`events`（`[{name, time, dates: [{date, note}]}]`）、`preview`（`[{date, time, kind, names}]`）、`counts`（`{items, events}`，設定檔裡全部的項目數和活動數，含已過期的） |
 | 只寫快照，不動排程 | `install.ps1 -ConfigPath <檔> -SnapshotPath <快照> -NoTasks -Json` | `ok`、`errors`、`channel` |
 | 安裝排程 | `install.ps1 -ConfigPath <檔> -SnapshotPath <快照> -LogPath <log> -Json` | `ok`、`errors`、`channel`、`tasks`（排程數量） |
 | 有沒有已裝好的排程、是誰裝的 | `install.ps1 -Status -Json` | `ok`、`installed`、`tasks`、`details`（每個排程一筆，見下方） |
