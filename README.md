@@ -190,7 +190,7 @@ powershell -ExecutionPolicy Bypass -File uninstall.ps1          # 刪除所有�
 - 從 v0.3.0 起，公開的 `preset.json` 多了 `kind`、`remind`，項目也可以沒有 `time`，舊版腳本會拒絕這份檔案。
 - 快照就是 `reminders.json` 原封不動的複本，沒有版本欄位。新版腳本看不懂的設定一定會被驗證規則擋下（`install.ps1 -DryRun -Json` 回 `ok:false` 和 `errors`），不會默默照錯的方式發送。驗證規則跟網頁共用 `tests/*-cases.json`，所以網頁接受的檔案，腳本也接受。
 
-Go 程式可以直接引入這個 repo：`go get github.com/haohow123/windows-discord-reminders@v0.3.0`，四支腳本在 `reminders.Scripts`（`embed.FS`），寫到磁碟後照上表呼叫。腳本要放在同一個資料夾，`install.ps1`、`send.ps1`、`uninstall.ps1` 都會讀旁邊的 `lib.ps1`。排程直接指向那個資料夾裡的 `send.ps1`，所以要放在固定的位置，不能用暫存資料夾。
+Go 程式可以直接引入這個 repo：`go get github.com/haohow123/windows-discord-reminders@v0.3.1`，四支腳本在 `reminders.Scripts`（`embed.FS`），寫到磁碟後照上表呼叫。腳本要放在同一個資料夾，`install.ps1`、`send.ps1`、`uninstall.ps1` 都會讀旁邊的 `lib.ps1`。排程直接指向那個資料夾裡的 `send.ps1`，所以要放在固定的位置，不能用暫存資料夾。
 
 `details` 是 `[{name, script, config, log, removable}]`，從排程本身讀出來，不看快照：
 
