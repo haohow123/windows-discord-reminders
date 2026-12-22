@@ -53,6 +53,11 @@ function Show-ReminderToast {
     [IO.File]::AppendAllText((Join-Path $Box 'lib.ps1'), $stub, (New-Object Text.UTF8Encoding $false))
 }
 
+function Enable-LoopbackWebhook {
+    param([Parameter(Mandatory)][string]$Box)
+    [IO.File]::AppendAllText((Join-Path $Box 'lib.ps1'), "`r`n`$env:WINDOWS_DISCORD_REMINDERS_ALLOW_LOOPBACK_WEBHOOK = '1'`r`n", (New-Object Text.UTF8Encoding $false))
+}
+
 function Complete-Tests {
     Write-Host "$script:Passed passed, $script:Failed failed"
     if ($script:Failed -gt 0) { exit 1 }

@@ -9,6 +9,7 @@ $tmp = Join-Path $env:TEMP ("reminders-itest-" + [guid]::NewGuid().ToString('N')
 New-Item -ItemType Directory -Path $tmp | Out-Null
 $scripts = New-ScriptSandbox -Root $root -Dir $tmp
 Add-ToastStub -Box $scripts
+Enable-LoopbackWebhook -Box $scripts
 $install = Join-Path $scripts 'install.ps1'
 $uninstall = Join-Path $scripts 'uninstall.ps1'
 $logFile = Join-Path $tmp 'reminders.log'

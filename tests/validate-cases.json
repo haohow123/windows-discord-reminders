@@ -459,9 +459,11 @@
   "errors": []
  },
  {
-  "label": "webhook ok local test address",
+  "label": "webhook loopback address",
   "json": "{\"items\":[],\"webhook\":\"http://127.0.0.1:9/\"}",
-  "errors": []
+  "errors": [
+   "設定檔：webhook 必須是 Discord Webhook 網址（https://discord.com/api/webhooks/ 開頭）"
+  ]
  },
  {
   "label": "webhook key other case",

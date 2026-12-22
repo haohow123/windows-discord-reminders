@@ -190,11 +190,14 @@ function Test-ReminderEvent {
     }
 }
 
-$script:WebhookUrlPattern = '^(https://((ptb|canary)\.)?(discord|discordapp)\.com/api/(v[0-9]+/)?webhooks/[0-9]+/[A-Za-z0-9_-]+|http://127\.0\.0\.1:[0-9]+/[^\s]*)\z'
+$script:WebhookUrlPattern = '^https://((ptb|canary)\.)?(discord|discordapp)\.com/api/(v[0-9]+/)?webhooks/[0-9]+/[A-Za-z0-9_-]+\z'
+$script:LoopbackWebhookUrlPattern = '^http://127\.0\.0\.1:[0-9]+/[^\s]*\z'
 
 function Test-WebhookUrl {
     param([AllowNull()]$Value)
-    return ($Value -is [string] -and $Value -cmatch $script:WebhookUrlPattern)
+    if ($Value -isnot [string]) { return $false }
+    if ($Value -cmatch $script:WebhookUrlPattern) { return $true }
+    return ($env:WINDOWS_DISCORD_REMINDERS_ALLOW_LOOPBACK_WEBHOOK -ceq '1' -and $Value -cmatch $script:LoopbackWebhookUrlPattern)
 }
 
 function Get-ConfigWebhook {
