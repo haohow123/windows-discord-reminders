@@ -82,14 +82,14 @@ function Invoke-WithTestFolderDenied([string]$Rights, [scriptblock]$Body) {
     try { & $Body } finally { $folder.SetSecurityDescriptor($original, 0) }
 }
 
-function Start-FakeDiscord([int]$GetStatus = 200) {
+function Start-FakeDiscord([int]$GetStatus = 200, [string]$GetReply = '{"guild_id":"100"}') {
     $probe = New-Object Net.Sockets.TcpListener ([Net.IPAddress]::Loopback), 0
     $probe.Start()
     $port = $probe.LocalEndpoint.Port
     $probe.Stop()
     $requests = Join-Path $tmp ('requests-' + [guid]::NewGuid().ToString('N') + '.log')
-    $job = Start-Job -ArgumentList $port, $GetStatus, $requests -ScriptBlock {
-        param($Port, $GetStatus, $RequestLog)
+    $job = Start-Job -ArgumentList $port, $GetStatus, $GetReply, $requests -ScriptBlock {
+        param($Port, $GetStatus, $GetReply, $RequestLog)
         $utf8 = New-Object Text.UTF8Encoding $false
         $listener = New-Object Net.Sockets.TcpListener ([Net.IPAddress]::Loopback), $Port
         $listener.Start()
@@ -125,14 +125,14 @@ function Start-FakeDiscord([int]$GetStatus = 200) {
                 [IO.File]::AppendAllText($RequestLog, $entry + "`n", $utf8)
                 if ($method -eq 'GET') {
                     $status = $GetStatus
-                    $reply = '{"guild_id":"100"}'
+                    $reply = $GetReply
                 } else {
                     $status = 200
                     $reply = '{"id":"' + $messageId + '","channel_id":"200"}'
                     $messageId++
                 }
                 $replyBytes = $utf8.GetBytes($reply)
-                $headBytes = [Text.Encoding]::ASCII.GetBytes("HTTP/1.1 $status Fake`r`nContent-Type: application/json`r`nContent-Length: $($replyBytes.Length)`r`nConnection: close`r`n`r`n")
+                $headBytes = [Text.Encoding]::ASCII.GetBytes("HTTP/1.1 $status Fake`r`nLocation: /elsewhere`r`nContent-Type: application/json`r`nContent-Length: $($replyBytes.Length)`r`nConnection: close`r`n`r`n")
                 $stream.Write($headBytes, 0, $headBytes.Length)
                 $stream.Write($replyBytes, 0, $replyBytes.Length)
             } finally {
@@ -601,22 +601,25 @@ try {
     }
 
     Test-Case '讀不到 guild 時投票仍算發出，不寫狀態檔，再提醒不附連結' {
-        $server = Start-FakeDiscord -GetStatus 500
-        try {
-            $dir = New-SendDir
-            $config = Get-PollConfig $server.Url
-            $r = Invoke-TimedSend $dir $config '00:00' '2027-03-31'
-            Assert-Equal 0 $r.Code
-            Assert-Equal 'POST /hook?wait=true,GET /hook,POST /hook?wait=true,POST /hook' (Get-RequestLines (Get-FakeRequests $server))
-            Assert-True ($null -eq $r.State) "state written: $($r.State)"
-            Assert-Match 'ERROR 投票連結沒有存下來' $r.Log
-            Assert-True (-not $r.Log.Contains('發送失敗')) "log: $($r.Log)"
+        foreach ($get in @{ GetStatus = 500 }, @{ GetStatus = 302 }, @{ GetStatus = 307 }, @{ GetStatus = 308 }, @{ GetReply = '{"token":"secret-token",' }) {
+            $server = Start-FakeDiscord @get
+            try {
+                $dir = New-SendDir
+                $config = Get-PollConfig $server.Url
+                $r = Invoke-TimedSend $dir $config '00:00' '2027-03-31'
+                Assert-Equal 0 $r.Code
+                Assert-Equal 'POST /hook?wait=true,GET /hook,POST /hook?wait=true,POST /hook' (Get-RequestLines (Get-FakeRequests $server))
+                Assert-True ($null -eq $r.State) "state written: $($r.State)"
+                Assert-Match 'ERROR 投票連結沒有存下來' $r.Log
+                Assert-True (-not $r.Log.Contains('發送失敗')) "log: $($r.Log)"
+                Assert-True (-not $r.Log.Contains('secret-token')) "log: $($r.Log)"
 
-            $r = Invoke-TimedSend $dir $config '20:00' '2027-03-31'
-            Assert-Equal 0 $r.Code
-            Assert-Equal "<@&123456789012345678>`n今天的事做完了嗎？" (@(Get-FakeRequests $server)[0].body | ConvertFrom-Json).content
-        } finally {
-            Stop-FakeDiscord $server
+                $r = Invoke-TimedSend $dir $config '20:00' '2027-03-31'
+                Assert-Equal 0 $r.Code
+                Assert-Equal "<@&123456789012345678>`n今天的事做完了嗎？" (@(Get-FakeRequests $server)[0].body | ConvertFrom-Json).content
+            } finally {
+                Stop-FakeDiscord $server
+            }
         }
     }
 

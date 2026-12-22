@@ -1198,6 +1198,23 @@ try {
             Assert-Equal 1 (Get-SendErrorLines $r).Count
         }
     }
+    Test-Case 'Discord 回重新導向時不跟過去，算發送失敗' {
+        foreach ($status in 302, 307, 308) {
+            $server = Start-FakeDiscord "$status Redirect`r`nLocation: /elsewhere"
+            try {
+                $r = Invoke-Send '{"items":[]}' @('-Test', '-Json') "http$status" -Webhook $server.Url
+            } finally {
+                Stop-FakeDiscord $server
+            }
+            Assert-Equal 1 $server.State.Requests
+            Assert-Equal 1 $r.Code
+            Assert-Equal 1 $r.Lines.Count
+            Assert-Equal 'other' $r.Result.reason
+            Assert-Equal $status $r.Result.status
+            Assert-Equal 1 (Get-SendErrorLines $r).Count
+            Assert-Equal 1 $r.Toasts.Count
+        }
+    }
     Test-Case 'Discord 回 404 時到點發送不重試，只跳一則失敗通知' {
         $server = Start-FakeDiscord '404 Not Found'
         try {
