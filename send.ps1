@@ -147,7 +147,7 @@ try {
         if ($errors.Count -gt 0) {
             Write-SafeLog "ERROR 設定檔有錯，$Time 的提醒沒有發出：$($errors[0])"
             $failure = [pscustomobject]@{ Reason = 'no_config'; Status = $null }
-            $messages = @(if ($url) { [pscustomobject]@{ Text = "【reminders】讀不到設定，$Time 的提醒沒有發出。重新把設定檔套用到 launcher，或重新執行 install.ps1。"; Roles = @() } })
+            $messages = @(if ($url) { [pscustomobject]@{ Text = "【reminders】讀不到設定，$Time 的提醒沒有發出。檢查設定後重新套用。"; Roles = @() } })
             $broken = $true
         }
         if (-not $broken) {

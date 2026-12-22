@@ -147,7 +147,7 @@ powershell -ExecutionPolicy Bypass -File uninstall.ps1          # 刪除所有�
 - 提醒或活動名稱裡的 `@everyone`、`@here` 只是文字，不會通知任何人。只有 `role` 設的身分組會被 tag。
 - 單則訊息超過 Discord 的 2000 字元上限時，會依行拆成多則依序發出。
 - 發送失敗會重試，最多 3 次，間隔 10 秒。Discord 回應 401、403、404（webhook 被刪掉或失效）時不重試。`send.ps1` 不跟隨重新導向，收到 3xx 也算發送失敗。某則訊息還是失敗的話，其他訊息照樣發，`send.ps1` 最後以 exit code 1 結束。
-- 每次發送失敗（到點發送或 `send.ps1 -Test`），`send.ps1` 自己就會在這台電腦跳一則 Windows 通知，不需要其他程式幫忙。原因包括 Discord 重試完仍然失敗、讀不到設定、或其他錯誤。標題是 `提醒沒有送出（20:00）`，測試時是 `提醒沒有送出（測試訊息）`，內文是下面「發送失敗的原因」表裡的說明。同一次執行不管幾則訊息失敗，只跳一則，原因用第一個失敗的。設定有錯但有 webhook 時，還是會照舊發一則 `【reminders】讀不到設定，20:00 的提醒沒有發出。重新把設定檔套用到 launcher，或重新執行 install.ps1。` 到頻道。沒有 webhook 的設定如果是 Windows 通知本身跳不出來，就只記在 log。`install.ps1` 和 `uninstall.ps1` 失敗時不跳通知，看它們印出的錯誤。
+- 每次發送失敗（到點發送或 `send.ps1 -Test`），`send.ps1` 自己就會在這台電腦跳一則 Windows 通知，不需要其他程式幫忙。原因包括 Discord 重試完仍然失敗、讀不到設定、或其他錯誤。標題是 `提醒沒有送出（20:00）`，測試時是 `提醒沒有送出（測試訊息）`，內文是下面「發送失敗的原因」表裡的說明。同一次執行不管幾則訊息失敗，只跳一則，原因用第一個失敗的。設定有錯但有 webhook 時，還是會照舊發一則 `【reminders】讀不到設定，20:00 的提醒沒有發出。檢查設定後重新套用。` 到頻道。沒有 webhook 的設定如果是 Windows 通知本身跳不出來，就只記在 log。`install.ps1` 和 `uninstall.ps1` 失敗時不跳通知，看它們印出的錯誤。
 - 紀錄寫在 `reminders.log`（與腳本同一個資料夾，不進 git），每行開頭是時間，接著是 `<時間> OK …` 或 `<時間> ERROR …`。
 - 工作排程器裡的「上次執行結果」通常是 0，即使 Discord 發送失敗也一樣（排程透過 `conhost --headless` 隱藏視窗執行，不會傳回 exit code）。發送失敗會跳上面那則通知；詳細原因看 `reminders.log`。
 
@@ -173,13 +173,15 @@ powershell -ExecutionPolicy Bypass -File uninstall.ps1          # 刪除所有�
 
 | `reason` | 什麼時候 | 說明文字 |
 |---|---|---|
-| `webhook_gone` | Discord 回 401、403、404 | Discord 找不到這個 webhook，可能已經被刪除。到 reminders 網頁換一個 webhook，重新下載設定檔，再套用到 launcher 或重新執行 install.ps1。 |
+| `webhook_gone` | Discord 回 401、403、404 | Discord 找不到這個 webhook，可能已經被刪除。換一個 webhook，再重新套用設定。 |
 | `rate_limited` | Discord 回 429 | Discord 暫時限制發送，過一分鐘再試。 |
 | `server_error` | Discord 回 5xx | Discord 暫時有問題，稍後再試。 |
 | `network` | 沒有收到 HTTP 回應（連不上、逾時） | 連不上 Discord，檢查網路後再試。 |
 | `toast_failed` | 沒有 webhook，Windows 通知跳不出來 | Windows 通知跳不出來，檢查 Windows 的通知設定。 |
-| `no_config` | 設定檔不存在、不是有效的 JSON、到點執行時內容沒通過檢查，或 `-Test` 時 `webhook` 無效 | 讀不到設定。重新把設定檔套用到 launcher，或重新執行 install.ps1。 |
+| `no_config` | 設定檔不存在、不是有效的 JSON、到點執行時內容沒通過檢查，或 `-Test` 時 `webhook` 無效 | 讀不到設定。檢查設定後重新套用。 |
 | `other` | 其他 | 沒有送出，原因不明。 |
+
+「重新套用」的意思：直接用腳本的話，是改好 `reminders.json` 後重新執行 `install.ps1`；透過其他程式使用的話，是在那個程式裡重新設定。
 
 `send.ps1 -NoFailureToast` 只給測試用：發送失敗時不跳失敗通知，避免測試在桌面跳通知。
 
