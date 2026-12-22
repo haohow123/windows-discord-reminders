@@ -23,14 +23,18 @@ if ([string]::IsNullOrWhiteSpace($name)) {
     Exit-Failed '錯誤：TaskFolder 不能是根目錄。'
 }
 
-try {
+function Remove-Snapshot {
     if (Test-Path -LiteralPath $SnapshotPath -PathType Leaf) { Remove-Item -LiteralPath $SnapshotPath -Force }
+}
+
+try {
     $svc = New-Object -ComObject Schedule.Service
     $svc.Connect()
     $root = $svc.GetFolder('\')
     try {
         $folder = $root.GetFolder($name)
     } catch [System.IO.FileNotFoundException] {
+        Remove-Snapshot
         Exit-Done 0 '沒有已安裝的提醒'
     }
     $count = 0
@@ -39,7 +43,8 @@ try {
         $count++
     }
     $root.DeleteFolder($name, 0)
+    Remove-Snapshot
     Exit-Done $count "已刪除 $count 個提醒排程與資料夾 $TaskFolder"
 } catch {
-    Exit-Failed "錯誤：$(Hide-Url $_.Exception.Message)"
+    Exit-Failed "錯誤：$(Get-TaskErrorText -Exception $_.Exception)"
 }

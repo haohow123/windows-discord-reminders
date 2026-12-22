@@ -106,7 +106,6 @@ if ($DryRun) {
 
 $snapshotFull = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($SnapshotPath)
 
-# 全部 XML 都能解析才寫快照、刪舊排程，失敗時原本的排程不動
 $xmls = @()
 if (-not $NoTasks) {
     try {
@@ -125,13 +124,36 @@ if (-not $NoTasks) {
 }
 
 $tmpSnapshot = "$snapshotFull.tmp"
+$tasksChanged = $false
+
+function Exit-InstallFailed([string]$Text) {
+    if (Test-Path -LiteralPath $tmpSnapshot) { Remove-Item -LiteralPath $tmpSnapshot -Force -ErrorAction SilentlyContinue }
+    if ($tasksChanged) { Exit-Failed @($Text, '舊的排程可能已被清掉，請修正問題後重新執行 install.ps1。') }
+    Exit-Failed @($Text) -Untouched
+}
+
 try {
     $raw = Get-Content -LiteralPath $ConfigPath -Raw -Encoding UTF8
     [IO.File]::WriteAllText($tmpSnapshot, $raw, (New-Object System.Text.UTF8Encoding $false))
+} catch {
+    Exit-InstallFailed "寫入快照失敗：$(Hide-Url $_.Exception.Message)"
+}
+
+if (-not $NoTasks) {
+    try {
+        $svc = New-Object -ComObject Schedule.Service
+        $svc.Connect()
+        $folder = $svc.GetFolder('\').GetFolder($folderName)
+        foreach ($t in @($folder.GetTasks(1))) { $folder.DeleteTask($t.Name, 0); $tasksChanged = $true }
+    } catch [System.IO.FileNotFoundException] { } catch {
+        Exit-InstallFailed "安裝失敗：$(Get-TaskErrorText -Exception $_.Exception -Reinstall)"
+    }
+}
+
+try {
     Move-Item -LiteralPath $tmpSnapshot -Destination $snapshotFull -Force -ErrorAction Stop
 } catch {
-    if (Test-Path -LiteralPath $tmpSnapshot) { Remove-Item -LiteralPath $tmpSnapshot -Force -ErrorAction SilentlyContinue }
-    Exit-Failed @("寫入快照失敗：$(Hide-Url $_.Exception.Message)") -Untouched
+    Exit-InstallFailed "寫入快照失敗：$(Hide-Url $_.Exception.Message)"
 }
 
 if ($NoTasks) {
@@ -140,23 +162,13 @@ if ($NoTasks) {
     exit 0
 }
 
-$oldRemoved = $false
 try {
-    $svc = New-Object -ComObject Schedule.Service
-    $svc.Connect()
-    try {
-        $folder = $svc.GetFolder('\').GetFolder($folderName)
-        foreach ($t in @($folder.GetTasks(1))) { $folder.DeleteTask($t.Name, 0); $oldRemoved = $true }
-    } catch [System.IO.FileNotFoundException] { }
-
     for ($i = 0; $i -lt $names.Count; $i++) {
-        $oldRemoved = $true
+        $tasksChanged = $true
         Register-ScheduledTask -TaskPath $TaskFolder -TaskName $names[$i] -Xml $xmls[$i] -ErrorAction Stop | Out-Null
     }
 } catch {
-    $failed = @("安裝失敗：$(Hide-Url $_.Exception.Message)")
-    if ($oldRemoved) { $failed += '舊的排程可能已被清掉，請修正問題後重新執行 install.ps1。' }
-    Exit-Failed $failed
+    Exit-InstallFailed "安裝失敗：$(Get-TaskErrorText -Exception $_.Exception -Reinstall)"
 }
 
 if ($Json) {
