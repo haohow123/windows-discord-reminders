@@ -543,11 +543,12 @@ describe("Discord Webhook 網址", () => {
   it("webhookError：選填，空的回 null，格式不對給白話說明，對的回 null", () => {
     expect(webhookError(undefined)).toBeNull()
     expect(webhookError("")).toBeNull()
-    expect(webhookError("https://discord.com/channels/1/2")).toBe(
-      "這不是 Discord Webhook 網址。網址應該是 https://discord.com/api/webhooks/ 開頭，在頻道設定 → 整合 → Webhook 按「複製 Webhook 網址」再貼上。",
-    )
+    for (const wrong of ["https://discord.com/channels/1/2", "http://127.0.0.1:9/"]) {
+      expect(webhookError(wrong)).toBe(
+        "這不是 Discord Webhook 網址。網址應該是 https://discord.com/api/webhooks/ 開頭，在頻道設定 → 整合 → Webhook 按「複製 Webhook 網址」再貼上。",
+      )
+    }
     expect(webhookError(url)).toBeNull()
-    expect(webhookError("http://127.0.0.1:9/")).toBeNull()
   })
 
   it("keepWebhook：新草稿沒有 webhook 就沿用目前的，有就用新的", () => {

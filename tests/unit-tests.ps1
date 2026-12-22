@@ -7,6 +7,7 @@ $tmp = Join-Path $env:TEMP ("reminders-test-" + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $tmp | Out-Null
 $scripts = New-ScriptSandbox -Root $root -Dir $tmp
 Add-ToastStub -Box $scripts
+Enable-LoopbackWebhook -Box $scripts
 $utf8NoBom = New-Object Text.UTF8Encoding $false
 $originalConsoleEncoding = [Console]::OutputEncoding
 $originalOutputEncoding = $OutputEncoding
@@ -289,6 +290,27 @@ try {
         Assert-True ($null -eq (Get-ConfigWebhook -Config ('{"items":[],"webhook":123}' | ConvertFrom-Json))) 'number'
         Assert-True ($null -eq (Get-ConfigWebhook -Config $null)) 'null config'
         Assert-True ($null -eq (Get-ConfigWebhook -Config @(1, 2))) 'array config'
+    }
+    function Invoke-WithLoopbackSetting($Value, [scriptblock]$Body) {
+        $saved = $env:WINDOWS_DISCORD_REMINDERS_ALLOW_LOOPBACK_WEBHOOK
+        $env:WINDOWS_DISCORD_REMINDERS_ALLOW_LOOPBACK_WEBHOOK = $Value
+        try { & $Body } finally { $env:WINDOWS_DISCORD_REMINDERS_ALLOW_LOOPBACK_WEBHOOK = $saved }
+    }
+    Test-Case '127.0.0.1 的 webhook 只有環境變數剛好是 1 時才接受' {
+        foreach ($value in $null, '0', 'true', '11', ' 1') {
+            Invoke-WithLoopbackSetting $value { Assert-True (-not (Test-WebhookUrl 'http://127.0.0.1:9/')) "accepted with <$value>" }
+        }
+        Invoke-WithLoopbackSetting '1' {
+            Assert-True (Test-WebhookUrl 'http://127.0.0.1:9/') 'rejected with <1>'
+            Assert-True (Test-WebhookUrl 'https://discord.com/api/webhooks/123/fake-token') 'discord rejected with <1>'
+        }
+    }
+    Test-Case '環境變數是 1 時，其他 http 網址還是拒絕' {
+        Invoke-WithLoopbackSetting '1' {
+            foreach ($url in 'http://127.0.0.1.evil.com:9/', ('http://127.0.0.1:9' + '@' + 'evil.com/'), 'http://127.0.0.1/', 'http://127.0.0.2:9/', 'http://localhost:9/', 'http://example.com:9/', 'https://127.0.0.1:9/', 'http://discord.com/api/webhooks/123/fake-token') {
+                Assert-True (-not (Test-WebhookUrl $url)) "accepted $url"
+            }
+        }
     }
     function Find-Leaks([string]$Text) {
         $kinds = @()
@@ -842,14 +864,14 @@ try {
         Assert-Match '(?m)^星期天楓之谷  活動 00:00  下次：2099-01-04' $r.Text
         Assert-Match '會建立的排程：00-00, 22-00' $r.Text
     }
-    function Invoke-JsonInstall([string]$Name, $Json, [string[]]$InstallArgs) {
+    function Invoke-JsonInstall([string]$Name, $Json, [string[]]$InstallArgs, [string]$ScriptDir = $scripts) {
         $cfg = Join-Path $tmp "$Name.json"
         if ($null -ne $Json) { [IO.File]::WriteAllText($cfg, $Json, $utf8NoBom) }
         $snap = Join-Path $tmp "$Name.snap.json"
         $saved = [Console]::OutputEncoding
         [Console]::OutputEncoding = $utf8NoBom
         try {
-            $out = @(& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $scripts 'install.ps1') -Json @InstallArgs -ConfigPath $cfg -TaskFolder '\windows-discord-reminders-test\' -SnapshotPath $snap -LogPath (Join-Path $tmp "$Name.log"))
+            $out = @(& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $ScriptDir 'install.ps1') -Json @InstallArgs -ConfigPath $cfg -TaskFolder '\windows-discord-reminders-test\' -SnapshotPath $snap -LogPath (Join-Path $tmp "$Name.log"))
         } finally {
             [Console]::OutputEncoding = $saved
         }
@@ -955,6 +977,7 @@ try {
         New-Item -ItemType Directory -Path $dir | Out-Null
         $box = New-ScriptSandbox -Root $root -Dir $dir
         Add-ToastStub -Box $box
+        Enable-LoopbackWebhook -Box $box
         $override = "`r`nfunction $Function { throw 'boom http://127.0.0.1:9/secret-token' }`r`n"
         [IO.File]::AppendAllText((Join-Path $box 'lib.ps1'), $override, $utf8NoBom)
         return $box
@@ -1179,6 +1202,32 @@ try {
         Assert-True ($r.Seconds -lt 10) "took $($r.Seconds) s"
         Assert-Equal 1 $r.Toasts.Count
         Assert-Equal '提醒沒有送出（20:00） | Discord 找不到這個 webhook，可能已經被刪除。到 reminders 網頁換一個 webhook，重新下載設定檔，再套用到 launcher 或重新執行 install.ps1。' $r.Toasts[0]
+    }
+    $strictDir = Join-Path $tmp 'strict'
+    New-Item -ItemType Directory -Path $strictDir | Out-Null
+    $strictScripts = New-ScriptSandbox -Root $root -Dir $strictDir
+    Add-ToastStub -Box $strictScripts
+    Test-Case '沒有環境變數時，install -DryRun -Json 拒絕 127.0.0.1 的 webhook' {
+        Invoke-WithLoopbackSetting $null {
+            $r = Invoke-JsonInstall 'strictinstall' '{"webhook":"http://127.0.0.1:9/","items":[]}' @('-DryRun') -ScriptDir $strictScripts
+            Assert-Equal 1 $r.Code
+            Assert-Equal $false $r.Result.ok
+            Assert-Equal '設定檔：webhook 必須是 Discord Webhook 網址（https://discord.com/api/webhooks/ 開頭）' (@($r.Result.errors) -join '|')
+        }
+    }
+    Test-Case '沒有環境變數時，send -Time 不會連到 127.0.0.1 的 webhook' {
+        $server = Start-FakeDiscord '204 No Content'
+        try {
+            Invoke-WithLoopbackSetting $null {
+                $r = Invoke-Send (One '{"name":"a","kind":"notice","every":"day","time":"20:00"}') @('-Date', '2026-12-02', '-Time', '20:00') 'strictsend' -Webhook $server.Url -ScriptDir $strictScripts
+                Assert-Equal 0 $server.State.Requests
+                Assert-Equal 1 $r.Code
+                Assert-Match 'ERROR 設定檔有錯，20:00 的提醒沒有發出：設定檔：webhook 必須是' $r.Text
+                Assert-Equal 1 $r.Toasts.Count
+            }
+        } finally {
+            Stop-FakeDiscord $server
+        }
     }
     Test-Case 'install build failure is printed without the url' {
         $box = New-FaultySandbox 'faultyinstall' 'New-ReminderTaskXml'

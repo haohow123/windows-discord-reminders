@@ -227,7 +227,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests\unit-tests.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File tests\integration-tests.ps1
 ```
 
-整合測試會在工作排程器建立再刪除 `\windows-discord-reminders-test\`，webhook 用的是假的網址，不會發到 Discord。它也會直接把一則 Windows 通知放進通知中心（不跳出來），確認收到後再刪掉。其他會跳 Windows 通知的地方（包括發送失敗的通知），單元測試和整合測試都改成寫進測試資料夾裡的檔案，不會跳出來。
+整合測試會在工作排程器建立再刪除 `\windows-discord-reminders-test\`，webhook 用的是假的網址，不會發到 Discord。腳本平常會拒絕 `http://127.0.0.1:<port>/` 的 webhook，環境變數 `WINDOWS_DISCORD_REMINDERS_ALLOW_LOOPBACK_WEBHOOK` 是 `1` 時才接受；測試會在腳本副本裡自己設定，不用手動設。整合測試也會直接把一則 Windows 通知放進通知中心（不跳出來），確認收到後再刪掉。其他會跳 Windows 通知的地方（包括發送失敗的通知），單元測試和整合測試都改成寫進測試資料夾裡的檔案，不會跳出來。
 
 要改這個 repo 的話，clone 後先跑一次 `git config core.hooksPath .githooks`。之後每次 push 前，hook 會比對要 push 的 commit 裡有沒有你本機 reminders.json 裡的 Webhook 網址或身分組 ID，有的話就擋下（不會印出內容）。
 

@@ -386,8 +386,7 @@ export function validateEvent(event: JsonObject, prefix: string, errors: string[
   }
 }
 
-const WEBHOOK_URL =
-  /^(https:\/\/((ptb|canary)\.)?(discord|discordapp)\.com\/api\/(v[0-9]+\/)?webhooks\/[0-9]+\/[A-Za-z0-9_-]+|http:\/\/127\.0\.0\.1:[0-9]+\/[^\s]*)$/
+const WEBHOOK_URL = /^https:\/\/((ptb|canary)\.)?(discord|discordapp)\.com\/api\/(v[0-9]+\/)?webhooks\/[0-9]+\/[A-Za-z0-9_-]+$/
 
 export function isWebhookUrl(s: unknown): s is string {
   return typeof s === "string" && WEBHOOK_URL.test(s)
