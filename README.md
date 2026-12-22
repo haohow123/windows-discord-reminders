@@ -167,7 +167,7 @@ powershell -ExecutionPolicy Bypass -File uninstall.ps1          # 刪除所有�
 | 發測試訊息 | `send.ps1 -ConfigPath <快照> -LogPath <log> -Test -Json` | `ok`、`channel`（`discord` 或 `windows`）；失敗時另有 `reason`、`status`，沒有 `errors` |
 | 到點發送 | `send.ps1 -ConfigPath <快照> -LogPath <log> -Time HH:mm` | 沒有輸出，看退出碼和 log |
 
-`send.ps1 -Test -Json` 只試一次、不重試，最多等 30 秒。成功時是 `{"ok":true,"channel":"discord"}`，失敗時像 `{"ok":false,"channel":"discord","reason":"webhook_gone","status":404}`。`status` 是 Discord 回的 HTTP 狀態碼，沒有收到回應時是 `null`；讀不到設定時 `channel` 是 `null`。不會轉出 Discord 回應的內容。失敗時 `send.ps1` 自己會跳失敗通知（見「注意事項」），呼叫的程式可以再把 `reason` 對應的說明顯示在自己的畫面上，例如 beanfun-launcher 顯示在「發送測試訊息」按鈕下方。
+`send.ps1 -Test -Json` 只試一次、不重試，最多等 30 秒。成功時是 `{"ok":true,"channel":"discord"}`，失敗時像 `{"ok":false,"channel":"discord","reason":"webhook_gone","status":404}`。`status` 是 Discord 回的 HTTP 狀態碼，沒有收到回應時是 `null`；讀不到設定，或設定裡的 `webhook` 無效時，`reason` 是 `no_config`，`channel` 是 `null`。不會轉出 Discord 回應的內容。失敗時 `send.ps1` 自己會跳失敗通知（見「注意事項」），呼叫的程式可以再把 `reason` 對應的說明顯示在自己的畫面上，例如 beanfun-launcher 顯示在「發送測試訊息」按鈕下方。
 
 發送失敗的原因（`reason`）只有下面幾種。失敗通知和 `-Test` 印出的原因都用這套文字（beanfun-launcher 也照這張表顯示，改字要兩邊一起改）：
 
@@ -178,7 +178,7 @@ powershell -ExecutionPolicy Bypass -File uninstall.ps1          # 刪除所有�
 | `server_error` | Discord 回 5xx | Discord 暫時有問題，稍後再試。 |
 | `network` | 沒有收到 HTTP 回應（連不上、逾時） | 連不上 Discord，檢查網路後再試。 |
 | `toast_failed` | 沒有 webhook，Windows 通知跳不出來 | Windows 通知跳不出來，檢查 Windows 的通知設定。 |
-| `no_config` | 設定檔不存在、不是有效的 JSON，或到點執行時內容沒通過檢查 | 讀不到設定。重新把設定檔套用到 launcher，或重新執行 install.ps1。 |
+| `no_config` | 設定檔不存在、不是有效的 JSON、到點執行時內容沒通過檢查，或 `-Test` 時 `webhook` 無效 | 讀不到設定。重新把設定檔套用到 launcher，或重新執行 install.ps1。 |
 | `other` | 其他 | 沒有送出，原因不明。 |
 
 `send.ps1 -NoFailureToast` 只給測試用：發送失敗時不跳失敗通知，避免測試在桌面跳通知。

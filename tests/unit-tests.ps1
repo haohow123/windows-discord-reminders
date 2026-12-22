@@ -1087,6 +1087,23 @@ try {
         Assert-Match '"status":null' $r.Lines[0]
         Assert-Match '"channel":null' $r.Lines[0]
     }
+    Test-Case 'send -Test -Json 的 webhook 無效時回報 no_config，不當成沒有 webhook' {
+        $n = 0
+        foreach ($webhook in '"https://discord.com/channels/1/2"', '""', 'null', '123') {
+            $n++
+            $r = Invoke-Send ('{"items":[],"webhook":' + $webhook + '}') @('-Test', '-Json') "testjsonbadhook$n" -NoWebhook
+            Assert-Equal 1 $r.Code
+            Assert-Equal 1 $r.Lines.Count
+            Assert-Equal $false $r.Result.ok
+            Assert-Equal 'no_config' $r.Result.reason
+            Assert-Match '"status":null' $r.Lines[0]
+            Assert-Match '"channel":null' $r.Lines[0]
+            Assert-Equal 1 $r.Toasts.Count
+            Assert-Equal '提醒沒有送出（測試訊息） | 讀不到設定。重新把設定檔套用到 launcher，或重新執行 install.ps1。' $r.Toasts[0]
+            Assert-Match 'ERROR 已安裝的設定裡 webhook 無效（請重新執行 install.ps1）' $r.Text
+            Assert-True (-not $r.Text.Contains('discord.com')) $r.Text
+        }
+    }
     Test-Case 'send -Test -Json 通知跳不出來時回報 toast_failed' {
         $box = New-FaultySandbox 'faultytesttoast' 'Show-ReminderToast'
         $r = Invoke-Send '{"items":[]}' @('-Test', '-Json') 'testjsontoast' -NoWebhook -ScriptDir $box
