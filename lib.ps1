@@ -808,11 +808,14 @@ function Resolve-TaskRemovable {
 }
 
 function Get-TaskErrorText {
-    param([Parameter(Mandatory)][Exception]$Exception)
-    $accessDenied = -2147024891
+    param([Parameter(Mandatory)][Exception]$Exception, [switch]$Reinstall)
+    $accessDeniedHResult = -2147024891
+    $accessDeniedCimCode = 2147942405
     for ($e = $Exception; $null -ne $e; $e = $e.InnerException) {
-        if ($e.HResult -eq $accessDenied) {
-            return '沒有權限更動排程，可能是用系統管理員身分安裝的。請用系統管理員身分開啟 PowerShell，執行一次 uninstall.ps1。'
+        $cimCode = if ($e.PSObject.Properties['ErrorData'] -and $e.ErrorData) { $e.ErrorData.CimInstanceProperties['error_Code'].Value }
+        if ($e.HResult -eq $accessDeniedHResult -or $cimCode -eq $accessDeniedCimCode) {
+            $next = if ($Reinstall) { '，再回到一般的 PowerShell 重新執行 install.ps1' } else { '' }
+            return "沒有權限更動排程，可能是用系統管理員身分安裝的。請用系統管理員身分開啟 PowerShell，執行一次 uninstall.ps1$next。"
         }
     }
     return Hide-Url $Exception.Message

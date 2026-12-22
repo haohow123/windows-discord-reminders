@@ -62,6 +62,25 @@ function New-Json([string]$Name, [string]$Content) {
 
 function Get-TaskNames { return @(Get-TestTasks | ForEach-Object { $_.TaskName } | Sort-Object) -join ',' }
 
+function Invoke-JsonScript([string]$Script, [string[]]$ScriptArgs) {
+    $saved = [Console]::OutputEncoding
+    [Console]::OutputEncoding = $utf8NoBom
+    try { $out = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $Script -Json -TaskFolder $testFolder @ScriptArgs) }
+    finally { [Console]::OutputEncoding = $saved }
+    Assert-Equal 1 $out.Count
+    return [pscustomobject]@{ Code = $LASTEXITCODE; Result = ($out[0] | ConvertFrom-Json) }
+}
+
+function Invoke-WithTestFolderDenied([string]$Rights, [scriptblock]$Body) {
+    $svc = New-Object -ComObject Schedule.Service
+    $svc.Connect()
+    $folder = $svc.GetFolder($testFolder.TrimEnd('\'))
+    $original = $folder.GetSecurityDescriptor(4)
+    $me = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    $folder.SetSecurityDescriptor(($original -replace '^D:([A-Z]*)', "D:`$1(D;;$Rights;;;$me)"), 0)
+    try { & $Body } finally { $folder.SetSecurityDescriptor($original, 0) }
+}
+
 function Start-FakeDiscord([int]$GetStatus = 200) {
     $probe = New-Object Net.Sockets.TcpListener ([Net.IPAddress]::Loopback), 0
     $probe.Start()
@@ -338,14 +357,6 @@ try {
     }
 
     Test-Case 'json install, status and uninstall report task counts' {
-        function Invoke-JsonScript([string]$Script, [string[]]$ScriptArgs) {
-            $saved = [Console]::OutputEncoding
-            [Console]::OutputEncoding = $utf8NoBom
-            try { $out = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $Script -Json -TaskFolder $testFolder @ScriptArgs) }
-            finally { [Console]::OutputEncoding = $saved }
-            Assert-Equal 1 $out.Count
-            return [pscustomobject]@{ Code = $LASTEXITCODE; Result = ($out[0] | ConvertFrom-Json) }
-        }
         Clear-TestFolder
         $r = Invoke-JsonScript $install @('-Status')
         Assert-Equal 0 $r.Code
@@ -478,29 +489,34 @@ try {
     Test-Case '排程資料夾沒有權限刪時，uninstall 回報要用系統管理員身分執行，快照留著' {
         Clear-TestFolder
         Assert-Equal 0 (Invoke-Install -Config $three).Code
-        $svc = New-Object -ComObject Schedule.Service
-        $svc.Connect()
-        $folder = $svc.GetFolder($testFolder.TrimEnd('\'))
-        $original = $folder.GetSecurityDescriptor(4)
-        $me = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-        $folder.SetSecurityDescriptor(($original -replace '^D:(AI)?', "D:`$1(D;;SDDC;;;$me)"), 0)
-        try {
-            $saved = [Console]::OutputEncoding
-            [Console]::OutputEncoding = $utf8NoBom
-            try { $out = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $uninstall -Json -TaskFolder $testFolder -SnapshotPath $snapFile) }
-            finally { [Console]::OutputEncoding = $saved }
-            Assert-Equal 1 $LASTEXITCODE
-            $result = $out[0] | ConvertFrom-Json
-            Assert-Equal $false $result.ok
-            Assert-Equal '錯誤：沒有權限更動排程，可能是用系統管理員身分安裝的。請用系統管理員身分開啟 PowerShell，執行一次 uninstall.ps1。' (@($result.errors) -join '|')
+        Invoke-WithTestFolderDenied 'SD' {
+            $r = Invoke-JsonScript $uninstall @('-SnapshotPath', $snapFile)
+            Assert-Equal 1 $r.Code
+            Assert-Equal $false $r.Result.ok
+            Assert-Equal '錯誤：沒有權限更動排程，可能是用系統管理員身分安裝的。請用系統管理員身分開啟 PowerShell，執行一次 uninstall.ps1。' (@($r.Result.errors) -join '|')
             Assert-True (Test-FolderExists) 'folder was deleted despite the deny ACE'
             Assert-True (Test-Path -LiteralPath $snapFile) 'snapshot removed although uninstall failed'
-        } finally {
-            $folder.SetSecurityDescriptor($original, 0)
         }
         Clear-TestFolder
         Assert-True (-not (Test-FolderExists)) 'folder still exists after restoring access'
         Assert-True (-not (Test-Path -LiteralPath $snapFile)) 'snapshot still exists after uninstall'
+    }
+
+    Test-Case '排程資料夾不能新增排程時，install 回報要用系統管理員身分移除再重裝' {
+        Clear-TestFolder
+        Assert-Equal 0 (Invoke-Install -Config $three).Code
+        $nine = New-Json 'one-denied.json' $onlyNine
+        Invoke-WithTestFolderDenied 'DC' {
+            $r = Invoke-JsonScript $install @('-ConfigPath', $nine, '-SnapshotPath', $snapFile, '-LogPath', $logFile)
+            Assert-Equal 1 $r.Code
+            Assert-Equal $false $r.Result.ok
+            Assert-Equal '安裝失敗：沒有權限更動排程，可能是用系統管理員身分安裝的。請用系統管理員身分開啟 PowerShell，執行一次 uninstall.ps1，再回到一般的 PowerShell 重新執行 install.ps1。|舊的排程可能已被清掉，請修正問題後重新執行 install.ps1。' (@($r.Result.errors) -join '|')
+            Assert-Equal 0 @(Get-TestTasks).Count
+            Assert-Equal (Get-Content -LiteralPath $nine -Raw -Encoding UTF8) (Get-Content -LiteralPath $snapFile -Raw -Encoding UTF8)
+            Assert-True (-not (Test-Path -LiteralPath "$snapFile.tmp")) 'tmp snapshot left behind'
+        }
+        Clear-TestFolder
+        Assert-True (-not (Test-FolderExists)) 'folder still exists after restoring access'
     }
 
     Test-Case 'invalid json does not touch snapshot' {

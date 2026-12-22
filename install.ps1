@@ -146,7 +146,7 @@ if (-not $NoTasks) {
         $folder = $svc.GetFolder('\').GetFolder($folderName)
         foreach ($t in @($folder.GetTasks(1))) { $folder.DeleteTask($t.Name, 0); $tasksChanged = $true }
     } catch [System.IO.FileNotFoundException] { } catch {
-        Exit-InstallFailed "安裝失敗：$(Get-TaskErrorText -Exception $_.Exception)"
+        Exit-InstallFailed "安裝失敗：$(Get-TaskErrorText -Exception $_.Exception -Reinstall)"
     }
 }
 
@@ -168,7 +168,7 @@ try {
         Register-ScheduledTask -TaskPath $TaskFolder -TaskName $names[$i] -Xml $xmls[$i] -ErrorAction Stop | Out-Null
     }
 } catch {
-    Exit-InstallFailed "安裝失敗：$(Get-TaskErrorText -Exception $_.Exception)"
+    Exit-InstallFailed "安裝失敗：$(Get-TaskErrorText -Exception $_.Exception -Reinstall)"
 }
 
 if ($Json) {

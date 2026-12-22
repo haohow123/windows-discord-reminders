@@ -125,7 +125,7 @@ powershell -ExecutionPolicy Bypass -File uninstall.ps1          # 刪除所有�
 - `send.ps1 -Test` 會真的發一則 `【測試】reminders 連線正常` 到頻道；沒有 webhook 時跳一則 `【測試】reminders 通知正常` 的 Windows 通知。測試只發一次、不重試，最多等 30 秒。送出後印出 `已送出`；沒送出時印出 `沒有送出：` 加上原因（下面「發送失敗的原因」表裡的說明），並跳一則 `提醒沒有送出（測試訊息）` 的 Windows 通知（通知本身跳不出來時除外）。
 - `send.ps1 -Time 20:00 -Date 2026-12-31` 會**真的發到 Discord**（沒有 webhook 時是跳 Windows 通知）：把 12/31 的 20:00 到期的活動各發一則、通知合成一則發出；時間是 `00:00` 時發那天的投票，時間在 `remind` 裡而且那天有待辦時發再提醒。沒有任何東西到期就什麼都不發。補發 `00:00` 時，如果狀態檔已經記著那天的投票連結，不會重發。
 - `install.ps1` 每次都會先清掉資料夾裡舊的排程再依 json 重建。json 有錯時會印出錯誤並結束（exit code 1），原本的排程不動。沒有 `webhook` 時會印出 `沒有 webhook：到時間會在這台電腦跳 Windows 通知，不會發到 Discord。`，照樣建立排程。
-- 舊的排程刪不掉時（通常是當初用系統管理員身分開的 PowerShell 安裝的），`install.ps1` 和 `uninstall.ps1` 會印出 `沒有權限更動排程，可能是用系統管理員身分安裝的。請用系統管理員身分開啟 PowerShell，執行一次 uninstall.ps1。` 並結束（exit code 1）。這時快照 `reminders.installed.json` 不會被換掉或刪掉，留下來的排程照舊發送。`uninstall.ps1` 只在排程和資料夾都刪掉後才刪快照。
+- 舊的排程刪不掉時（通常是當初用系統管理員身分開的 PowerShell 安裝的），`uninstall.ps1` 會印出 `沒有權限更動排程，可能是用系統管理員身分安裝的。請用系統管理員身分開啟 PowerShell，執行一次 uninstall.ps1。` 並結束（exit code 1），`install.ps1` 的訊息後面多一句 `再回到一般的 PowerShell 重新執行 install.ps1`。這時快照 `reminders.installed.json` 不會被換掉或刪掉，留下來的排程照舊發送。`uninstall.ps1` 只在排程和資料夾都刪掉後才刪快照。
 - Windows 通知的標題是 `20:00 提醒` 這種格式，通知上的程式名稱會顯示 Windows PowerShell。一則通知最多顯示 4 行，超過的會拆成好幾則，標題加上 `（1/2）` 這種編號。
 - 沒有 `webhook` 時不發投票：00:00 跳一則編號列出全部待辦的通知，標題是 `12/17（四）今日待辦`；再提醒跳 `今天的事做完了嗎？`，同樣列出全部待辦（讀不到勾了什麼），也沒有連結。
 - 排程是「每個時間一個」，不是每個提醒一個：要建的時間是通知的時間、活動的時間，以及（只在至少有一個還沒過期的待辦時）`00:00` 和 `remind` 的時間，去掉重複後各建一個每天執行的排程。排程到點時由 `send.ps1` 判斷今天有什麼要發，沒有就不發。

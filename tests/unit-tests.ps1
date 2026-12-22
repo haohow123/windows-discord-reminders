@@ -544,17 +544,31 @@ try {
         $sddl = "D:(A;;FA;;;$me)"
         Assert-Equal $false (Resolve-TaskRemovable -TaskSddl $sddl -FolderSddl $sddl -Sids @($me, 'S-1-1-0') -DenyOnlySids (Get-DenyOnlySids -Claims $claims))
     }
-    Test-Case 'Get-TaskErrorText 遇到存取被拒（含被包住的、COM 的）時改成提示用系統管理員身分執行 uninstall.ps1' {
+    function New-CimError([string]$Message, $ErrorCode) {
+        $data = New-Object Microsoft.Management.Infrastructure.CimInstance 'MSFT_WmiError', 'root/cimv2'
+        $data.CimInstanceProperties.Add([Microsoft.Management.Infrastructure.CimProperty]::Create('Message', $Message, [Microsoft.Management.Infrastructure.CimType]::String, [Microsoft.Management.Infrastructure.CimFlags]::None))
+        if ($null -ne $ErrorCode) {
+            $data.CimInstanceProperties.Add([Microsoft.Management.Infrastructure.CimProperty]::Create('error_Code', [uint32]$ErrorCode, [Microsoft.Management.Infrastructure.CimType]::UInt32, [Microsoft.Management.Infrastructure.CimFlags]::None))
+        }
+        return New-Object Microsoft.Management.Infrastructure.CimException $data
+    }
+    $uninstallHint = '沒有權限更動排程，可能是用系統管理員身分安裝的。請用系統管理員身分開啟 PowerShell，執行一次 uninstall.ps1。'
+    Test-Case 'Get-TaskErrorText 把 UnauthorizedAccessException（含被 MethodInvocationException 包住的）、HResult 0x80070005 的 COMException、error_Code 0x80070005 的 CimException 當成沒有權限' {
         $denied = New-Object UnauthorizedAccessException 'Access is denied. (Exception from HRESULT: 0x80070005 (E_ACCESSDENIED))'
         $wrapped = New-Object Management.Automation.MethodInvocationException 'Exception calling "DeleteTask"', $denied
         $com = New-Object Runtime.InteropServices.COMException 'Access is denied.', (-2147024891)
-        foreach ($e in $denied, $wrapped, $com) {
-            Assert-Equal '沒有權限更動排程，可能是用系統管理員身分安裝的。請用系統管理員身分開啟 PowerShell，執行一次 uninstall.ps1。' (Get-TaskErrorText -Exception $e)
+        $cim = New-CimError 'Access is denied.' 2147942405
+        foreach ($e in $denied, $wrapped, $com, $cim) {
+            Assert-Equal $uninstallHint (Get-TaskErrorText -Exception $e)
         }
     }
-    Test-Case 'Get-TaskErrorText 其他錯誤照原本的訊息，網址遮掉' {
-        $e = New-Object IO.FileNotFoundException 'missing https://discord.com/api/webhooks/1/x'
-        Assert-Equal 'missing <網址>' (Get-TaskErrorText -Exception $e)
+    Test-Case 'Get-TaskErrorText -Reinstall 的提示多一句回到一般的 PowerShell 重新執行 install.ps1' {
+        Assert-Equal '沒有權限更動排程，可能是用系統管理員身分安裝的。請用系統管理員身分開啟 PowerShell，執行一次 uninstall.ps1，再回到一般的 PowerShell 重新執行 install.ps1。' (Get-TaskErrorText -Exception (New-CimError 'Access is denied.' 2147942405) -Reinstall)
+    }
+    Test-Case 'Get-TaskErrorText 其他錯誤（含其他 error_Code 或沒有 error_Code 的 CimException）照原本的訊息，網址遮掉' {
+        Assert-Equal 'missing <網址>' (Get-TaskErrorText -Exception (New-Object IO.FileNotFoundException 'missing https://discord.com/api/webhooks/1/x'))
+        Assert-Equal 'The system cannot find the file specified.' (Get-TaskErrorText -Exception (New-CimError 'The system cannot find the file specified.' 2147942402))
+        Assert-Equal 'bad xml' (Get-TaskErrorText -Exception (New-CimError 'bad xml' $null))
     }
     Test-Case 'payload is utf8' {
         $bytes = New-DiscordPayload -Content '【楓之谷】每日任務'
