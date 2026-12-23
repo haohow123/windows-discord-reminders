@@ -211,7 +211,7 @@ test("展開區最下面：複製、刪除靠左，刪除是紅字外框；完�
   const style = (el: Element) => ({ color: getComputedStyle(el).color, background: getComputedStyle(el).backgroundColor })
   expect(await del.evaluate(style)).toMatchObject({ color: "rgb(255, 138, 152)" })
   expect((await del.evaluate(style)).background).not.toBe("rgb(220, 38, 38)")
-  expect((await done.evaluate(style)).background).toBe("rgb(255, 138, 42)")
+  expect((await done.evaluate(style)).background).toBe("rgb(99, 61, 61)")
   const deleteBox = (await del.boundingBox())!
   const doneBox = (await done.boundingBox())!
   const nextBox = (await editor(page).getByRole("heading", { name: "下次" }).boundingBox())!
@@ -496,7 +496,7 @@ test("沒勾選的「有結束日」框線用 --rim-strong（深色）", async (
   const color = await editor(page)
     .getByRole("checkbox", { name: "有結束日（限期活動）" })
     .evaluate((el) => getComputedStyle(el).borderTopColor)
-  expect(color).toBe("rgb(143, 125, 110)")
+  expect(color).toBe("rgb(164, 151, 162)")
 })
 
 test("記事本存成 Unicode（UTF-16）的檔案也能匯入", async ({ page }) => {

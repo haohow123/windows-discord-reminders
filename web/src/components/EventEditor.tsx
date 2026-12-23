@@ -70,7 +70,7 @@ function PasteAnnouncement({ now, onApply }: { now: LocalNow; onApply: (dates: {
             <ol aria-label="拆好的日期" className="flex max-h-48 flex-col gap-1 overflow-auto text-sm">
               {dates.map((d, i) => (
                 <li key={i} className="break-words">
-                  <span className="font-display font-semibold text-success tabular-nums">{shortDate(parseDate(d.date)!)}</span> {d.note}
+                  <span className="font-display font-semibold tabular-nums">{shortDate(parseDate(d.date)!)}</span> {d.note}
                 </li>
               ))}
             </ol>
@@ -140,7 +140,7 @@ export function EventEditor({ events, event, now, onChange, onDelete, focusName 
   }
 
   return (
-    <section aria-label="編輯活動" className="flex flex-col gap-4 rounded-lg border border-rim bg-page/60 p-4">
+    <section aria-label="編輯活動" className="flex flex-col gap-4 rounded-lg border border-rim bg-page p-4">
       <NameField
         label="活動名稱"
         name="event-name"

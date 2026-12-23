@@ -7,7 +7,7 @@ export function ThemeSwitch() {
       {SCHEMES.map((s) => (
         <label
           key={s.value}
-          className="cursor-pointer rounded-md px-3 py-1.5 text-dim transition-colors hover:text-foreground has-checked:bg-highlight has-checked:text-on-highlight has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring"
+          className="cursor-pointer rounded-md px-3 py-1.5 text-dim transition-colors hover:text-foreground has-checked:bg-selected has-checked:text-on-selected has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring"
         >
           <input type="radio" name="color-scheme" className="sr-only" checked={scheme === s.value} onChange={() => setScheme(s.value)} />
           {s.label}

@@ -12,7 +12,7 @@ export function Panel({ title, icon: Icon, actions, children }: PanelProps) {
   return (
     <section aria-labelledby={id} className="panel flex h-full min-w-0 flex-col">
       <header className="flex items-center gap-2 border-b border-rim/60 px-4 py-3">
-        <Icon className="size-4 shrink-0 text-highlight" aria-hidden />
+        <Icon className="size-4 shrink-0" aria-hidden />
         <h2 id={id} className="text-[0.95rem] font-bold tracking-wide">
           {title}
         </h2>
