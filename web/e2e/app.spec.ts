@@ -637,6 +637,48 @@ test("身分組 ID 格式不對：欄位旁說明，不能下載，步驟 3 用�
   expect(await downloadedJson(page)).not.toHaveProperty("role")
 })
 
+const fieldLook = (field: Locator) =>
+  field.evaluate(async (el) => {
+    await Promise.all(el.getAnimations().map((a) => a.finished))
+    const s = getComputedStyle(el)
+    return { ring: s.boxShadow, border: s.borderBottomColor }
+  })
+
+const markInvalid = (field: Locator) => field.evaluate((el) => el.setAttribute("aria-invalid", "true"))
+
+const expectFocusVisibleWhenInvalid = async (field: Locator, makeInvalid = markInvalid) => {
+  await field.focus()
+  const focused = await fieldLook(field)
+  await makeInvalid(field)
+  await expect(field).toHaveAttribute("aria-invalid", "true")
+  const invalidFocused = await fieldLook(field)
+  await field.blur()
+  const invalid = await fieldLook(field)
+  expect(invalidFocused.ring).toBe(focused.ring)
+  expect(invalidFocused.ring).not.toBe(invalid.ring)
+  expect(invalidFocused.border).toBe(invalid.border)
+  expect(invalidFocused.border).not.toBe(focused.border)
+}
+
+for (const colorScheme of ["light", "dark"] as const) {
+  test(`欄位有錯時仍看得出焦點：外圈跟沒錯時的焦點一樣，框線維持紅色（${colorScheme}）`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme })
+    await expectFocusVisibleWhenInvalid(roleField(page), (field) => field.fill("123"))
+
+    await open(page, /每日任務/)
+    const name = editor(page).getByRole("textbox", { name: "提醒名稱" })
+    await name.fill("")
+    await expect(name).toHaveAttribute("aria-invalid", "true")
+    const nameFocused = await fieldLook(name)
+    await name.blur()
+    expect((await fieldLook(name)).border).not.toBe(nameFocused.border)
+
+    await expectFocusVisibleWhenInvalid(editor(page).getByRole("combobox", { name: "單位" }))
+    await flow(page).getByRole("button", { name: "貼上 JSON" }).click()
+    await expectFocusVisibleWhenInvalid(pasteBox(page))
+  })
+}
+
 test("身分組 ID 錯和提醒錯同時存在時，步驟 3 兩個都列出來", async ({ page }) => {
   await fillWebhook(page)
   await roleField(page).fill("123")
