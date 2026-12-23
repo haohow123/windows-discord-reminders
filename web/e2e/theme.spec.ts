@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test"
+import { expect, test, type Locator, type Page } from "@playwright/test"
 
 const LIGHT = "rgb(254, 249, 241)"
 const DARK = "rgb(42, 27, 71)"
@@ -90,3 +90,37 @@ test("瀏覽器工具列的顏色跟著選的外觀，重新整理後也一樣�
   await choose(page, "系統")
   expect(await toolbar(page)).toEqual(["#fef9f1"])
 })
+
+for (const colorScheme of ["light", "dark"] as const) {
+  test(`對比佈景主題：已選取用系統的反白色而且字不會被蓋住，焦點有外框（${colorScheme}）`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme, forcedColors: "active" })
+    await page.goto("./")
+    await page.locator("[data-add-item]").click()
+    const kinds = page.getByRole("group", { name: "類型" })
+    const highlight = await page.evaluate(() => {
+      const probe = document.createElement("div")
+      probe.style.cssText = "forced-color-adjust: none; background-color: Highlight; color: HighlightText"
+      document.body.append(probe)
+      const { backgroundColor, color } = getComputedStyle(probe)
+      probe.remove()
+      return { background: backgroundColor, color, textBackplate: "none" }
+    })
+    const optionLook = (label: Locator) =>
+      label.evaluate((el) => {
+        const s = getComputedStyle(el)
+        return { background: s.backgroundColor, color: s.color, textBackplate: s.forcedColorAdjust }
+      })
+    for (const group of [switcher(page), kinds]) {
+      const options = group.locator("label")
+      await expect.poll(() => optionLook(options.filter({ has: page.locator(":checked") }))).toEqual(highlight)
+      const unselected = options.filter({ hasNot: page.locator(":checked") }).first()
+      expect((await optionLook(unselected)).background).not.toBe(highlight.background)
+    }
+
+    const role = page.getByRole("textbox", { name: /身分組 ID/ })
+    await expect(role).toHaveCSS("outline-style", "none")
+    await role.focus()
+    await expect(role).toHaveCSS("outline-style", "solid")
+    await expect(role).toHaveCSS("outline-width", "2px")
+  })
+}
