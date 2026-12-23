@@ -151,10 +151,9 @@ function Row({
       {...{ [idAttr]: id }}
       className={cn(
         "relative scroll-my-4 rounded-lg border px-3 py-0.5 transition-colors",
-        open ? "border-highlight/70 bg-accent not-last:border-highlight/70" : "border-transparent not-last:border-transparent hover:bg-slot",
+        open ? "border-rim bg-hover not-last:border-rim" : "border-transparent not-last:border-transparent hover:bg-hover",
       )}
     >
-      {open ? <span className="absolute top-2 bottom-2 -left-px w-0.5 rounded bg-highlight" aria-hidden /> : null}
       <AccordionTrigger className="min-w-0 py-1.5 text-base font-normal">{label}</AccordionTrigger>
       <AccordionContent className="pt-1 pb-2">
         <form
@@ -270,7 +269,7 @@ export function ReminderList({ draft, now, selected, dispatch }: Props) {
             <h3 className="mt-2 px-0.5 text-sm font-bold text-dim">提醒</h3>
             {sections.map((section, sectionIndex) => (
               <div key={section.label ?? `new-${sectionIndex}`} className="flex flex-col gap-1">
-                {section.label ? <h4 className="mt-1 px-0.5 font-display text-xs font-semibold tracking-wide text-highlight/80">{section.label}</h4> : null}
+                {section.label ? <h4 className="mt-1 px-0.5 font-display text-xs font-semibold tracking-wide">{section.label}</h4> : null}
                 <Rows selected={selected} onSelect={select}>
                   {section.items.map((item) => {
                     const open = selected?.itemId === item.id

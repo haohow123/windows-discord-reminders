@@ -49,7 +49,7 @@ export function App() {
           <div className="panel px-4 py-3">
             <p className="text-xs text-dim">下次發送</p>
             {next ? (
-              <p className="font-display text-lg font-semibold text-success tabular-nums">
+              <p className="font-display text-lg font-semibold tabular-nums">
                 {shortDate(next.day, now)} {next.time}
                 <span className="ml-2 font-sans text-sm font-normal text-foreground">{next.label}</span>
               </p>

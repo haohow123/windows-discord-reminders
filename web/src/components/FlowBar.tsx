@@ -56,7 +56,10 @@ type Pending = { kind: "import"; config: ReminderConfig; fileName: string } | { 
 function Step({ n, title, children }: { n: number; title: string; children: ReactNode }) {
   return (
     <li className="flex min-w-0 gap-4 p-5">
-      <span className="font-display text-4xl leading-none font-bold text-highlight tabular-nums" aria-hidden>
+      <span
+        className="font-display self-start bg-linear-to-t from-step-band from-35% to-transparent to-35% px-0.5 text-4xl leading-none font-bold tabular-nums"
+        aria-hidden
+      >
         {n}
       </span>
       <div className="flex min-w-0 flex-1 flex-col">
@@ -260,7 +263,7 @@ export function FlowBar({ draft, onImport, onReset, onChangeWebhook }: Props) {
         <Step n={2} title="修改">
           <p className="mt-1 text-sm text-dim">在下面的清單新增、修改或刪除提醒。</p>
           <p className="mt-3 text-sm">
-            會寫進 reminders.json：<span className="font-display text-lg font-semibold text-highlight tabular-nums">{count}</span> 個提醒
+            會寫進 reminders.json：<span className="font-display text-lg font-semibold tabular-nums">{count}</span> 個提醒
             {eventCount > 0 ? `、${eventCount} 個活動` : ""}
           </p>
           {broken > 0 ? <p className="mt-1 text-sm font-medium text-destructive">有 {broken} 個提醒要修正</p> : null}
@@ -302,7 +305,12 @@ export function FlowBar({ draft, onImport, onReset, onChangeWebhook }: Props) {
           ) : null}
           <p className="mt-3 text-sm text-dim">
             第一次用：到{" "}
-            <a href={REPO} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 text-highlight underline underline-offset-4">
+            <a
+              href={REPO}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-0.5 underline decoration-highlight decoration-2 underline-offset-4"
+            >
               windows-discord-reminders
               <ExternalLink className="size-3" aria-hidden />
               <span className="sr-only">（在新分頁開啟）</span>

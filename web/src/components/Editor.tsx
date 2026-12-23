@@ -123,7 +123,7 @@ function KindField({ item, onChange }: { item: DraftItem; onChange: (patch: Part
         {KINDS.map((k) => (
           <label
             key={k.value}
-            className="cursor-pointer rounded-md px-3.5 py-1 text-sm font-medium text-dim transition-colors hover:text-foreground has-checked:bg-highlight has-checked:text-on-highlight has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring"
+            className="cursor-pointer rounded-md px-3.5 py-1 text-sm font-medium text-dim transition-colors hover:text-foreground has-checked:bg-selected has-checked:text-on-selected has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring"
           >
             <input
               type="radio"
@@ -152,7 +152,7 @@ export function ItemEditor({ draft, item, now, onChange, onDelete, onDuplicate, 
     item.kind === "notice" ? { with: "同一則訊息還會有：", alone: "這則訊息只有這一項" } : { with: "同一則投票還會有：", alone: "這天的投票只有這一項" }
 
   return (
-    <section aria-label="編輯提醒" className="flex flex-col gap-4 rounded-lg border border-rim bg-page/60 p-4">
+    <section aria-label="編輯提醒" className="flex flex-col gap-4 rounded-lg border border-rim bg-page p-4">
       <NameField
         label="提醒名稱"
         name="reminder-name"
@@ -284,7 +284,7 @@ export function ItemEditor({ draft, item, now, onChange, onDelete, onDuplicate, 
                   const changed = i === 0 || text !== companionText(occurrences[i - 1]!)
                   return (
                     <li key={o.day}>
-                      <span className="font-display font-semibold whitespace-nowrap text-success tabular-nums">
+                      <span className="font-display font-semibold whitespace-nowrap tabular-nums">
                         {shortDate(o.day, now)} {item.kind === "notice" ? item.time : "00:00 今日待辦"}
                       </span>
                       {changed ? <p className="text-dim">{text ? `${together.with}${text}` : together.alone}</p> : null}

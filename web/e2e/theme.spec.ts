@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test"
 
-const LIGHT = "rgb(245, 241, 236)"
-const DARK = "rgb(21, 17, 14)"
+const LIGHT = "rgb(254, 249, 241)"
+const DARK = "rgb(42, 27, 71)"
 
 const background = (page: Page) => page.evaluate(() => getComputedStyle(document.body).backgroundColor)
 const switcher = (page: Page) => page.getByRole("group", { name: "外觀" })
@@ -46,7 +46,7 @@ test("系統深色時選淺色：切換鈕本身也跟著變淺", async ({ page 
   await page.goto("./")
   await choose(page, "淺色")
   expect(await background(page)).toBe(LIGHT)
-  await expect.poll(() => switcher(page).evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgb(248, 245, 241)")
+  await expect.poll(() => switcher(page).evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgb(254, 249, 241)")
   expect(await switcher(page).evaluate((el) => getComputedStyle(el).colorScheme)).toBe("light")
 })
 
@@ -59,12 +59,12 @@ test("用鍵盤也能切換", async ({ page }) => {
   expect(await background(page)).toBe(DARK)
 })
 
-test("淺色：下次發送的時間用 success，選中的那格是 highlight 實心底", async ({ page }) => {
+test("淺色：下次發送的時間用一般文字色，選中的那格是 selected 實心底", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "light" })
   await page.goto("./")
   const time = page.getByText("下次發送", { exact: true }).locator("xpath=following-sibling::p")
-  expect(await time.evaluate((el) => getComputedStyle(el).color)).toBe("rgb(7, 90, 64)")
-  expect(await look(page, "系統")).toMatchObject({ background: "rgb(178, 71, 12)", color: LIGHT })
+  expect(await time.evaluate((el) => getComputedStyle(el).color)).toBe("rgb(24, 14, 1)")
+  expect(await look(page, "系統")).toMatchObject({ background: "rgb(7, 121, 187)", color: "rgb(255, 255, 255)" })
   expect((await look(page, "淺色")).background).toBe("rgba(0, 0, 0, 0)")
 })
 
@@ -73,20 +73,20 @@ test("焦點用外框，已選取用填色，兩者分得出來", async ({ page 
   await page.goto("./")
   await switcher(page).getByRole("radio", { name: "系統" }).focus()
   await page.keyboard.press("ArrowLeft")
-  await expect.poll(() => look(page, "深色")).toMatchObject({ background: "rgb(255, 160, 83)", outline: "solid" })
+  await expect.poll(() => look(page, "深色")).toMatchObject({ background: "rgb(11, 117, 175)", outline: "solid" })
   await page.keyboard.press("Tab")
-  await expect.poll(() => look(page, "深色")).toMatchObject({ background: "rgb(255, 160, 83)", outline: "none" })
+  await expect.poll(() => look(page, "深色")).toMatchObject({ background: "rgb(11, 117, 175)", outline: "none" })
   expect((await look(page, "系統")).outline).toBe("none")
 })
 
 test("瀏覽器工具列的顏色跟著選的外觀，重新整理後也一樣；改回系統就跟系統", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "light" })
   await page.goto("./")
-  expect(await toolbar(page)).toEqual(["#f5f1ec"])
+  expect(await toolbar(page)).toEqual(["#fef9f1"])
   await choose(page, "深色")
-  expect(await toolbar(page)).toEqual(["#15110e"])
+  expect(await toolbar(page)).toEqual(["#2a1b47"])
   await page.reload()
-  expect(await toolbar(page)).toEqual(["#15110e"])
+  expect(await toolbar(page)).toEqual(["#2a1b47"])
   await choose(page, "系統")
-  expect(await toolbar(page)).toEqual(["#f5f1ec"])
+  expect(await toolbar(page)).toEqual(["#fef9f1"])
 })
