@@ -54,7 +54,7 @@ export function NameField({
           autoComplete="off"
           spellCheck={false}
           placeholder={placeholder}
-          className="min-w-0 flex-1 resize-none overflow-hidden [field-sizing:content] border-b-2 border-dashed border-rim-strong bg-transparent pb-0.5 outline-none placeholder:text-dim focus:border-highlight aria-invalid:border-destructive"
+          className="min-w-0 flex-1 resize-none overflow-hidden [field-sizing:content] border-b-2 border-dashed border-rim-strong bg-transparent pb-0.5 outline-none placeholder:text-dim focus:border-highlight not-focus:aria-invalid:border-destructive"
         />
       </div>
     </div>
