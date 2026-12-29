@@ -672,17 +672,12 @@ function message(lines: string[], roles: string[]) {
 }
 
 export function reminderMessages(reminders: DueReminder[]): { text: string; roles: string[] }[] {
-  const events = reminders.flatMap((r) =>
-    r.dates ? [message([r.name, ...r.dates.flatMap((d) => [monthDay(d.date), ...(d.note ? [d.note] : [])])], uniqueRoles([r]))] : [],
-  )
+  const events = reminders.filter((r) => r.dates)
+  const blocks = events.map((r) => [r.name, ...(r.dates ?? []).flatMap((d) => [monthDay(d.date), ...(d.note ? [d.note] : [])])].join("\n"))
   const items = reminders.filter((r) => !r.dates)
-  return items.length > 0
-    ? [
-        ...events,
-        message(
-          items.map((r, i) => `${i + 1}. ${r.name}`),
-          uniqueRoles(items),
-        ),
-      ]
-    : events
+  const numbered = items.map((r, i) => `${i + 1}. ${r.name}`)
+  return [
+    ...(events.length > 0 ? [message([blocks.join("\n\n")], uniqueRoles(events))] : []),
+    ...(items.length > 0 ? [message(numbered, uniqueRoles(items))] : []),
+  ]
 }

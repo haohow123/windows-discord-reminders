@@ -38,7 +38,7 @@
     ]
   },
   {
-    "label": "an event is its own message: the event name, then each date and its content; an empty content leaves only the date",
+    "label": "只有一個活動：活動名稱，接著每個日期和內容；內容是空的就只有日期",
     "reminders": [
       {
         "name": "活動",
@@ -66,7 +66,7 @@
     ]
   },
   {
-    "label": "events come before the checklist, each in its own message with the role",
+    "label": "同時間的活動合成一則、只 tag 一次，通知的編號清單另外一則",
     "reminders": [
       {
         "name": "活動A",
@@ -98,13 +98,7 @@
         "roles": [
           "111111111111111111"
         ],
-        "message": "<@&111111111111111111>\n活動A\n12/13\n甲"
-      },
-      {
-        "roles": [
-          "111111111111111111"
-        ],
-        "message": "<@&111111111111111111>\n活動B\n12/13\n乙"
+        "message": "<@&111111111111111111>\n活動A\n12/13\n甲\n\n活動B\n12/13\n乙"
       },
       {
         "roles": [

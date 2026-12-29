@@ -547,22 +547,26 @@ function Format-RoleTags {
 }
 
 function Get-ReminderMessages {
-    param([Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Reminders, [switch]$NoRoles)
+    param([Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Reminders, [switch]$ForToasts)
     $events = @($Reminders | Where-Object { $null -ne $_.Dates })
     $items = @($Reminders | Where-Object { $null -eq $_.Dates })
-    foreach ($ev in $events) {
+    $blocks = @(foreach ($ev in $events) {
         $lines = New-Object System.Collections.Generic.List[string]
         $lines.Add([string]$ev.Name)
         foreach ($d in @($ev.Dates)) {
             $lines.Add(('{0}/{1}' -f [int]$d.Date.Substring(5, 2), [int]$d.Date.Substring(8, 2)))
             if ($d.Note) { $lines.Add($d.Note) }
         }
-        New-ReminderMessage -Lines $lines -Roles $(if ($NoRoles) { @() } else { @(Select-UniqueRoles -Roles @($ev.Role)) })
+        $lines -join "`n"
+    })
+    if ($blocks.Count -gt 1 -and -not $ForToasts) { $blocks = @($blocks -join "`n`n") }
+    foreach ($block in $blocks) {
+        New-ReminderMessage -Lines @($block) -Roles $(if ($ForToasts) { @() } else { @(Select-UniqueRoles -Roles @($events | ForEach-Object { $_.Role })) })
     }
     if ($items.Count -gt 0) {
         $lines = New-Object System.Collections.Generic.List[string]
         for ($i = 0; $i -lt $items.Count; $i++) { $lines.Add("$($i + 1). $($items[$i].Name)") }
-        New-ReminderMessage -Lines $lines -Roles $(if ($NoRoles) { @() } else { @(Select-UniqueRoles -Roles @($items | ForEach-Object { $_.Role })) })
+        New-ReminderMessage -Lines $lines -Roles $(if ($ForToasts) { @() } else { @(Select-UniqueRoles -Roles @($items | ForEach-Object { $_.Role })) })
     }
 }
 

@@ -234,6 +234,30 @@ try {
             if ($got -cne $want) { throw "$($c.label): messages expected [$want] but got [$got]" }
         }
     }
+    Test-Case 'Windows 通知每個活動各一則，不 tag 身分組' {
+        $cfg = '{"role":"111111111111111111","items":[],"events":[{"name":"活動A","time":"20:00","dates":{"2026-12-13":"甲"}},{"name":"活動B","time":"20:00","dates":{"2026-12-13":"乙"}}]}' | ConvertFrom-Json
+        $got = @(Get-ReminderMessages -Reminders @(Get-DueReminders -Config $cfg -Date ([datetime]'2026-12-13') -Time '20:00') -ForToasts)
+        Assert-Equal "活動A`n12/13`n甲|活動B`n12/13`n乙" (($got | ForEach-Object { $_.Text }) -join '|')
+        foreach ($m in $got) { Assert-Equal '' (@($m.Roles) -join ',') }
+    }
+    Test-Case '很長的合併訊息不管在哪裡切開，都不會有空的一段' {
+        $cutAtEmptyLine = $false
+        foreach ($length in 1..500) {
+            $events = @(1..6 | ForEach-Object {
+                [pscustomobject]@{ Name = "活動$_"; Role = $null; Dates = @([pscustomobject]@{ Date = '2026-12-13'; Note = 'x' * $(if ($_ -eq 1) { $length } else { 490 }) }) }
+            })
+            $messages = @(Get-ReminderMessages -Reminders $events)
+            Assert-Equal 1 $messages.Count
+            $parts = @(Split-ReminderMessage -Message $messages[0].Text -Limit 2000)
+            foreach ($x in $parts) {
+                Assert-True (-not [string]::IsNullOrWhiteSpace($x)) "empty part when the first note has $length characters"
+                Assert-True ($x.Length -le 2000) "part too long: $($x.Length)"
+                if ($x.StartsWith("`n")) { $cutAtEmptyLine = $true }
+            }
+            Assert-Equal $messages[0].Text ($parts -join "`n")
+        }
+        Assert-True $cutAtEmptyLine 'no message was cut right at the empty line'
+    }
     Test-Case 'preview cases' {
         $cases = Get-Content -LiteralPath (Join-Path $here 'preview-cases.json') -Raw -Encoding UTF8 | ConvertFrom-Json
         Assert-True (@($cases).Count -gt 0) 'no cases'
@@ -718,13 +742,13 @@ try {
         Assert-Equal 0 $r.Code
         Assert-True (-not (Test-Path -LiteralPath $r.Log)) 'log should not exist'
     }
-    Test-Case 'send due posts each event and then the checklist, and keeps going after a failure' {
-        $json = '{"items":[{"name":"a","kind":"notice","every":"day","time":"20:00"},{"name":"b","kind":"notice","every":"day","time":"20:00"}],"events":[{"name":"e","time":"20:00","dates":{"2026-12-02":"x"}}]}'
+    Test-Case 'send 到期時先發合成一則的活動，再發通知清單，失敗後照樣繼續' {
+        $json = '{"items":[{"name":"a","kind":"notice","every":"day","time":"20:00"},{"name":"b","kind":"notice","every":"day","time":"20:00"}],"events":[{"name":"e","time":"20:00","dates":{"2026-12-02":"x"}},{"name":"f","time":"20:00","dates":{"2026-12-02":""}}]}'
         $r = Invoke-Send $json @('-Date', '2026-12-02', '-Time', '20:00') 'due'
         Assert-Equal 1 $r.Code
         $lines = @($r.Text -split "`r?`n" | Where-Object { $_ -match 'ERROR 發送失敗（第 1 次）' })
         Assert-Equal 2 $lines.Count
-        Assert-True ($lines[0].Contains('：e | 12/2 | x：')) "log: $($r.Text)"
+        Assert-True ($lines[0].Contains('：e | 12/2 | x |  | f | 12/2：')) "log: $($r.Text)"
         Assert-True ($lines[1].Contains('：1. a | 2. b：')) "log: $($r.Text)"
         Assert-True (-not $r.Text.Contains('127.0.0.1:9')) 'webhook leaked'
         Assert-Equal 1 $r.Toasts.Count
