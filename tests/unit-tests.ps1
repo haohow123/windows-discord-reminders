@@ -741,13 +741,13 @@ try {
         Assert-Equal 0 $r.Code
         Assert-True (-not (Test-Path -LiteralPath $r.Log)) 'log should not exist'
     }
-    Test-Case 'send due posts each event and then the checklist, and keeps going after a failure' {
-        $json = '{"items":[{"name":"a","kind":"notice","every":"day","time":"20:00"},{"name":"b","kind":"notice","every":"day","time":"20:00"}],"events":[{"name":"e","time":"20:00","dates":{"2026-12-02":"x"}}]}'
+    Test-Case 'send 到期時先發合成一則的活動，再發通知清單，失敗後照樣繼續' {
+        $json = '{"items":[{"name":"a","kind":"notice","every":"day","time":"20:00"},{"name":"b","kind":"notice","every":"day","time":"20:00"}],"events":[{"name":"e","time":"20:00","dates":{"2026-12-02":"x"}},{"name":"f","time":"20:00","dates":{"2026-12-02":""}}]}'
         $r = Invoke-Send $json @('-Date', '2026-12-02', '-Time', '20:00') 'due'
         Assert-Equal 1 $r.Code
         $lines = @($r.Text -split "`r?`n" | Where-Object { $_ -match 'ERROR 發送失敗（第 1 次）' })
         Assert-Equal 2 $lines.Count
-        Assert-True ($lines[0].Contains('：e | 12/2 | x：')) "log: $($r.Text)"
+        Assert-True ($lines[0].Contains('：e | 12/2 | x |  | f | 12/2：')) "log: $($r.Text)"
         Assert-True ($lines[1].Contains('：1. a | 2. b：')) "log: $($r.Text)"
         Assert-True (-not $r.Text.Contains('127.0.0.1:9')) 'webhook leaked'
         Assert-Equal 1 $r.Toasts.Count
