@@ -7,7 +7,7 @@
 - **待辦**：每天 00:00 把當天要做的事合成一則 Discord 投票（標題像 `12/17（四）今日待辦`，可以多選，24 小時），做完一項就勾一項。你設定的再提醒時段到了，會再發一則 `今天的事做完了嗎？` 並附上當天投票的連結。
 - **通知**：到時間發一則文字，例如「公會活動開始」。同一時間到期的通知合成一則，每項一行並編號。
 
-活動（`events`）另外發一則，列出今天和之後每個活動日的內容，方便提早準備。可以 tag 一個 Discord 身分組；工具本身不記錄是否完成，勾選狀態只在 Discord 的投票上。
+活動（`events`）另外發一則，列出今天和之後每個活動日的內容，方便提早準備。同一時間的活動在 Discord 合成一則，Windows 通知則是每個活動各一則。可以 tag 一個 Discord 身分組；工具本身不記錄是否完成，勾選狀態只在 Discord 的投票上。
 
 ## 需求
 
@@ -26,7 +26,7 @@ Windows 10/11。不用裝任何東西，只用內建的 Windows PowerShell，不
 手寫的話，複製 `reminders.example.json` 成 `reminders.json` 再修改。最上層有選填的 `webhook`、選填的 `role`、選填的 `remind` 和 `items`（提醒陣列）。提醒的 `name` 不能重複。`role` 是 Discord 身分組 ID，填了就會在每則訊息最上面 tag 這個身分組。
 
 - `remind` 是再提醒的時段，`HH:mm` 字串陣列，可以是零個或多個，例如 `["20:00", "23:00"]`。不能是 `00:00`（那時候剛發投票），不能重複。當天有待辦的日子，每個時段會發一則 `今天的事做完了嗎？`；那天第一則投票的連結已知時附在後面，不知道時就只有這句話。當天沒有待辦就不發。
-- `webhook` 是 Discord Webhook 網址，寫在最上層。有填就發到那個頻道；沒有 `webhook` 這個欄位的話，到時間會在這台電腦跳 Windows 通知（內容跟 Discord 訊息一樣，但不 tag 身分組）。取得方式：頻道設定 → 整合 → Webhook → 複製網址。網址是 `https://discord.com/api/webhooks/` 開頭；頻道連結（`https://discord.com/channels/…`）不能用，`install.ps1` 會報錯。`reminders.json` 已被 `.gitignore` 排除；裡面有這個網址，不要傳給別人，也不要貼到公開的地方。
+- `webhook` 是 Discord Webhook 網址，寫在最上層。有填就發到那個頻道；沒有 `webhook` 這個欄位的話，到時間會在這台電腦跳 Windows 通知（內容跟 Discord 訊息一樣，但不 tag 身分組，同一時間的活動也不合併）。取得方式：頻道設定 → 整合 → Webhook → 複製網址。網址是 `https://discord.com/api/webhooks/` 開頭；頻道連結（`https://discord.com/channels/…`）不能用，`install.ps1` 會報錯。`reminders.json` 已被 `.gitignore` 排除；裡面有這個網址，不要傳給別人，也不要貼到公開的地方。
 - `role` 是 17 到 20 位數字，**一定要加引號**寫成字串，例如 `"123456789012345678"`。不加引號的話數字太大會讀錯，檢查時會直接報錯。
 - 查 ID：Discord 設定 → 進階 → 開發者模式打開；再到伺服器設定 → 身分組 → 身分組右邊的 ⋯ → 複製身分組 ID。
 
@@ -95,7 +95,7 @@ Windows 10/11。不用裝任何東西，只用內建的 Windows PowerShell，不
 ```
 
 - 活動只在 `dates` 列出的日子的 `time` 發。最後一個日期過了以後，`install.ps1` 印出 `已過期`，不會為它建排程。
-- 到了活動日的 `time`，每個活動各發一則，不會併進提醒的編號清單。第一行是活動名稱，接著列出今天和之後的每個日期（`月/日`）和那天的內容，已經過去的日期不列。內容是空的就只有日期那一行。`role` 對活動也有效。例如：
+- 到了活動日的 `time`，同一時間的活動合成一則 Discord 訊息，依 `events` 的順序，活動之間空一行，不會併進通知的編號清單。每個活動第一行是活動名稱，接著列出今天和之後的每個日期（`月/日`）和那天的內容，已經過去的日期不列。內容是空的就只有日期那一行。`role` 對活動也有效，一則只 tag 一次。Windows 通知是每個活動各一則。Discord 訊息例如：
 
   ```
   星期天楓之谷
@@ -103,6 +103,9 @@ Windows 10/11。不用裝任何東西，只用內建的 Windows PowerShell，不
   星力強化費用30%折扣、…
   12/27
   咒文的痕跡爆發時間（成功機率增加）、…
+
+  冬季活動
+  12/20
   ```
 
 - 網頁的「接下來 7 天」上方，每個 7 天內有活動日的活動是一張卡片，列出今天和之後的每個日期和內容（今天的活動日過了發送時間也照樣列出）；下方的時間軸只列待辦和通知，不列活動；今天的待辦整天都會列出，標成「今日待辦」。
@@ -123,7 +126,7 @@ powershell -ExecutionPolicy Bypass -File uninstall.ps1          # 刪除所有�
 ```
 
 - `send.ps1 -Test` 會真的發一則 `【測試】reminders 連線正常` 到頻道；沒有 webhook 時跳一則 `【測試】reminders 通知正常` 的 Windows 通知。測試只發一次、不重試，最多等 30 秒。送出後印出 `已送出`；沒送出時印出 `沒有送出：` 加上原因（下面「發送失敗的原因」表裡的說明），並跳一則 `提醒沒有送出（測試訊息）` 的 Windows 通知（通知本身跳不出來時除外）。
-- `send.ps1 -Time 20:00 -Date 2026-12-31` 會**真的發到 Discord**（沒有 webhook 時是跳 Windows 通知）：把 12/31 的 20:00 到期的活動各發一則、通知合成一則發出；時間是 `00:00` 時發那天的投票，時間在 `remind` 裡而且那天有待辦時發再提醒。沒有任何東西到期就什麼都不發。補發 `00:00` 時，如果狀態檔已經記著那天的投票連結，不會重發。
+- `send.ps1 -Time 20:00 -Date 2026-12-31` 會**真的發到 Discord**（沒有 webhook 時是跳 Windows 通知）：把 12/31 的 20:00 到期的活動合成一則（Windows 通知是每個活動各一則）、通知合成另一則發出；時間是 `00:00` 時發那天的投票，時間在 `remind` 裡而且那天有待辦時發再提醒。沒有任何東西到期就什麼都不發。補發 `00:00` 時，如果狀態檔已經記著那天的投票連結，不會重發。
 - `install.ps1` 每次都會先清掉資料夾裡舊的排程再依 json 重建。json 有錯時會印出錯誤並結束（exit code 1），原本的排程不動。沒有 `webhook` 時會印出 `沒有 webhook：到時間會在這台電腦跳 Windows 通知，不會發到 Discord。`，照樣建立排程。
 - 舊的排程刪不掉時（通常是當初用系統管理員身分開的 PowerShell 安裝的），`uninstall.ps1` 會印出 `沒有權限更動排程，可能是用系統管理員身分安裝的。請用系統管理員身分開啟 PowerShell，執行一次 uninstall.ps1。` 並結束（exit code 1），`install.ps1` 的訊息後面多一句 `再回到一般的 PowerShell 重新執行 install.ps1`。這時快照 `reminders.installed.json` 不會被換掉或刪掉，留下來的排程照舊發送。`uninstall.ps1` 只在排程和資料夾都刪掉後才刪快照。
 - Windows 通知的標題是 `20:00 提醒` 這種格式，通知上的程式名稱會顯示 Windows PowerShell。一則通知最多顯示 4 行，超過的會拆成好幾則，標題加上 `（1/2）` 這種編號。
@@ -141,7 +144,7 @@ powershell -ExecutionPolicy Bypass -File uninstall.ps1          # 刪除所有�
 - **用過舊版的人**：這個工具原本放在 [game-macros](https://github.com/haohow123/game-macros) 的 `reminders/`，排程資料夾叫 `\game-macros-reminders\`。在新資料夾先執行一次 `powershell -ExecutionPolicy Bypass -File uninstall.ps1 -TaskFolder '\game-macros-reminders\'` 清掉舊排程，再跑 `install.ps1`。
 - **從群組格式升級的人**：`reminders.json` 以前是 `{"groups": [...]}`，現在拿掉群組，只有一份清單。舊格式的檔案 `install.ps1` 會報錯 `設定檔：reminders.json 是舊格式，請用網頁匯入後重新下載`，原本的排程不動。到網頁匯入舊檔會自動轉換：所有群組的提醒和活動依序接成一份，`role` 用第一個有填的群組；名稱重複的會標「要修正」。改好後下載新的 `reminders.json`，再跑 `install.ps1`。
 - **從 `.env` 升級的人**：Discord Webhook 網址不再放在 `.env`，改成 `reminders.json` 最上層的 `"webhook": "網址"`。把 `.env` 裡的網址搬進去再跑 `install.ps1`，`.env` 就可以刪掉。沒有搬的話，提醒會改成跳 Windows 通知，不會發到 Discord。
-- 同一時間的訊息依序是：00:00 的投票、每個活動（依 `events` 的順序）、通知的編號清單、再提醒。
+- 同一時間的訊息依序是：00:00 的投票、活動（依 `events` 的順序合成一則；Windows 通知是每個活動各一則）、通知的編號清單、再提醒。
 - 有設 `role` 的話，每則訊息第一行會是 `<@&身分組ID>`。`send.ps1 -Test` 也會 tag 已安裝的設定（上次執行 `install.ps1` 時的內容）裡的身分組。改了 `role` 要先重跑 `install.ps1`。
 - 沒有人被通知的話，先確認 `role` 填的是身分組的 ID（不是個人或頻道的 ID）。還是沒有的話，到伺服器設定 → 身分組 → 打開「允許任何人 @提及此身分組」再試一次。
 - 提醒或活動名稱裡的 `@everyone`、`@here` 只是文字，不會通知任何人。只有 `role` 設的身分組會被 tag。

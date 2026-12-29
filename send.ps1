@@ -168,7 +168,7 @@ try {
                         [pscustomobject]@{ Title = (Format-PollTitle -Date $day); Text = (Format-Numbered $options); Roles = @() }
                     }
                 }
-                Get-ReminderMessages -Reminders @(Get-DueReminders -Config $config -Date $day -Time $Time) -NoRoles:(-not $url)
+                Get-ReminderMessages -Reminders @(Get-DueReminders -Config $config -Date $day -Time $Time) -ForToasts:(-not $url)
                 if (@($config.remind) -ccontains $Time -and $tasks.Count -gt 0) {
                     if ($url) {
                         $lines = New-Object System.Collections.Generic.List[string]
