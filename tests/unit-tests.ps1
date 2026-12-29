@@ -242,7 +242,8 @@ try {
             $got = @(Get-UpcomingReminders -Config $c.config -Now $now -Days 7 | ForEach-Object { "$($_.Date) $($_.Time) $($_.Kind) $($_.Names -join ',')" }) -join '|'
             $want = @($c.preview | ForEach-Object { "$($_.date) $($_.time) $($_.kind) $($_.names -join ',')" }) -join '|'
             if ($got -cne $want) { throw "$($c.label): expected [$want] but got [$got]" }
-            $got = @(Get-UpcomingEvents -Config $c.config -Now $now -Days 7 | ForEach-Object { "$($_.Name) $($_.Time) " + (@($_.Dates | ForEach-Object { "$($_.Date)=$($_.Note)" }) -join ',') }) -join '|'
+            $windowEnd = $now.Date.AddDays(7).ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
+            $got = @(Get-UpcomingEvents -Config $c.config -Now $now | Where-Object { [string]::CompareOrdinal($_.Dates[0].Date, $windowEnd) -lt 0 } | ForEach-Object { "$($_.Name) $($_.Time) " + (@($_.Dates | ForEach-Object { "$($_.Date)=$($_.Note)" }) -join ',') }) -join '|'
             $want = @($c.events | ForEach-Object { "$($_.name) $($_.time) " + (@($_.dates | ForEach-Object { "$($_.date)=$($_.note)" }) -join ',') }) -join '|'
             if ($got -cne $want) { throw "$($c.label): events expected [$want] but got [$got]" }
         }
@@ -907,6 +908,17 @@ try {
         Assert-True ($r.Lines[0].Contains('"events":[{"name":"活動","time":"22:00","dates":[{"date":"' + $d1 + '","note":"第一天"},{"date":"' + $d20 + '","note":""}]},{"name":"單日","time":"08:00","dates":[{"date":"' + $d2 + '","note":"只有一天"}]}]')) $r.Lines[0]
         Assert-Equal 0 @($r.Result.preview | Where-Object { @($_.names) -contains '活動' -or @($_.names) -contains '單日' }).Count
         Assert-Equal 0 @($r.Result.preview | Where-Object { $_.time -ne '22:00' }).Count
+    }
+    Test-Case 'install -DryRun -Json：一個月後的活動和今天 00:00 的活動都列，只剩過去日期的不列' {
+        $today = Get-Date
+        $yesterday = $today.AddDays(-1).ToString('yyyy-MM-dd')
+        $d0 = $today.ToString('yyyy-MM-dd')
+        $d30 = $today.AddDays(30).ToString('yyyy-MM-dd')
+        $d37 = $today.AddDays(37).ToString('yyyy-MM-dd')
+        $json = '{"items":[],"events":[{"name":"下個月","time":"09:00","dates":{"' + $d37 + '":"第二次","' + $d30 + '":"第一次"}},{"name":"結束了","time":"09:00","dates":{"' + $yesterday + '":"昨天"}},{"name":"今天","time":"00:00","dates":{"' + $d0 + '":"當天"}}]}'
+        $r = Invoke-JsonInstall 'jsonallevents' $json @('-DryRun')
+        Assert-Equal 0 $r.Code
+        Assert-True ($r.Lines[0].Contains('"events":[{"name":"今天","time":"00:00","dates":[{"date":"' + $d0 + '","note":"當天"}]},{"name":"下個月","time":"09:00","dates":[{"date":"' + $d30 + '","note":"第一次"},{"date":"' + $d37 + '","note":"第二次"}]}]')) $r.Lines[0]
     }
     Test-Case 'install -DryRun -Json：counts 算設定檔裡全部的項目和活動，含已過期的' {
         $r = Invoke-JsonInstall 'jsoncounts' '{"items":[{"name":"任務","every":"day"},{"name":"通知","kind":"notice","every":"day","time":"22:00"},{"name":"過期","every":"day","end":"2000-01-01"}],"events":[{"name":"舊活動","time":"00:00","dates":{"2000-01-01":"a"}},{"name":"新活動","time":"00:00","dates":{"2099-01-01":"a"}}]}' @('-DryRun')

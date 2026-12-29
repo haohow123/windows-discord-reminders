@@ -513,15 +513,13 @@ function Get-UpcomingReminders {
 }
 
 function Get-UpcomingEvents {
-    param([Parameter(Mandatory)]$Config, [Parameter(Mandatory)][datetime]$Now, [int]$Days = 7)
-    $inv = [Globalization.CultureInfo]::InvariantCulture
-    $today = $Now.ToString('yyyy-MM-dd', $inv)
-    $windowEnd = $Now.Date.AddDays($Days).ToString('yyyy-MM-dd', $inv)
+    param([Parameter(Mandatory)]$Config, [Parameter(Mandatory)][datetime]$Now)
+    $today = $Now.ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
     $index = 0
     $found = foreach ($ev in @($Config.events | Where-Object { $null -ne $_ })) {
         $index++
         $coming = @(Get-ComingDates -Evt $ev -From $today)
-        if ($coming.Count -gt 0 -and [string]::CompareOrdinal($coming[0].Date, $windowEnd) -lt 0) {
+        if ($coming.Count -gt 0) {
             [pscustomobject]@{ Key = $coming[0].Date + ' ' + $ev.time; Index = $index; Event = [pscustomobject]@{ Name = $ev.name; Time = $ev.time; Dates = $coming } }
         }
     }

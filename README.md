@@ -159,7 +159,7 @@ powershell -ExecutionPolicy Bypass -File uninstall.ps1          # 刪除所有�
 
 | 用途 | 指令 | 成功時的 JSON |
 |---|---|---|
-| 檢查設定、預覽接下來 7 天，不改任何東西 | `install.ps1 -ConfigPath <檔> -DryRun -Json` | `ok`、`errors`、`channel`（`discord` 或 `windows`）、`times`（會建排程的 `HH:mm`）、`events`（`[{name, time, dates: [{date, note}]}]`）、`preview`（`[{date, time, kind, names}]`）、`counts`（`{items, events}`，設定檔裡全部的項目數和活動數，含已過期的） |
+| 檢查設定、預覽接下來 7 天的提醒和之後所有的活動，不改任何東西 | `install.ps1 -ConfigPath <檔> -DryRun -Json` | `ok`、`errors`、`channel`（`discord` 或 `windows`）、`times`（會建排程的 `HH:mm`）、`events`（`[{name, time, dates: [{date, note}]}]`）、`preview`（`[{date, time, kind, names}]`）、`counts`（`{items, events}`，設定檔裡全部的項目數和活動數，含已過期的） |
 | 只寫快照，不動排程 | `install.ps1 -ConfigPath <檔> -SnapshotPath <快照> -NoTasks -Json` | `ok`、`errors`、`channel` |
 | 安裝排程 | `install.ps1 -ConfigPath <檔> -SnapshotPath <快照> -LogPath <log> -Json` | `ok`、`errors`、`channel`、`tasks`（排程數量） |
 | 有沒有已裝好的排程、是誰裝的 | `install.ps1 -Status -Json` | `ok`、`installed`、`tasks`、`details`（每個排程一筆，見下方） |
@@ -202,9 +202,9 @@ Go 程式可以直接引入這個 repo：`go get github.com/haohow123/windows-di
 - 讀不出來的路徑是 `null`，那個排程還是會列出來。
 - `removable`：目前的使用者不用系統管理員權限就能刪掉這個排程時是 `true`。用系統管理員身分裝的排程是 `false`。讀不到權限，或能不能刪取決於有條件的權限時是 `null`。排程資料夾本身不能刪時也是 `false`；資料夾裡有 `GetTasks` 列不出來的排程（沒有讀取權限）時偵測不到。
 
-`events` 和 `preview` 跟網頁的「接下來 7 天」一樣（兩邊共用 `tests/preview-cases.json`），分別是上面的活動卡片和下面的時間軸：
+`events` 和 `preview` 對應網頁「接下來 7 天」上面的活動卡片和下面的時間軸（兩邊共用 `tests/preview-cases.json`）。`preview` 跟網頁一樣；`events` 列得比網頁多，網頁只列 7 天內有活動日的活動：
 
-- `events`：最近的活動日（今天以後，今天的發送時間過了也算）在 7 天內的活動，依最近的活動日、再依時間排序。`dates` 是今天以後的所有活動日，含第 7 天以後的，`note` 沒寫是空字串。
+- `events`：今天或之後還有活動日的所有活動（今天的發送時間過了也算），依最近的活動日、再依時間排序。`dates` 是今天和之後的所有活動日，`note` 沒寫是空字串。
 - `preview`：從現在算到第 7 天。`kind` 是 `"tasks"` 或 `"notices"`：`"tasks"` 是當天的待辦，`time` 固定是 `00:00`，`names` 是投票的選項文字（有 `time` 的待辦已經帶上 `（HH:mm 後）`）；今天的待辦整天都列出來，不會因為 00:00 已經過了就消失。`"notices"` 是通知，各自的時間，今天已經過了（含剛好是現在）的時間不列。`names` 沒有活動；只有活動的時間不會出現；再提醒不列。通知可以設在 `00:00`，這時同一天會有兩筆 `00:00`，用 `kind` 分。只讀 `date`、`time`、`names` 的程式照樣能用，但會看到今天已經過了的待辦。
 - 狀態檔 `reminders.state.json`（內容是 `{"date": "yyyy-MM-dd", "link": "…"}`）由 `send.ps1` 寫在 `-LogPath` 旁邊，呼叫的程式不用讀，也不用傳參數。`uninstall.ps1` 不會刪它，要清掉就跟 log 一起刪。
 
