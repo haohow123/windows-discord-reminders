@@ -6,6 +6,11 @@ import {
   blankItem,
   checkConfigText,
   configToJson,
+  convertedMessage,
+  convertNotices,
+  countNotices,
+  describeEvent,
+  describeEventSchedule,
   describeItem,
   describeSource,
   eventErrors,
@@ -48,10 +53,34 @@ import {
   validateConfig,
   type LocalNow,
   type ReminderConfig,
+  type ReminderEvent,
 } from "./reminders"
+import { editorReducer } from "./editorState"
+import { activityBoxes } from "./upcoming"
 
 const example = readFileSync(fileURLToPath(new URL("../../../reminders.example.json", import.meta.url)), "utf8")
 const at = (date: string, time: string) => ({ day: parseDate(date)!, time })
+const rabbit: ReminderEvent = {
+  name: "兔兔樂園",
+  time: "18:00",
+  every: "week",
+  interval: 2,
+  weekday: "fri",
+  start: "2026-12-04",
+  days: 3,
+  until: "20:30",
+}
+const challengers: ReminderEvent = {
+  name: "挑戰者S4",
+  time: "00:00",
+  dates: { "2026-12-02": "挑戰者硬幣/幸運票券花完、階級獎勵領完" },
+  through: "2027-04-06",
+}
+const withNoticesAsEvents = ({ items, events = [], ...rest }: ReminderConfig) => ({
+  ...rest,
+  items: items.filter((i) => i.kind === undefined),
+  events: [...events, ...items.filter((i) => i.kind === "notice").map(({ kind: _kind, ...event }) => event)],
+})
 const now = at("2026-12-01", "21:30")
 const draftOf = (items: DraftItem[], extra: Partial<Draft> = {}): Draft => ({ source: { kind: "preset" }, remind: [], items, events: [], ...extra })
 const timeline = (draft: Draft, from: LocalNow, days?: number) =>
@@ -96,11 +125,7 @@ describe("匯出", () => {
     expect(Object.keys(toConfig(draftOf([task])))).toEqual(["items"])
     const back = fromConfig(toConfig(draft), now)
     expect(back.remind).toEqual(["08:00", "21:00"])
-    expect(back.items.map((i) => [i.kind, i.time])).toEqual([
-      ["notice", "18:00"],
-      ["task", ""],
-    ])
-    expect(toConfig(back)).toEqual(toConfig(draft))
+    expect(toConfig(back)).toEqual(withNoticesAsEvents(toConfig(draft)))
   })
   it("間隔不是整數時，匯出前的檢查會報錯", () => {
     const draft = draftOf([blankItem(now, { name: "x", interval: "abc" })])
@@ -109,11 +134,11 @@ describe("匯出", () => {
 })
 
 describe("匯入", () => {
-  it("reminders.example.json 匯入再匯出，內容不變", () => {
+  it("reminders.example.json 匯入再匯出，只有通知變成活動，其他不變", () => {
     const parsed = parseConfigText(example)
     expect(validateConfig(parsed.value)).toEqual([])
     const draft = fromConfig(parsed.value as ReminderConfig, now)
-    expect(JSON.parse(configToJson(toConfig(draft)))).toEqual(JSON.parse(example))
+    expect(JSON.parse(configToJson(toConfig(draft)))).toEqual(withNoticesAsEvents(JSON.parse(example)))
   })
   it("匯入後記下來源檔名", () => {
     const draft = fromConfig(parseConfigText(example).value as ReminderConfig, now, { kind: "file", name: "my.json" })
@@ -129,10 +154,8 @@ describe("匯入", () => {
       },
       now,
     )
-    expect(draft.items.map((i) => [i.kind, i.time])).toEqual([
-      ["task", ""],
-      ["notice", "00:00"],
-    ])
+    expect(draft.items.map((i) => [i.kind, i.time])).toEqual([["task", ""]])
+    expect(draft.events.map((e) => [e.name, e.time])).toEqual([["通知", "00:00"]])
     expect(draft.remind).toEqual([])
   })
   it("checkConfigText 分開回報看不懂的 JSON 和 install.ps1 會拒絕的設定", () => {
@@ -145,28 +168,11 @@ describe("匯入", () => {
     expect(invalid.ok ? [] : invalid.errors).toEqual(validateConfig(JSON.parse(bad)))
     expect(invalid.ok ? [] : invalid.errors).not.toEqual([])
   })
-  it("用了新活動格式的檔案不收，說明編輯器還不支援；新舊格式的清單都一樣", () => {
-    const base = { name: "活動", time: "18:00" }
-    const dates = { "2027-01-01": "" }
-    const newEvents = [
-      { ...base, every: "day" },
-      { ...base, every: "week", interval: 2, weekday: "fri", start: "2026-12-04", days: 3, until: "20:30" },
-      { ...base, every: "month", day: 1, end: "2027-12-31" },
-      { ...base, dates, days: 1 },
-      { ...base, dates, through: "2027-01-03" },
-      { ...base, dates, until: "20:30" },
-    ]
-    for (const event of newEvents) {
-      const list = { items: [], events: [{ ...base, name: "舊的", dates }, event] }
-      for (const file of [list, { groups: [{ name: "g", ...list }] }]) {
-        expect(checkConfigText(JSON.stringify(file))).toEqual({
-          ok: false,
-          problem: "unsupported",
-          errors: ["設定檔：網頁的編輯器還不支援新的活動格式（照規則重複、持續幾天、結束時間），所以沒有匯入"],
-        })
-      }
-    }
-    expect(checkConfigText(JSON.stringify({ items: [], events: [{ ...base, dates, days: 0 }] }))).toMatchObject({ ok: false, problem: "invalid" })
+  it("用了新活動格式的檔案可以匯入，舊的 groups 格式也一樣；不合規則的照常拒絕", () => {
+    const list = { items: [], events: [rabbit, challengers] }
+    expect(checkConfigText(JSON.stringify(list))).toEqual({ ok: true, config: list })
+    expect(checkConfigText(JSON.stringify({ groups: [{ name: "g", ...list }] }))).toEqual({ ok: true, config: list })
+    expect(checkConfigText(JSON.stringify({ items: [], events: [{ ...challengers, days: 0 }] }))).toMatchObject({ ok: false, problem: "invalid" })
   })
   it("舊格式（groups）合併成一份清單：role 用第一個有填的群組，重複的名稱留給編輯區標出來", () => {
     const item = (name: string) => ({ name, every: "day", interval: 1, time: "22:00" })
@@ -221,16 +227,16 @@ describe("預設清單", () => {
     for (const i of draft.items) expect(fieldErrors(i, draft.items)).toEqual({})
   })
 
-  it("跟 preset.json 一樣，install.ps1 也接受", () => {
+  it("跟 preset.json 一樣，只有通知變成活動；install.ps1 也接受", () => {
     expect(validateConfig(presetConfig)).toEqual([])
-    expect(toConfig(presetDraft(now))).toEqual(presetConfig)
+    expect(toConfig(presetDraft(now))).toEqual(withNoticesAsEvents(presetConfig))
   })
 
-  it("20:00 再提醒，兔兔樂園開始是通知，其他都是待辦", () => {
+  it("20:00 再提醒，兔兔樂園開始是活動，其他都是待辦", () => {
     const draft = presetDraft(now)
     expect(draft.remind).toEqual(["20:00"])
-    expect(draft.items.filter((i) => i.kind === "notice").map((i) => [i.name, i.time])).toEqual([["兔兔樂園開始", "18:00"]])
-    expect(draft.items.filter((i) => i.kind === "task").every((i) => i.time === "")).toBe(true)
+    expect(draft.events.filter((e) => e.rule).map((e) => [e.name, e.time])).toEqual([["兔兔樂園開始", "18:00"]])
+    expect(draft.items.every((i) => i.kind === "task" && i.time === "")).toBe(true)
   })
 })
 
@@ -734,7 +740,7 @@ describe("活動", () => {
 
   it("toEvent：名稱 trim、日期排序", () => {
     expect(toEvent(ev({ name: ` 週日活動${nbsp}` }))).toEqual({ name: "週日活動", time: "00:00", dates: { "2026-12-13": "", "2026-12-20": "B" } })
-    expect(Object.keys(toEvent(ev()).dates)).toEqual(["2026-12-13", "2026-12-20"])
+    expect(Object.keys(toEvent(ev()).dates!)).toEqual(["2026-12-13", "2026-12-20"])
   })
 
   it("toConfig：鍵順序固定；沒有活動不寫 events", () => {
@@ -894,6 +900,186 @@ describe("活動", () => {
     it("年份取離現在最近的", () => {
       expect(parseAnnouncement("12/27", at("2027-01-02", "12:00"))).toEqual({ dates: [{ date: "2026-12-27", note: "" }] })
     })
+  })
+})
+
+describe("照規則重複和有期間的活動", () => {
+  const base = { name: "活動", time: "18:00" }
+  const draftWith = (...events: ReminderEvent[]) => fromConfig({ items: [], events }, now)
+
+  it.each<[string, ReminderEvent]>([
+    ["兔兔樂園", rabbit],
+    ["挑戰者S4", challengers],
+    ["每天，沒寫 interval", { ...base, every: "day" }],
+    ["interval 和 start", { ...base, every: "day", interval: 3, start: "2026-12-04" }],
+    ["weekday", { ...base, every: "week", interval: 1, weekday: "fri" }],
+    ["day、start 是月份、end", { ...base, every: "month", interval: 2, day: "last", start: "2026-12", end: "2027-12-31" }],
+    ["days", { ...base, dates: { "2026-12-04": "", "2026-12-11": "內容" }, days: 3 }],
+    ["days 是 1", { ...base, dates: { "2026-12-04": "" }, days: 1 }],
+    ["through", { ...base, dates: { "2026-12-04": "" }, through: "2026-12-06" }],
+    ["until", { ...base, dates: { "2026-12-04": "" }, until: "20:30" }],
+  ])("匯入再匯出一字不差，存進瀏覽器再讀也一樣：%s", (_label, event) => {
+    const config = { items: [], events: [event] }
+    expect(validateConfig(config)).toEqual([])
+    const draft = fromConfig(config, now)
+    expect(exportErrors(draft)).toEqual([])
+    expect(eventErrors(draft.events[0]!, draft.events)).toEqual({})
+    expect(configToJson(toConfig(draft))).toBe(configToJson(config))
+    const store = new Map<string, string>()
+    vi.stubGlobal("localStorage", { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) })
+    try {
+      saveDraft(draft)
+      expect(loadDraft()).toEqual(draft)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it("匯出的欄位順序固定：規則、持續天數、結束", () => {
+    const shuffled: ReminderEvent = {
+      until: "20:30",
+      days: 3,
+      start: "2026-12-04",
+      weekday: "fri",
+      interval: 2,
+      every: "week",
+      time: "18:00",
+      name: "兔兔樂園",
+    }
+    expect(configToJson(toConfig(draftWith(shuffled)))).toBe(configToJson({ items: [], events: [rabbit] }))
+  })
+
+  it("沒用新欄位也沒有通知的檔案，匯出跟匯入的檔案一字不差", () => {
+    const { items, ...rest }: ReminderConfig = JSON.parse(example)
+    const text = configToJson({ remind: rest.remind!, items: items.filter((i) => i.kind === undefined), events: rest.events! })
+    const result = checkConfigText(text)
+    expect(configToJson(toConfig(fromConfig(result.ok ? result.config : { items: [] }, now)))).toBe(text)
+  })
+
+  it("改名稱、時間、日期不會弄丟其他欄位", () => {
+    const draft = draftWith(rabbit, challengers)
+    const [first, second] = draft.events
+    let state = editorReducer({ draft, selected: null }, { type: "changeEvent", eventId: first!.id, patch: { name: "派對樂園" } })
+    state = editorReducer(state, { type: "changeEvent", eventId: first!.id, patch: { time: "19:00" } })
+    const dates = second!.dates.map((d) => ({ ...d, date: "2026-12-03" }))
+    state = editorReducer(state, { type: "changeEvent", eventId: second!.id, patch: { dates } })
+    expect(toConfig(state.draft).events).toEqual([
+      { ...rabbit, name: "派對樂園", time: "19:00" },
+      { ...challengers, dates: { "2026-12-03": Object.values(challengers.dates)[0] } },
+    ])
+  })
+
+  it("近期提醒照規則和期間列出", () => {
+    expect(activityBoxes(previewConfig(draftWith(rabbit, challengers)), at("2027-01-02", "12:00")).all).toMatchObject([
+      { name: "兔兔樂園", rows: [{ label: "今天", text: "進行中，到 1/03（日）20:30" }, { time: "18:00" }] },
+      { name: "挑戰者S4", rows: [{ text: "最後一天；挑戰者硬幣/幸運票券花完、階級獎勵領完" }] },
+    ])
+  })
+
+  it("改了時間或日期跟期間衝突時，那一列標出來、說明原因", () => {
+    const errorOf = (event: ReminderEvent, patch: Partial<DraftEvent>) => {
+      const changed = { ...draftWith(event).events[0]!, ...patch }
+      return eventErrors(changed, [changed])
+    }
+    const row = (date: string) => ({ id: date, date, note: "" })
+    const oneDay: ReminderEvent = { ...base, every: "day", until: "20:30" }
+    expect(errorOf(oneDay, { time: "20:30" })).toEqual({ period: "結束的時間點要晚於開始的時間點。" })
+    expect(errorOf(challengers, { dates: [row("2027-04-07")] })).toEqual({ period: "結束的時間點要晚於開始的時間點。" })
+    expect(errorOf(challengers, { dates: [row("2026-12-02"), row("2026-12-09")] })).toEqual({ period: "有結束日期的活動只能有一個日期。" })
+    const threeDays: ReminderEvent = { ...base, dates: { "2026-12-04": "" }, days: 3 }
+    expect(errorOf(threeDays, { dates: [row("2026-12-04"), row("2026-12-06")] })).toEqual({ period: "每次持續 3 天，兩個日期至少要隔 3 天。" })
+  })
+
+  it.each<[ReminderEvent, string, string]>([
+    [rabbit, "活動 18:00 · 每 2 週的週五", "每 2 週的週五，從 2026-12-04 開始算，每次持續 3 天，到第 3 天 20:30"],
+    [challengers, "活動 00:00 · 1 次", "到 2027-04-06 結束"],
+    [{ ...challengers, until: "23:59" }, "活動 00:00 · 1 次", "到 2027-04-06 23:59 結束"],
+    [{ ...base, every: "day", until: "20:30" }, "活動 18:00 · 每天", "每天，到當天 20:30 結束"],
+    [{ ...base, every: "day", interval: 3, start: "2026-12-04" }, "活動 18:00 · 每 3 天", "每 3 天，從 2026-12-04 開始算"],
+    [{ ...base, every: "week", weekday: "sat", end: "2027-01-31" }, "活動 18:00 · 每週六", "每週六，到 2027-01-31 為止"],
+    [{ ...base, every: "month", day: 1 }, "活動 18:00 · 每月 1 號", "每月 1 號"],
+    [{ ...base, every: "month", interval: 3, day: "last", start: "2026-12" }, "活動 18:00 · 每 3 個月的最後一天", "每 3 個月的最後一天，從 2026-12 開始算"],
+    [{ ...base, dates: { "2026-12-04": "" } }, "活動 18:00 · 1 天", ""],
+  ])("用中文說明 %o", (event, summary, schedule) => {
+    const [draftEvent] = draftWith(event).events
+    expect(describeEvent(draftEvent!)).toBe(summary)
+    expect(describeEventSchedule(draftEvent!)).toBe(schedule)
+  })
+})
+
+describe("舊的通知改成活動", () => {
+  const webhook = "https://discord.com/api/webhooks/1/x"
+  const notice = (name: string, patch: Partial<DraftItem> = {}) => blankItem(now, { name, kind: "notice", time: "18:00", ...patch })
+
+  it("匯入時照 items 的順序接在活動後面，名稱、時間、規則不變", () => {
+    const config: ReminderConfig = {
+      items: [
+        { name: "乙", kind: "notice", every: "week", interval: 2, weekday: "fri", time: "18:00", start: "2026-12-04" },
+        { name: "待辦", every: "day", interval: 1 },
+        { name: "甲", kind: "notice", every: "month", interval: 1, day: "last", time: "00:00", end: "2027-06-30" },
+      ],
+      events: [challengers],
+    }
+    expect(countNotices(config)).toBe(2)
+    expect(toConfig(fromConfig(config, now))).toEqual({
+      items: [{ name: "待辦", every: "day", interval: 1 }],
+      events: [
+        challengers,
+        { name: "乙", time: "18:00", every: "week", interval: 2, weekday: "fri", start: "2026-12-04" },
+        { name: "甲", time: "00:00", every: "month", interval: 1, day: "last", end: "2027-06-30" },
+      ],
+    })
+  })
+
+  it("瀏覽器裡的舊草稿：webhook 和其他內容留著，回報改了幾個；再讀一次就沒有要改的", () => {
+    const old = draftOf([blankItem(now, { name: "待辦" }), notice("甲"), notice("乙")], { webhook, remind: ["20:00"] })
+    const store = new Map([["windows-discord-reminders:draft:v1", JSON.stringify(old)]])
+    vi.stubGlobal("localStorage", { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) })
+    try {
+      const { draft, converted } = convertNotices(loadDraft()!)
+      expect(converted).toBe(2)
+      expect(draft).toMatchObject({ webhook, remind: ["20:00"], items: [{ name: "待辦" }], events: [{ name: "甲" }, { name: "乙" }] })
+      expect(exportErrors(draft)).toEqual([])
+      saveDraft(draft)
+      expect(loadDraft()).toEqual(draft)
+      expect(convertNotices(loadDraft()!)).toEqual({ draft, converted: 0 })
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it("規則還沒填好的通知先留在提醒裡，不丟掉；名稱有問題的照樣改成活動", () => {
+    const unfinished = [notice("沒有間隔", { interval: "" }), notice("沒有開始日", { startSet: true, startDate: "" }), notice("沒有時間", { time: "" })]
+    const { draft, converted } = convertNotices(draftOf([...unfinished, notice("")], { webhook }))
+    expect(converted).toBe(1)
+    expect(draft).toMatchObject({ webhook, items: unfinished, events: [{ name: "" }] })
+  })
+
+  it("跟現有的活動同名：兩個都留著，標成要修正", () => {
+    const text = JSON.stringify({ items: [{ name: "挑戰者S4", kind: "notice", every: "day", interval: 1, time: "18:00" }], events: [challengers] })
+    const result = checkConfigText(text)
+    const { events } = fromConfig(result.ok ? result.config : { items: [] }, now)
+    expect(events).toHaveLength(2)
+    expect(eventErrors(events[1]!, events).name).toBe("已經有這個名稱，換一個。")
+  })
+
+  it("規則壞掉的活動草稿不載入", () => {
+    const store = new Map<string, string>()
+    vi.stubGlobal("localStorage", { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) })
+    try {
+      const draft = fromConfig({ items: [], events: [rabbit] }, now)
+      for (const patch of [{ rule: { every: "year" } }, { rule: "week" }, { days: "3" }, { until: 20 }, { through: 5 }]) {
+        saveDraft({ ...draft, events: [{ ...draft.events[0], ...patch }] } as unknown as Draft)
+        expect(loadDraft()).toBeNull()
+      }
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it("沒有改任何通知時不顯示訊息", () => {
+    expect(convertedMessage(0)).toBe("")
+    expect(convertedMessage(2)).toBe("2 個通知改成了照規則重複的活動，名稱、時間和規則不變。")
   })
 })
 

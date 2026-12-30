@@ -21,12 +21,13 @@ import {
   validateConfig,
   CONTROL_CHARS,
   upcomingDue,
-  type DatedEvent,
   type DueReminder,
   type Every,
   type LocalNow,
   type ReminderConfig,
+  type ReminderEvent,
   type ReminderItem,
+  type RepeatRule,
   type Weekday,
 } from "./reminders"
 import preset from "./preset.json" with { type: "json" }
@@ -56,11 +57,18 @@ export interface DraftEventDate {
   note: string
 }
 
-export interface DraftEvent {
+interface EventPeriod {
+  days?: number
+  through?: string
+  until?: string
+}
+
+export interface DraftEvent extends EventPeriod {
   id: string
   name: string
   time: string
   dates: DraftEventDate[]
+  rule?: RepeatRule
 }
 
 export type DraftSource = ({ kind: "preset" } | { kind: "file"; name: string } | { kind: "paste" }) & { edited?: boolean }
@@ -156,10 +164,27 @@ export function toItem(d: DraftItem): ReminderItem {
 
 const webhookEntry = (webhook: string | undefined) => (webhook ? { webhook } : {})
 
-export function toEvent(e: DraftEvent): DatedEvent {
+const ruleFields = ({ every, interval, weekday, day, start, end }: RepeatRule): RepeatRule => ({
+  every,
+  ...(interval === undefined ? {} : { interval }),
+  ...(weekday === undefined ? {} : { weekday }),
+  ...(day === undefined ? {} : { day }),
+  ...(start === undefined ? {} : { start }),
+  ...(end === undefined ? {} : { end }),
+})
+
+const periodFields = ({ days, through, until }: EventPeriod): EventPeriod => ({
+  ...(days === undefined ? {} : { days }),
+  ...(through === undefined ? {} : { through }),
+  ...(until === undefined ? {} : { until }),
+})
+
+export function toEvent(e: DraftEvent): ReminderEvent {
+  const name = trimName(e.name)
+  if (e.rule) return { name, time: e.time, ...e.rule, ...periodFields(e) }
   const dates: Record<string, string> = {}
   for (const row of e.dates.toSorted((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))) dates[row.date] = row.note
-  return { name: trimName(e.name), time: e.time, dates }
+  return { name, time: e.time, dates, ...periodFields(e) }
 }
 
 export function toConfig(draft: Draft, items = draft.items, events = draft.events): ReminderConfig {
@@ -177,7 +202,7 @@ export function configToJson(config: ReminderConfig): string {
 }
 
 export function fromConfig(config: ReminderConfig, now: LocalNow, source: DraftSource = { kind: "file", name: "reminders.json" }): Draft {
-  return {
+  return convertNotices({
     source,
     ...(typeof config.webhook === "string" ? { webhook: config.webhook } : {}),
     ...(config.role === undefined ? {} : { role: config.role }),
@@ -187,6 +212,8 @@ export function fromConfig(config: ReminderConfig, now: LocalNow, source: DraftS
       name: e.name,
       time: e.time,
       dates: Object.entries(e.dates ?? {}).map(([date, note]) => ({ id: newId(), date, note })),
+      ...(e.dates === undefined ? { rule: ruleFields(e) } : {}),
+      ...periodFields(e),
     })),
     items: config.items.map((i) =>
       blankItem(now, {
@@ -204,8 +231,30 @@ export function fromConfig(config: ReminderConfig, now: LocalNow, source: DraftS
         end: i.end ?? formatDate(now.day + 30),
       }),
     ),
+  }).draft
+}
+
+function noticeRule(item: DraftItem, items: DraftItem[]): RepeatRule | null {
+  if (item.kind !== "notice") return null
+  const { name: _name, ...scheduleErrors } = fieldErrors(item, items)
+  return hasErrors(scheduleErrors) ? null : ruleFields(toItem(item))
+}
+
+export function convertNotices(draft: Draft): { draft: Draft; converted: number } {
+  const converted = draft.items.flatMap((item): DraftEvent[] => {
+    const rule = noticeRule(item, draft.items)
+    return rule ? [{ id: item.id, name: item.name, time: item.time, dates: [], rule }] : []
+  })
+  const convertedIds = new Set(converted.map((e) => e.id))
+  return {
+    draft: { ...draft, items: draft.items.filter((i) => !convertedIds.has(i.id)), events: [...draft.events, ...converted] },
+    converted: converted.length,
   }
 }
+
+export const countNotices = (config: ReminderConfig): number => config.items.filter((i) => i.kind === "notice").length
+
+export const convertedMessage = (count: number): string => (count > 0 ? `${count} 個通知改成了照規則重複的活動，名稱、時間和規則不變。` : "")
 
 export const nameLimit = (d: DraftItem): number => (taskAfter(toItem(d)) === undefined ? MAX_NAME : MAX_TIMED_TASK_NAME)
 
@@ -251,7 +300,7 @@ export function eventErrors(e: DraftEvent, events: DraftEvent[]): Record<string,
   else if (name.length > MAX_NAME) out.name = `名稱不能超過 ${MAX_NAME} 個字。`
   else if (events.some((o) => o.id !== e.id && trimName(o.name) === name)) out.name = "已經有這個名稱，換一個。"
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(e.time)) out.time = "請選一個時間。"
-  if (e.dates.length === 0) out.dates = "至少要有一個日期。"
+  if (!e.rule && e.dates.length === 0) out.dates = "至少要有一個日期。"
   const seen = new Set<string>()
   for (const row of e.dates) {
     if (parseDate(row.date) === null) out[`date:${row.id}`] = "選一個日期"
@@ -260,7 +309,15 @@ export function eventErrors(e: DraftEvent, events: DraftEvent[]): Record<string,
     if (CONTROL_CHARS.test(row.note)) out[`note:${row.id}`] = "內容不能有換行或 tab。"
     else if (row.note.length > MAX_NOTE) out[`note:${row.id}`] = `內容不能超過 ${MAX_NOTE} 個字。`
   }
-  return out
+  const period = hasErrors(out) ? undefined : periodError(e)
+  return period ? { ...out, period } : out
+}
+
+function periodError(e: DraftEvent): string | undefined {
+  if (e.through !== undefined && e.dates.length > 1) return "有結束日期的活動只能有一個日期。"
+  const [problem] = validateConfig({ items: [], events: [toEvent(e)] })
+  if (problem?.includes("重疊")) return `每次持續 ${e.days} 天，兩個日期至少要隔 ${e.days} 天。`
+  return problem && `${problem.replace(/^第 1 個活動：/, "")}。`
 }
 
 export function parseAnnouncement(text: string, now: LocalNow): { dates: { date: string; note: string }[] } | { error: string } {
@@ -332,7 +389,7 @@ export function exportErrors(draft: Draft): string[] {
   return [...remind, ...validateConfig(rest)]
 }
 
-export type ConfigCheck = { ok: true; config: ReminderConfig } | { ok: false; problem: "unreadable" | "invalid" | "unsupported"; errors: string[] }
+export type ConfigCheck = { ok: true; config: ReminderConfig } | { ok: false; problem: "unreadable" | "invalid"; errors: string[] }
 
 export function checkConfigText(text: string): ConfigCheck {
   const parsed = parseConfigText(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text)
@@ -340,20 +397,11 @@ export function checkConfigText(text: string): ConfigCheck {
   const old = fromOldGroups(parsed.value)
   if (old !== undefined) {
     if (old === null) return { ok: false, problem: "invalid", errors: [OLD_GROUPS_UNREADABLE] }
-    if (isConfigExceptDuplicates(old)) return checkEditable(old)
+    if (isConfigExceptDuplicates(old)) return { ok: true, config: old }
     return { ok: false, problem: "invalid", errors: validateConfig(old).filter((e) => !DUPLICATE_NAME.test(e)) }
   }
   const config = parsed.value
-  if (!isConfig(config)) return { ok: false, problem: "invalid", errors: validateConfig(config) }
-  return checkEditable(config)
-}
-
-const EDITABLE_EVENT_FIELDS = ["name", "time", "dates"]
-const EVENT_FORMAT_UNSUPPORTED = "設定檔：網頁的編輯器還不支援新的活動格式（照規則重複、持續幾天、結束時間），所以沒有匯入"
-
-function checkEditable(config: ReminderConfig): ConfigCheck {
-  const usesNewFormat = config.events?.some((e) => Object.keys(e).some((field) => !EDITABLE_EVENT_FIELDS.includes(field)))
-  return usesNewFormat ? { ok: false, problem: "unsupported", errors: [EVENT_FORMAT_UNSUPPORTED] } : { ok: true, config }
+  return isConfig(config) ? { ok: true, config } : { ok: false, problem: "invalid", errors: validateConfig(config) }
 }
 
 const OLD_GROUPS_UNREADABLE = "設定檔：舊格式的 groups 讀不出來，請照新格式手動修改（參考 reminders.example.json）"
@@ -379,12 +427,10 @@ function isOldGroup(g: unknown): g is { role?: unknown; items: unknown[]; events
   return isRecord(g) && Array.isArray(g.items) && (g.events === undefined || Array.isArray(g.events))
 }
 
+const describeInterval = (every: Every, interval: number): string => (interval > 1 ? `每 ${interval} ${EVERY_LABEL[every]}` : "")
+
 export function describeItem(d: DraftItem): string {
-  const n = Number(d.interval) > 1 ? Number(d.interval) : 1
-  let when: string
-  if (d.every === "day") when = n === 1 ? "" : `每 ${n} 天`
-  else if (d.every === "week") when = n === 1 ? "" : `每 ${n} 週`
-  else when = n === 1 ? "" : `每 ${n} 個月`
+  const when = describeInterval(d.every, Number(d.interval))
   const after = taskAfter(toItem(d))
   const time = d.kind === "notice" ? `${d.time} 發通知` : after ? `${after} 後` : ""
   return [when, time].filter(Boolean).join(" · ")
@@ -397,10 +443,35 @@ export function remindErrors(remind: string[]): string[] {
   return errors
 }
 
-export function itemSection(d: DraftItem): string {
+export function itemSection(d: Pick<RepeatRule, "every" | "weekday" | "day">): string {
   if (d.every === "day") return "每天"
-  if (d.every === "week") return `週${WEEKDAY_LABEL[d.weekday]}`
+  if (d.every === "week") return `週${WEEKDAY_LABEL[d.weekday!]}`
   return d.day === "last" ? "每月最後一天" : `每月 ${d.day} 號`
+}
+
+function describeRule(rule: RepeatRule): string {
+  const interval = describeInterval(rule.every, rule.interval ?? 1)
+  const section = itemSection(rule)
+  if (rule.every === "day") return interval || section
+  if (rule.every === "week") return interval ? `${interval}的${section}` : `每${section}`
+  return interval ? `${interval}${section.replace("每月", "的")}` : section
+}
+
+function describePeriod({ days = 1, through, until }: EventPeriod): string {
+  if (through !== undefined) return ["到", through, until, "結束"].filter(Boolean).join(" ")
+  if (days > 1) return `每次持續 ${days} 天${until ? `，到第 ${days} 天 ${until}` : ""}`
+  return until ? `到當天 ${until} 結束` : ""
+}
+
+export function describeEventSchedule(e: DraftEvent): string {
+  const { rule } = e
+  const parts = rule ? [describeRule(rule), rule.start && `從 ${rule.start} 開始算`, rule.end && `到 ${rule.end} 為止`] : []
+  return [...parts, describePeriod(e)].filter(Boolean).join("，")
+}
+
+export function describeEvent(e: DraftEvent): string {
+  const when = e.rule ? describeRule(e.rule) : `${e.dates.length} ${describePeriod(e) ? "次" : "天"}`
+  return `活動 ${e.time} · ${when}`
 }
 
 const sectionRank = (d: DraftItem) => (d.every === "day" ? 0 : d.every === "week" ? 1 + WEEKDAYS.indexOf(d.weekday) : 8)
@@ -506,6 +577,8 @@ function looksLikeItem(d: unknown): d is DraftItem {
   )
 }
 
+const isRule = (v: unknown): boolean => isRecord(v) && validateConfig({ items: [], events: [{ ...v, name: "x", time: "00:00" }] }).length === 0
+
 function looksLikeEvent(d: unknown): d is DraftEvent {
   return (
     isRecord(d) &&
@@ -513,7 +586,11 @@ function looksLikeEvent(d: unknown): d is DraftEvent {
     isString(d.name) &&
     isString(d.time) &&
     Array.isArray(d.dates) &&
-    d.dates.every((r) => isRecord(r) && isString(r.id) && isString(r.date) && isString(r.note))
+    d.dates.every((r) => isRecord(r) && isString(r.id) && isString(r.date) && isString(r.note)) &&
+    (d.rule === undefined || isRule(d.rule)) &&
+    (d.days === undefined || Number.isInteger(d.days)) &&
+    (d.through === undefined || isString(d.through)) &&
+    (d.until === undefined || isString(d.until))
   )
 }
 
