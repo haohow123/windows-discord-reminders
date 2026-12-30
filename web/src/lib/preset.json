@@ -73,7 +73,7 @@
       "interval": 1
     },
     {
-      "name": "兔兔樂園今晚結算",
+      "name": "派對樂園今晚結算",
       "every": "week",
       "interval": 2,
       "weekday": "sun",
@@ -145,7 +145,7 @@
   ],
   "events": [
     {
-      "name": "兔兔樂園",
+      "name": "派對樂園",
       "time": "18:00",
       "every": "week",
       "interval": 2,

@@ -232,10 +232,10 @@ describe("預設清單", () => {
     expect(toConfig(presetDraft(now))).toEqual(withNoticesAsEvents(presetConfig))
   })
 
-  it("20:00 再提醒，兔兔樂園是每兩週週五到週日的活動，其他都是待辦", () => {
+  it("20:00 再提醒，派對樂園是每兩週週五到週日的活動，其他都是待辦", () => {
     const draft = presetDraft(now)
     expect(draft.remind).toEqual(["20:00"])
-    expect(draft.events.filter((e) => e.rule).map((e) => [e.name, e.time, e.days, e.until])).toEqual([["兔兔樂園", "18:00", 3, "20:30"]])
+    expect(draft.events.filter((e) => e.rule).map((e) => [e.name, e.time, e.days, e.until])).toEqual([["派對樂園", "18:00", 3, "20:30"]])
     expect(draft.items.every((i) => i.kind === "task" && i.time === "")).toBe(true)
   })
 })
