@@ -22,6 +22,14 @@
 - 不輕易加新套件，優先用專案裡已有的 shadcn/base-ui 元件。`web/src/lib/` 放純邏輯，`web/src/components/` 放畫面。（無自動檢查）
 - `web/src/lib/reminders.ts` 是 `lib.ps1` 規則的 TypeScript 版，錯誤訊息一字不差。改其中一邊的規則時，兩邊要一起改，並在 `tests/` 的 `*-cases.json` 加案例。（兩邊共用這些案例跑測試）
 
+### 網頁畫面的限制
+`.claude/agents/ui-ux-designer.md` 會讀這一節。那個檔案從 design-language 的 `examples/` 原樣複製，專案的限制只寫在這裡。（無自動檢查）
+
+- 畫面寬度：最窄 320px，頁面不能左右捲動。`lg`（1024px）以上「近期提醒」在清單右邊，捲動時固定；以下是單欄，排在清單下面。內容最寬 88rem（1408px）。（e2e 整套跑 1440px 和 412px（Pixel 7）；320px 只測身分組欄位、Webhook 欄位、「看全部」和活動編輯區；1024px 前後沒有測）
+- 瀏覽器：照 design-language 的 `DESIGN.md`，用 Baseline 的功能，照指南準備 fallback。（e2e 只跑 Playwright 的 Chromium，手機也是 Chromium 模擬；Firefox、Safari 和實體手機都沒有測）
+- 以前的 UI 決定：活動和「近期提醒」在 issue #142，其他在已合併 PR 的說明（例如 #128 配色、#138 近期提醒、#147 活動編輯），共用規則在套件的 `DESIGN.md`。`docs/` 沒有 UI 決定。`ui-ux-designer` 只能讀檔，讀不到 GitHub，呼叫時要附上相關的決定。（無自動檢查）
+- 位置：只有一頁，`web/src/App.tsx`；畫面元件在 `web/src/components/`，其中 `ui/` 是 shadcn 元件；全域樣式在 `web/src/index.css`。（無自動檢查）
+
 ### PowerShell
 - 使用者不需要安裝任何東西：腳本只能用 Windows PowerShell 5.1 的內建功能，不能用任何模組。（無自動檢查）
 - 只要 .ps1 裡有非 ASCII 字元，就必須存成 UTF-8 with BOM。沒有 BOM 的話，Windows PowerShell 5.1 會用系統字碼頁（繁中 Windows 是 cp950）讀檔，中文會變亂碼。（單元測試 `ps1 with non-ascii has BOM`）
