@@ -30,9 +30,9 @@ export function ItemEditor({ draft, item, now, onChange, onDelete, onDuplicate, 
   const occurrences = broken ? [] : upcomingFor(item, draft, now, 3)
 
   return (
-    <section aria-label="編輯提醒" className="flex flex-col gap-4 rounded-lg border border-rim bg-page p-4">
+    <section aria-label="編輯待辦" className="flex flex-col gap-4 rounded-lg border border-rim bg-page p-4">
       <NameField
-        label="提醒名稱"
+        label="待辦名稱"
         name="reminder-name"
         placeholder="例如 每週 BOSS…"
         value={item.name}

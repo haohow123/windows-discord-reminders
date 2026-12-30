@@ -271,10 +271,10 @@ export function FlowBar({ draft, convertedOnLoad, onImport, onReset, onChangeWeb
         <Step n={2} title="修改">
           <p className="mt-1 text-sm text-dim">在下面的清單新增、修改或刪除提醒。</p>
           <p className="mt-3 text-sm">
-            會寫進 reminders.json：<span className="font-display text-lg font-semibold tabular-nums">{count}</span> 個提醒
+            會寫進 reminders.json：<span className="font-display text-lg font-semibold tabular-nums">{count}</span> 個待辦
             {eventCount > 0 ? `、${eventCount} 個活動` : ""}
           </p>
-          {broken > 0 ? <p className="mt-1 text-sm font-medium text-destructive">有 {broken} 個提醒要修正</p> : null}
+          {broken > 0 ? <p className="mt-1 text-sm font-medium text-destructive">有 {broken} 個待辦要修正</p> : null}
           {brokenEvents > 0 ? <p className="mt-1 text-sm font-medium text-destructive">有 {brokenEvents} 個活動要修正</p> : null}
         </Step>
 
@@ -303,7 +303,7 @@ export function FlowBar({ draft, convertedOnLoad, onImport, onReset, onChangeWeb
           </div>
           {(errors.length > 0 || brokenEvents > 0) && (broken > 0 || brokenEvents > 0 || brokenRole) ? (
             <div role="alert" className="mt-3 flex flex-col gap-1 text-sm font-medium text-destructive">
-              {broken > 0 ? <p>還有 {broken} 個提醒要修正（清單裡標「要修正」的那幾列），改好才能下載。</p> : null}
+              {broken > 0 ? <p>還有 {broken} 個待辦要修正（清單裡標「要修正」的那幾列），改好才能下載。</p> : null}
               {brokenEvents > 0 ? <p>還有 {brokenEvents} 個活動要修正（清單裡標「要修正」的那幾列），改好才能下載。</p> : null}
               {brokenRole ? <p>身分組 ID 要修正（提醒清單最上面標紅的欄位），改好才能下載。</p> : null}
               {brokenRemind.length > 0 ? <p>再提醒時段要修正（提醒清單最上面）：{brokenRemind.join("")}改好才能下載。</p> : null}

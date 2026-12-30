@@ -69,21 +69,24 @@ interface EventPeriod {
 
 export type EventKind = "period" | "repeat" | "dates"
 
-export interface DraftEvent {
+interface EventTimes {
+  time: string
+  lasts: boolean
+  days: string
+  hasUntil: boolean
+  until: string
+}
+
+export interface DraftEvent extends EventTimes {
   id: string
   name: string
-  time: string
   kind: EventKind
   start: string
   through: string
   note: string
   rule: DraftRule
   dates: DraftEventDate[]
-  lasts: boolean
-  days: string
-  hasUntil: boolean
-  until: string
-  filled?: { start: string; note: string; through: string; days: number }
+  setByUser: Partial<Record<EventKind, EventTimes>>
   omittedWhenOne?: ("interval" | "days")[]
 }
 
@@ -148,24 +151,21 @@ export function blankItem(now: LocalNow, overrides: Partial<DraftItem> = {}): Dr
   return { id: newId(), name: "", kind: "task", time: "", ...blankRule(now), ...overrides }
 }
 
+const NO_DURATION = { lasts: false, days: "3", hasUntil: false, until: "23:59" }
+
 export function blankEvent(now: LocalNow, name: string, overrides: Partial<DraftEvent> = {}): DraftEvent {
-  const start = formatDate(now.day + 1)
-  const through = formatDate(now.day + 7)
   return {
     id: newId(),
     name,
     time: "00:00",
     kind: "period",
-    start,
-    through,
-    filled: { start, note: "", through, days: 1 },
+    start: formatDate(now.day + 1),
+    through: formatDate(now.day + 7),
+    setByUser: {},
     note: "",
     rule: { ...blankRule(now), every: "week", weekday: "fri" },
     dates: [],
-    lasts: false,
-    days: "3",
-    hasUntil: false,
-    until: "23:59",
+    ...NO_DURATION,
     ...overrides,
   }
 }
@@ -249,12 +249,11 @@ export function toEvent(e: DraftEvent): ReminderEvent {
 function fromEventSource({ id, name, time, dates, rule, days, through, until }: EventSource, now: LocalNow): DraftEvent {
   const [first] = dates
   const period = through !== undefined && dates.length === 1 && first ? { start: first.date, through, note: first.note } : null
-  return blankEvent(now, name, {
+  const imported = blankEvent(now, name, {
     id,
     time,
     kind: rule ? "repeat" : period ? "period" : "dates",
     ...(period ?? { start: "", through: "" }),
-    filled: undefined,
     ...(rule ? { rule: fromRule(rule, now) } : {}),
     dates: period ? [] : dates,
     ...(period || (days === undefined && until === undefined) ? {} : { lasts: true, days: String(days ?? 1) }),
@@ -264,46 +263,51 @@ function fromEventSource({ id, name, time, dates, rule, days, through, until }: 
       ...(days === undefined && !period && until !== undefined ? ["days" as const] : []),
     ],
   })
+  return editKind(imported, {})
 }
 
-const lastingDays = (e: DraftEvent): number => (e.lasts && isDayCount(e.days) ? Number(e.days) : 1)
+const lastingDays = (e: EventTimes): number => (e.lasts && isDayCount(e.days) ? Number(e.days) : 1)
 
-function leavePeriod(e: DraftEvent): DraftEvent {
-  const [first] = e.dates
-  const sharesFirstDate = !first || (e.dates.length === 1 && first.date === e.filled?.start && first.note === e.filled.note)
-  if (!sharesFirstDate) return e
-  return {
-    ...e,
-    dates: [{ id: first?.id ?? newId(), date: e.start, note: e.note }],
-    filled: { through: e.filled?.through ?? "", days: e.filled?.days ?? lastingDays(e), start: e.start, note: e.note },
-  }
+const timesOf = ({ time, lasts, days, hasUntil, until }: EventTimes): EventTimes => ({ time, lasts, days, hasUntil, until })
+
+export function editKind(e: DraftEvent, patch: Partial<Omit<DraftEvent, "kind" | "setByUser">>): DraftEvent {
+  const next = { ...e, ...patch }
+  return { ...next, setByUser: { ...e.setByUser, [e.kind]: timesOf(next) } }
 }
 
-function enterPeriod(e: DraftEvent, tomorrow: string): DraftEvent {
-  const { filled, dates } = e
-  const isEmpty = e.start === "" && e.note === ""
-  const isTyped = !isEmpty && (e.start !== filled?.start || e.note !== filled.note)
-  const { date, note } = (!isTyped && dates[0]) || { date: e.start, note: e.note }
-  const start = date || tomorrow
-  const days = lastingDays(e)
+function prefillSource(e: DraftEvent, kind: EventKind): DraftEvent {
+  const from = kind === "dates" ? "period" : kind === "period" && e.dates.length > 0 ? "dates" : undefined
+  const times = from && e.setByUser[from]
+  return times ? { ...e, ...times, kind: from } : e
+}
+
+function prefillPeriod(source: DraftEvent, tomorrow: string): DraftEvent {
+  const used = source.lasts ? source : { ...source, ...NO_DURATION }
+  const first = source.setByUser.dates && source.dates[0]
+  if (!first && source.start) return used
+  const start = first?.date || tomorrow
   const startDay = parseDate(start)
-  const throughDay = parseDate(e.through)
-  const followsStart = !isTyped && e.through === filled?.through && (start !== filled.start || days !== filled.days)
-  const refills = startDay !== null && (throughDay === null || throughDay < startDay || followsStart)
-  const through = refills ? formatDate(startDay + days - 1) : e.through
-  return { ...e, start, note, through, filled: isTyped ? undefined : { start, note, through: refills ? through : (filled?.through ?? ""), days } }
+  return { ...used, start, note: first?.note ?? "", through: startDay === null ? "" : formatDate(startDay + lastingDays(source) - 1) }
 }
+
+const prefillDates = (source: DraftEvent, tomorrow: string): DraftEvent => ({
+  ...source,
+  dates: [{ id: source.dates[0]?.id ?? newId(), date: source.start || tomorrow, note: source.note }],
+})
+
+const errorsBesidesName = (e: DraftEvent) => eventErrors({ ...e, name: "x" }, [])
 
 export function switchKind(e: DraftEvent, kind: EventKind, now: LocalNow): DraftEvent {
+  const setByUser = e.setByUser[kind]
+  if (setByUser) return { ...e, ...setByUser, kind }
   const tomorrow = formatDate(now.day + 1)
-  const left = e.kind === "period" ? leavePeriod(e) : e
-  if (kind === "period") return { ...enterPeriod(left, tomorrow), kind }
-  if (kind === "dates" && left.dates.length === 0) return { ...left, kind, dates: [{ id: newId(), date: left.start || tomorrow, note: left.note }] }
-  return { ...left, kind }
+  const source = prefillSource(e, kind)
+  const filled = kind === "period" ? prefillPeriod(source, tomorrow) : kind === "dates" ? prefillDates(source, tomorrow) : source
+  const prefilled = { ...filled, kind }
+  const sourceErrors = errorsBesidesName(source)
+  const addsError = Object.keys(errorsBesidesName(prefilled)).some((field) => !(field in sourceErrors))
+  return addsError ? { ...prefilled, ...NO_DURATION } : prefilled
 }
-
-export const hidesDates = (e: DraftEvent): boolean =>
-  e.kind !== "dates" && (e.dates.length > 1 || (e.kind === "period" && e.dates.length === 1 && e.filled === undefined))
 
 export function toConfig(draft: Draft, items = draft.items, events = draft.events): ReminderConfig {
   return {
@@ -348,7 +352,7 @@ export function fromConfig(config: ReminderConfig, now: LocalNow, source: DraftS
 }
 
 function noticeToEvent({ id, name, time, kind: _kind, ...rule }: StoredItem, now: LocalNow): DraftEvent {
-  return blankEvent(now, name, { id, time, kind: "repeat", start: "", through: "", filled: undefined, rule })
+  return editKind(blankEvent(now, name, { id, time, kind: "repeat", start: "", through: "", rule }), {})
 }
 
 export const countNotices = (config: ReminderConfig): number => config.items.filter((i) => i.kind === "notice").length
@@ -763,13 +767,17 @@ function looksLikeEventBase(d: unknown): d is Record<string, unknown> & Pick<Dra
   )
 }
 
-function looksLikeEventDraft(d: unknown): d is DraftEvent {
+const looksLikeTimes = (d: unknown): d is EventTimes =>
+  isRecord(d) && [d.time, d.days, d.until].every(isString) && typeof d.lasts === "boolean" && typeof d.hasUntil === "boolean"
+
+type StoredEventDraft = Omit<DraftEvent, "setByUser"> & { setByUser?: unknown; filled?: unknown }
+
+function looksLikeEventDraft(d: unknown): d is StoredEventDraft {
   return (
     looksLikeEventBase(d) &&
     (d.kind === "period" || d.kind === "repeat" || d.kind === "dates") &&
-    [d.start, d.through, d.note, d.days, d.until].every(isString) &&
-    typeof d.lasts === "boolean" &&
-    typeof d.hasUntil === "boolean" &&
+    [d.start, d.through, d.note].every(isString) &&
+    looksLikeTimes(d) &&
     isRecord(d.rule) &&
     looksLikeRule(d.rule) &&
     (d.omittedWhenOne === undefined || Array.isArray(d.omittedWhenOne))
@@ -787,7 +795,40 @@ function looksLikeEventSource(d: unknown): d is EventSource {
   )
 }
 
-type StoredEvent = DraftEvent | EventSource
+const looksLikeSetByUser = (v: unknown): v is DraftEvent["setByUser"] => isRecord(v) && !Array.isArray(v) && Object.values(v).every(looksLikeTimes)
+
+function kindsWithOwnValues(e: Omit<StoredEventDraft, "setByUser">): Record<EventKind, boolean> {
+  const { kind, start, through, note, rule, dates, lasts, days, hasUntil } = e
+  const filled = isRecord(e.filled) ? e.filled : {}
+  const startDay = parseDate(start)
+  const spans = (count: number) => startDay !== null && through === formatDate(startDay + count - 1)
+  const isFilled = start === filled.start && note === filled.note && through === filled.through && (lasts || !hasUntil)
+  const isNewPeriod = isFilled && !lasts && filled.days === 1 && note === "" && spans(7)
+  const [first] = dates
+  const copiesPeriod = dates.length === 1 && first?.date === start && first.note === note
+  const isCopiedFromDates = isFilled && copiesPeriod && spans(lastingDays(e))
+  const isDefaultRule = rule.every === "week" && rule.weekday === "fri" && rule.interval === "1" && !rule.startSet && !rule.hasEnd
+  return {
+    period: kind === "period" || ([start, through, note].some(Boolean) && !isNewPeriod && !isCopiedFromDates),
+    repeat: kind === "repeat" || !isDefaultRule || lasts || days !== NO_DURATION.days,
+    dates: kind === "dates" || (dates.length > 0 && !(isNewPeriod && copiesPeriod)),
+  }
+}
+
+function fromStoredEventDraft({ setByUser, ...stored }: StoredEventDraft): DraftEvent {
+  const { filled: _filled, ...event } = stored
+  if (looksLikeSetByUser(setByUser)) return { ...event, setByUser }
+  const saved = isRecord(setByUser) ? setByUser : {}
+  const hasOwnValues = kindsWithOwnValues(stored)
+  const timesFor = (kind: EventKind): DraftEvent["setByUser"] => {
+    const own = saved[kind]
+    if (kind !== event.kind && looksLikeTimes(own)) return { [kind]: own }
+    return own !== undefined || hasOwnValues[kind] ? { [kind]: timesOf(event) } : {}
+  }
+  return { ...event, setByUser: { ...timesFor("period"), ...timesFor("repeat"), ...timesFor("dates") } }
+}
+
+type StoredEvent = StoredEventDraft | EventSource
 const looksLikeEvent = (d: unknown): d is StoredEvent => looksLikeEventDraft(d) || looksLikeEventSource(d)
 
 function looksLikeList(g: unknown): g is { role?: string; items: StoredItem[]; events?: StoredEvent[] } {
@@ -831,7 +872,7 @@ export function loadStored(now = localNow()): { draft: Draft; converted: number 
     const v = isRecord(parsed) && Object.hasOwn(parsed, "groups") ? fromStoredGroups(parsed) : parsed
     if (!looksLikeDraft(v)) return null
     const notices = v.items.filter((i) => i.kind === "notice").map((i) => noticeToEvent(i, now))
-    const events = (v.events ?? []).map((e) => ("kind" in e ? e : fromEventSource(e, now)))
+    const events = (v.events ?? []).map((e) => ("kind" in e ? fromStoredEventDraft(e) : fromEventSource(e, now)))
     const items = v.items.filter((i) => i.kind !== "notice").map(fromStoredItem)
     return { draft: { ...v, remind: v.remind ?? [], items, events: [...events, ...notices] }, converted: notices.length }
   } catch {

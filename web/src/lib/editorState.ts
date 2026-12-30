@@ -55,7 +55,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       const created = {
         ...action.item,
         name: uniqueName(
-          "新提醒",
+          "新待辦",
           items.map((i) => i.name),
         ),
       }

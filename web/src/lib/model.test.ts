@@ -11,12 +11,12 @@ import {
   describeEvent,
   describeItem,
   describeSource,
+  editKind,
   eventErrors,
   exportErrors,
   fieldErrors,
   freezeLayout,
   fromConfig,
-  hidesDates,
   itemSection,
   keepWebhook,
   layoutItems,
@@ -1004,6 +1004,7 @@ describe("照規則重複和有期間的活動", () => {
 describe("日期怎麼算的三種選擇", () => {
   const eventOf = (event: ReminderEvent) => fromConfig({ items: [], events: [event] }, now).events[0]!
   const through = (e: DraftEvent, ...kinds: EventKind[]) => kinds.reduce((current, kind) => switchKind(current, kind, now), e)
+  const withDates = (e: DraftEvent, ...rows: [string, string][]) => editKind(e, { dates: rows.map(([date, note], i) => ({ id: `row${i}`, date, note })) })
   const base = { name: "活動", time: "18:00" }
   const sundays: ReminderEvent = { ...base, dates: { "2026-12-13": "A", "2026-12-20": "B", "2026-12-27": "C" } }
 
@@ -1023,16 +1024,183 @@ describe("日期怎麼算的三種選擇", () => {
     expect(toEvent(asPeriod)).toEqual({ ...base, dates: { "2026-12-13": "A" }, through: "2026-12-13" })
     expect(toEvent(switchKind(start, "repeat", now))).toEqual({ ...base, every: "week", interval: 1, weekday: "fri" })
     expect(toEvent(through(start, "period", "repeat", "dates"))).toEqual(sundays)
-    const edited = { ...asPeriod, start: "2026-12-01", through: "2026-12-31", note: "改過" }
+    const edited = editKind(asPeriod, { start: "2026-12-01", through: "2026-12-31", note: "改過" })
     expect(toEvent(switchKind(edited, "dates", now))).toEqual(sundays)
     expect(toEvent(through(edited, "dates", "period"))).toEqual({ ...base, dates: { "2026-12-01": "改過" }, through: "2026-12-31" })
   })
 
-  it("只有一個日期時，兩邊改的是同一個日期", () => {
+  it("只有一個日期時，一段期間和好幾個日期還是各記各的", () => {
+    const period = { start: "2026-12-10", through: "2026-12-12", note: "期間內容" }
+    const typedPeriod = editKind(blankEvent(now, "活動"), period)
+    const prefilled = switchKind(typedPeriod, "dates", now)
+    expect(prefilled.dates).toMatchObject([{ date: "2026-12-10", note: "期間內容" }])
+    const typedRow = withDates(prefilled, ["2026-12-20", "別的"])
+    expect(switchKind(typedRow, "period", now)).toMatchObject(period)
+    expect(through(typedRow, "period", "dates").dates).toEqual(typedRow.dates)
+
+    const datesFirst = withDates(switchKind(blankEvent(now, "活動"), "dates", now), ["2026-12-06", "日期內容"])
+    const thenPeriod = editKind(switchKind(datesFirst, "period", now), period)
+    expect(switchKind(thenPeriod, "dates", now).dates).toEqual(datesFirst.dates)
+    expect(through(thenPeriod, "dates", "period")).toMatchObject(period)
+  })
+
+  it("匯入的期間不會被「好幾個日期」裡改的日期帶走", () => {
     const toDates = switchKind(eventOf(challengers), "dates", now)
     expect(toEvent(toDates)).toEqual({ name: challengers.name, time: challengers.time, dates: challengers.dates })
-    const moved = { ...toDates, dates: toDates.dates.map((d) => ({ ...d, date: "2026-12-03" })) }
-    expect(toEvent(switchKind(moved, "period", now))).toEqual({ ...challengers, dates: { "2026-12-03": Object.values(challengers.dates)[0] } })
+    expect(toEvent(switchKind(withDates(toDates, ["2027-05-01", "別的"]), "period", now))).toEqual(challengers)
+  })
+
+  it.each([
+    { start: "2026-12-10", through: "2026-11-01" },
+    { start: "", through: "2026-12-20" },
+    { start: "2026-12-10", through: "" },
+    { start: "", through: "" },
+  ])("一段期間填錯或留白，換走再回來還是一樣，錯誤也還在：%o", (typed) => {
+    const wrong = editKind(blankEvent(now, "活動"), typed)
+    const errors = eventErrors(wrong, [wrong])
+    expect(errors).not.toEqual({})
+    for (const kind of ["repeat", "dates"] as const) {
+      const back = through(wrong, kind, "period")
+      expect(back).toMatchObject(typed)
+      expect(eventErrors(back, [back])).toEqual(errors)
+    }
+  })
+
+  it("日期刪光後換走再回來，還是空的", () => {
+    const emptied = editKind(eventOf(sundays), { dates: [] })
+    for (const kind of ["repeat", "period"] as const) {
+      const back = through(emptied, kind, "dates")
+      expect(back.dates).toEqual([])
+      expect(eventErrors(back, [back])).toEqual({ dates: "至少要有一個日期。" })
+    }
+  })
+
+  it("時間、持續天數、結束時間也各記各的；還沒改過的那一種沿用上一種", () => {
+    const repeat = editKind(eventOf(rabbit), { time: "19:00", days: "3" })
+    const dates = switchKind(repeat, "dates", now)
+    expect(dates).toMatchObject({ time: "19:00", lasts: true, days: "3", until: "20:30" })
+    const typed = editKind(dates, { time: "", days: "10", hasUntil: false })
+    expect(switchKind(typed, "repeat", now)).toMatchObject({ time: "19:00", days: "3", hasUntil: true })
+    expect(through(typed, "repeat", "period", "dates")).toMatchObject({ time: "", days: "10", hasUntil: false })
+  })
+
+  it("沒在用的結束時間不會帶進一段期間；在用的會", () => {
+    const imported = eventOf({ ...base, time: "18:30", dates: { "2026-12-10": "a" }, days: 2, until: "12:00" })
+    const unticked = switchKind(editKind(imported, { lasts: false }), "period", now)
+    expect(eventErrors(unticked, [unticked])).toEqual({})
+    expect(toEvent(unticked)).toEqual({ ...base, time: "18:30", dates: { "2026-12-10": "a" }, through: "2026-12-10" })
+    expect(switchKind(imported, "period", now)).toMatchObject({ through: "2026-12-11", hasUntil: true, until: "12:00" })
+  })
+
+  it("帶入的天數會讓固定重複跟下一次重疊時不帶", () => {
+    const long = eventOf({ ...base, dates: { "2026-12-10": "a" }, days: 15 })
+    const repeat = switchKind({ ...long, name: "" }, "repeat", now)
+    expect(eventErrors({ ...repeat, name: "活動" }, [])).toEqual({})
+    expect(switchKind(repeat, "dates", now)).toMatchObject({ lasts: true, days: "15" })
+  })
+
+  it("只改名稱不算改過日期", () => {
+    const dates = switchKind({ ...blankEvent(now, "活動"), name: "新名字" }, "dates", now)
+    expect(toEvent(switchKind(withDates(dates, ["2026-12-20", ""]), "period", now))).toMatchObject({ name: "新名字", dates: { "2026-12-20": "" } })
+  })
+
+  it("隨機改值和切換：每一種再出現時，跟使用者上次留下的一樣，存檔再讀回來也是", () => {
+    const store = new Map<string, string>()
+    vi.stubGlobal("localStorage", { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) })
+    let seed = 20261201
+    const random = (n: number) => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+      return Math.floor((seed / 2 ** 32) * n)
+    }
+    const pick = <T>(values: readonly T[]): T => values[random(values.length)]!
+    const date = () => pick(["", "2026-11-01", "2026-12-02", "2026-12-10", "2026-12-20", "2027-02-30", "2027-04-06"])
+    const note = () => pick(["", "內容", "別的", "a\nb", "字".repeat(501)])
+    const time = () => pick(["", "00:00", "18:00", "20:30", "25:00"])
+    const row = () => ({ id: `row${random(2 ** 32)}`, date: date(), note: note() })
+    const lasting = [() => ({ lasts: random(2) === 0 }), () => ({ days: pick(["", "0", "1", "3", "15", "367"]) })]
+    const shared = [() => ({ time: time() }), () => ({ hasUntil: random(2) === 0 }), () => ({ until: time() })]
+    const edits: Record<EventKind, ((e: DraftEvent) => Partial<DraftEvent>)[]> = {
+      period: [...shared, () => ({ start: date() }), () => ({ through: date() }), () => ({ note: note() })],
+      repeat: [
+        ...shared,
+        ...lasting,
+        (e) => ({ rule: { ...e.rule, interval: pick(["", "0", "1", "2", "100"]) } }),
+        (e) => ({ rule: { ...e.rule, every: pick(["day", "week", "month"]) } }),
+        (e) => ({ rule: { ...e.rule, startSet: true, startDate: date() } }),
+        (e) => ({ rule: { ...e.rule, hasEnd: true, end: date() } }),
+      ],
+      dates: [
+        ...shared,
+        ...lasting,
+        () => ({ dates: [] }),
+        (e) => ({ dates: [...e.dates, row()] }),
+        (e) => ({ dates: e.dates.slice(1) }),
+        (e) => ({ dates: e.dates.map((d, i) => (i === 0 ? { ...d, date: date() } : d)) }),
+        (e) => ({ dates: e.dates.map((d, i) => (i === 0 ? { ...d, note: note() } : d)) }),
+      ],
+    }
+    const shownFields = {
+      period: ["time", "start", "through", "note", "hasUntil", "until"],
+      repeat: ["time", "rule", "lasts", "days", "hasUntil", "until"],
+      dates: ["time", "dates", "lasts", "days", "hasUntil", "until"],
+    } as const
+    const shown = (e: DraftEvent) => structuredClone(shownFields[e.kind].map((field) => [field, e[field]]))
+    const sources: (ReminderEvent | null)[] = [
+      null,
+      rabbit,
+      challengers,
+      sundays,
+      { ...base, dates: { "2026-12-04": "內容" }, days: 3 },
+      { ...base, dates: { "2026-12-04": "內容" }, through: "2026-12-06", until: "20:30" },
+      { ...base, every: "day", until: "20:30" },
+    ]
+    const isClean = (e: DraftEvent) => Object.keys(eventErrors(e, [e])).length === 0
+    const alsoCopiedFrom: Partial<Record<EventKind, EventKind>> = { period: "dates", dates: "period" }
+    const sourcesAreClean = (e: DraftEvent, kind: EventKind) => {
+      const other = alsoCopiedFrom[kind]
+      return isClean(e) && (!other || !e.setByUser[other] || isClean(switchKind(e, other, now)))
+    }
+    const counts = { edits: 0, returns: 0, loads: 0, untouched: 0, cleanPrefills: 0 }
+    const brokenPrefills: unknown[] = []
+    try {
+      for (let run = 0; run < 2000; run++) {
+        const source = pick(sources)
+        let e = source ? eventOf(source) : blankEvent(now, "活動")
+        const imported = source && { kind: e.kind, text: JSON.stringify(source) }
+        const typed: Partial<Record<EventKind, unknown>> = source ? { [e.kind]: shown(e) } : {}
+        let importedEdited = false
+        for (let step = 0; step < 20; step++) {
+          const action = random(5)
+          if (action < 2) {
+            e = editKind(e, pick(edits[e.kind])(e))
+            typed[e.kind] = shown(e)
+            importedEdited ||= e.kind === imported?.kind
+            counts.edits++
+          } else if (action < 4) {
+            const kind = pick(["period", "repeat", "dates"] as const)
+            const staysClean = !e.setByUser[kind] && sourcesAreClean(e, kind)
+            e = switchKind(e, kind, now)
+            if (staysClean && !isClean(e)) brokenPrefills.push({ run, step, kind, errors: eventErrors(e, [e]) })
+            counts.cleanPrefills += Number(staysClean)
+          } else {
+            saveDraft(draftOf([], { events: [e] }))
+            e = loadDraft(now)!.events[0]!
+            counts.loads++
+          }
+          if (typed[e.kind] === undefined) continue
+          expect(shown(e), `第 ${run} 輪第 ${step} 步`).toEqual(typed[e.kind])
+          counts.returns++
+          const untouched = imported?.kind === e.kind && !importedEdited
+          const text = JSON.stringify(toEvent(e))
+          expect(text).toBe(untouched ? imported.text : text)
+          counts.untouched += Number(untouched)
+        }
+      }
+    } finally {
+      vi.unstubAllGlobals()
+    }
+    expect(brokenPrefills).toEqual([])
+    for (const count of Object.values(counts)) expect(count).toBeGreaterThan(1000)
   })
 
   it("一個日期加 days 換成一段期間，結束日照天數算；換回來匯出不變", () => {
@@ -1049,11 +1217,9 @@ describe("日期怎麼算的三種選擇", () => {
       const switched = switchKind(eventOf(rabbit), kind, now)
       expect(eventErrors(switched, [switched])).toEqual({})
     }
-    const emptied = { ...eventOf(sundays), dates: [] }
+    const emptied = editKind(eventOf(sundays), { dates: [] })
     expect(toEvent(switchKind(emptied, "period", now))).toEqual({ ...base, dates: { "2026-12-02": "" }, through: "2026-12-02" })
   })
-
-  const withDates = (e: DraftEvent, ...rows: [string, string][]) => ({ ...e, dates: rows.map(([date, note], i) => ({ id: `row${i}`, date, note })) })
 
   it("新活動沒動過期間：換成一段期間時照剛填的第一個日期；什麼都沒填就維持原本的期間", () => {
     const blank = blankEvent(now, "活動")
@@ -1068,29 +1234,23 @@ describe("日期怎麼算的三種選擇", () => {
 
   it("沒改過的結束日跟著天數重算；自己改過的保留", () => {
     const asPeriod = switchKind(eventOf({ ...base, dates: { "2027-01-03": "x" }, days: 3 }), "period", now)
-    const longer = (e: DraftEvent) => switchKind({ ...switchKind(e, "dates", now), days: "10" }, "period", now)
+    const longer = (e: DraftEvent) => switchKind(editKind(switchKind(e, "dates", now), { days: "10" }), "period", now)
     expect(asPeriod.through).toBe("2027-01-05")
     expect(longer(asPeriod).through).toBe("2027-01-12")
-    expect(longer({ ...asPeriod, through: "2027-01-20" }).through).toBe("2027-01-20")
-    expect(through({ ...asPeriod, start: "2027-01-04" }, "dates", "period")).toMatchObject({ start: "2027-01-04", through: "2027-01-05" })
+    expect(longer(editKind(asPeriod, { through: "2027-01-20" })).through).toBe("2027-01-20")
+    expect(through(editKind(asPeriod, { start: "2027-01-04" }), "dates", "period")).toMatchObject({ start: "2027-01-04", through: "2027-01-05" })
   })
 
   it("自己填的期間不會被剩下的一個日期蓋掉，那個日期也不會被期間蓋掉", () => {
     const listed = eventOf({ ...base, dates: { "2027-01-03": "x", "2027-01-10": "y" } })
-    const typed = { ...switchKind(listed, "period", now), start: "2027-02-01", through: "2027-02-20", note: "typed" }
+    const typed = editKind(switchKind(listed, "period", now), { start: "2027-02-01", through: "2027-02-20", note: "typed" })
     const back = switchKind(typed, "dates", now)
     for (const left of back.dates) {
-      const onlyOne = { ...back, dates: [left] }
+      const onlyOne = editKind(back, { dates: [left] })
       const again = switchKind(onlyOne, "period", now)
       expect(toEvent(again)).toEqual({ ...base, dates: { "2027-02-01": "typed" }, through: "2027-02-20" })
-      expect(hidesDates(again)).toBe(true)
       expect(switchKind(again, "dates", now).dates).toEqual([left])
     }
-  })
-
-  it("第一個日期改到結束日之後，換回一段期間時結束日跟著往後", () => {
-    const dates = switchKind(eventOf({ ...base, dates: { "2026-12-02": "" }, through: "2026-12-10" }), "dates", now)
-    expect(switchKind(withDates(dates, ["2026-12-20", ""]), "period", now)).toMatchObject({ start: "2026-12-20", through: "2026-12-20" })
   })
 
   const sendsOf = (e: DraftEvent, when: LocalNow) => nextEventSends(e, when).map((s) => `${formatDate(s.day)} ${s.time} ${s.label}`)
@@ -1227,6 +1387,111 @@ describe("舊的通知改成活動", () => {
     }
   })
 
+  const oldRule = {
+    every: "week",
+    interval: "1",
+    weekday: "fri",
+    day: 1,
+    startDate: "2026-12-01",
+    startMonth: "2026-12",
+    startSet: false,
+    hasEnd: false,
+    end: "2026-12-31",
+  }
+  const oldTimes = { time: "18:30", lasts: false, days: "3", hasUntil: false, until: "23:59" }
+  const oldEvent = { id: "e", name: "活動", ...oldTimes, start: "", through: "", note: "", rule: oldRule, dates: [], omittedWhenOne: [] }
+  const oldRow = { id: "r1", date: "2026-12-10", note: "a" }
+  const oldNew = {
+    ...oldEvent,
+    time: "00:00",
+    kind: "period",
+    start: "2026-12-02",
+    through: "2026-12-08",
+    filled: { start: "2026-12-02", note: "", through: "2026-12-08", days: 1 },
+    omittedWhenOne: undefined,
+  }
+  const oldThrough = { ...oldEvent, kind: "period", start: "2026-12-10", through: "2026-12-12", note: "a" }
+  const oldThroughAsDates = { ...oldThrough, kind: "dates", dates: [oldRow], filled: { through: "", days: 1, start: "2026-12-10", note: "a" } }
+  const oldDays = { ...oldEvent, kind: "dates", dates: [oldRow], lasts: true, hasUntil: true, until: "20:30" }
+  const oldDaysSeenAsPeriod = {
+    ...oldDays,
+    start: "2026-12-10",
+    through: "2026-12-12",
+    note: "a",
+    filled: { through: "2026-12-12", days: 3, start: "2026-12-10", note: "a" },
+  }
+  const oldSeveral = { ...oldEvent, kind: "dates", dates: [oldRow, { id: "r2", date: "2026-12-20", note: "b" }] }
+  const oldRepeat = {
+    ...oldEvent,
+    kind: "repeat",
+    rule: { ...oldRule, interval: "2", startDate: "2026-12-04", startSet: true },
+    lasts: true,
+    hasUntil: true,
+    until: "20:30",
+  }
+  const head = { name: "活動", time: "18:30" }
+  const oneDate = { "2026-12-10": "a" }
+  const loadEvent = (event: unknown) => {
+    useStore(storedWith({ ...draftOf([blankItem(now, { name: "待辦" })]), role: "12345678901234567", events: [event], webhook }))
+    try {
+      const draft = loadDraft(now)
+      expect(draft).toMatchObject({ webhook, role: "12345678901234567", items: [{ name: "待辦" }], events: [{ id: "e" }] })
+      saveDraft(draft!)
+      expect(loadDraft(now)).toEqual(draft)
+      return draft!.events[0]!
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  }
+
+  it.each([
+    ["新活動", oldNew, { name: "活動", time: "00:00", dates: { "2026-12-02": "" }, through: "2026-12-08" }],
+    ["一個日期加結束日", oldThrough, { ...head, dates: oneDate, through: "2026-12-12" }],
+    ["一個日期加天數", oldDays, { ...head, dates: oneDate, days: 3, until: "20:30" }],
+    ["好幾個日期", oldSeveral, { ...head, dates: { ...oneDate, "2026-12-20": "b" } }],
+    ["規則加天數", oldRepeat, { ...head, every: "week", interval: 2, weekday: "fri", start: "2026-12-04", days: 3, until: "20:30" }],
+  ])("沒有 setByUser 的草稿讀得進來，匯出不變，換走再回來也一樣：%s", (_, stored, exported) => {
+    const loaded = loadEvent(stored)
+    expect(JSON.stringify(toEvent(loaded))).toBe(JSON.stringify(exported))
+    for (const kind of ["period", "repeat", "dates"] as const) {
+      expect(toEvent(switchKind(switchKind(loaded, kind, now), loaded.kind, now))).toEqual(exported)
+    }
+  })
+
+  it("沒有 setByUser 的草稿：沒選的那幾種，填過的值留著，沒填過的才照選的帶入", () => {
+    const edited = (stored: unknown) => editKind(loadEvent(stored), { dates: [{ ...oldRow, date: "2027-01-05" }] })
+    expect(switchKind(edited(oldThroughAsDates), "period", now)).toMatchObject({ start: "2026-12-10", through: "2026-12-12", note: "a" })
+    expect(switchKind(edited(oldDays), "period", now)).toMatchObject({ start: "2027-01-05", through: "2027-01-07" })
+    expect(switchKind(edited(oldDaysSeenAsPeriod), "period", now)).toMatchObject({ start: "2027-01-05", through: "2027-01-07" })
+    const newAsDates = { ...oldNew, kind: "dates", dates: [{ ...oldRow, date: "2026-12-02", note: "" }] }
+    expect(switchKind(edited(newAsDates), "period", now)).toMatchObject({ start: "2027-01-05", through: "2027-01-05" })
+    const typedStart = { ...newAsDates, start: "2026-12-05", filled: { ...oldNew.filled, start: "2026-12-05" } }
+    expect(switchKind(loadEvent(typedStart), "period", now)).toMatchObject({ start: "2026-12-05", through: "2026-12-08" })
+
+    const period = (stored: unknown) => editKind(loadEvent(stored), { start: "2027-02-01", through: "2027-02-05" })
+    expect(switchKind(period({ ...oldSeveral, kind: "period", start: "2026-12-10", through: "2026-12-10" }), "dates", now).dates).toEqual(oldSeveral.dates)
+    expect(switchKind(period({ ...oldNew, dates: newAsDates.dates }), "dates", now).dates).toMatchObject([{ date: "2027-02-01" }])
+    const repeatAsPeriod = editKind(loadEvent({ ...oldRepeat, kind: "period", start: "2026-12-10", through: "2026-12-12" }), { time: "09:00" })
+    expect(switchKind(repeatAsPeriod, "repeat", now)).toMatchObject({ time: "18:30", lasts: true, days: "3", until: "20:30", rule: oldRepeat.rule })
+    expect(switchKind(period(oldThrough), "repeat", now).setByUser.repeat).toBeUndefined()
+  })
+
+  it.each([undefined, null, 5, "x", [], { dates: { time: 5 } }, { dates: null }, { period: null, repeat: [] }])(
+    "setByUser 壞掉時照樣載入，不丟草稿：%o",
+    (setByUser) => {
+      for (const filled of [undefined, null, 5, { start: 3 }]) {
+        expect(toEvent(loadEvent({ ...oldSeveral, setByUser, filled }))).toEqual({ ...head, dates: { ...oneDate, "2026-12-20": "b" } })
+      }
+    },
+  )
+
+  it("setByUser 只壞一種時，其他種自己的時間還在", () => {
+    const own = { ...oldTimes, time: "09:00" }
+    const loaded = loadEvent({ ...oldThroughAsDates, setByUser: { period: own, dates: { time: 5 } } })
+    expect(loaded.time).toBe("18:30")
+    expect(switchKind(loaded, "period", now)).toMatchObject({ time: "09:00", start: "2026-12-10", through: "2026-12-12" })
+  })
+
   it("跟現有的活動同名：兩個都留著，標成要修正", () => {
     const text = JSON.stringify({ items: [{ name: "挑戰者S4", kind: "notice", every: "day", interval: 1, time: "18:00" }], events: [challengers] })
     const result = checkConfigText(text)
@@ -1320,10 +1585,10 @@ describe("清單分段排序", () => {
   })
 
   it("新增的提醒凍結在最上面、沒有段落標題；刪掉的提醒不再出現，空的段落拿掉", () => {
-    const created = item("新提醒", { every: "week", weekday: "wed", time: "00:00" })
+    const created = item("新待辦", { every: "week", weekday: "wed", time: "00:00" })
     const frozen = freezeLayout([...userItems, created], created.id)
     const sections = layoutItems([...userItems.filter((i) => i.name !== "幸運箱重置"), created], frozen)
-    expect(names(sections)[0]).toEqual([null, ["新提醒"]])
+    expect(names(sections)[0]).toEqual([null, ["新待辦"]])
     expect(sections.map((s) => s.label)).not.toContain("週二")
   })
 })

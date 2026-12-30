@@ -65,7 +65,7 @@ const flow = (page: Page) => page.getByRole("region", { name: "使用步驟" })
 const list = (page: Page) => page.getByRole("region", { name: "提醒清單" })
 const items = (page: Page) => list(page).locator("[data-item-id]")
 // 另一列的收起動畫還在播時，畫面上會短暫有兩個編輯區
-const editor = (page: Page) => page.locator("[data-item-id][data-open]").getByRole("region", { name: "編輯提醒" })
+const editor = (page: Page) => page.locator("[data-item-id][data-open]").getByRole("region", { name: "編輯待辦" })
 const upcoming = (page: Page) => page.getByRole("region", { name: "近期提醒" })
 const todayTasks = (page: Page) => upcoming(page).getByRole("region", { name: "今天的待辦" })
 const activities = (page: Page) => upcoming(page).getByRole("region", { name: /^(兩週內的活動|全部活動)$/ })
@@ -92,7 +92,7 @@ test("預設清單：近期提醒由上到下是今天的待辦、兩週內的�
   await expect(list(page).getByRole("checkbox")).toHaveCount(0)
   await expect(list(page)).toContainText(`${fixtureCount} 個待辦、${fixtureEventCount} 個活動`)
   await expect(flow(page)).toContainText("目前是楓之谷預設清單")
-  await expect(flow(page)).toContainText(`會寫進 reminders.json：${fixtureCount} 個提醒`)
+  await expect(flow(page)).toContainText(`會寫進 reminders.json：${fixtureCount} 個待辦`)
 
   await expect(upcoming(page).getByRole("heading")).toHaveText(["近期提醒", "今天的待辦", "兩週內的活動", "之後的待辦"])
   await expect(todayTasks(page)).toContainText("12/01（二）")
@@ -159,7 +159,7 @@ test("流程列在清單上面，匯入和下載都在裡面", async ({ page }) 
 
 test("編輯：改成每 3 個月的最後一天，會出現開始月份，清單和預覽跟著更新", async ({ page }, info) => {
   await open(page, /賣結晶石/)
-  await expect(editor(page).getByRole("textbox", { name: "提醒名稱" })).toHaveValue("賣結晶石")
+  await expect(editor(page).getByRole("textbox", { name: "待辦名稱" })).toHaveValue("賣結晶石")
 
   await editor(page).getByRole("combobox", { name: "單位" }).click()
   await page.getByRole("option", { name: "個月" }).click()
@@ -215,7 +215,7 @@ test("匯入 reminders.example.json：先確認，再取代清單", async ({ pag
   expect(exported).toEqual({ webhook: fakeWebhook, ...importedExample })
 
   await open(page, /每日任務/)
-  await editor(page).getByRole("textbox", { name: "提醒名稱" }).fill("每日任務（已改）")
+  await editor(page).getByRole("textbox", { name: "待辦名稱" }).fill("每日任務（已改）")
   await expect(flow(page)).toContainText("目前是匯入的 reminders.example.json（已修改）")
 })
 
@@ -235,11 +235,11 @@ test("匯入有錯的檔案：不取代清單，列出跟 install.ps1 一樣的�
 test("表單有錯時不能下載；修好就可以", async ({ page }) => {
   await fillWebhook(page)
   await open(page, /每日任務/)
-  const name = editor(page).getByRole("textbox", { name: "提醒名稱" })
+  const name = editor(page).getByRole("textbox", { name: "待辦名稱" })
   await name.fill("週王")
   await expect(editor(page).getByRole("alert")).toContainText("已經有這個名稱，換一個。")
   await expect(downloadButton(page)).toBeDisabled()
-  await expect(flow(page)).toContainText("有 2 個提醒要修正")
+  await expect(flow(page)).toContainText("有 2 個待辦要修正")
   await name.fill("每日任務")
   await expect(downloadButton(page)).toBeEnabled()
 })
@@ -261,7 +261,7 @@ test("展開區最下面：複製、刪除靠左，刪除是紅字外框；完�
 
 test("重新整理後，修改還在", async ({ page }) => {
   await open(page, /每日任務/)
-  await editor(page).getByRole("textbox", { name: "提醒名稱" }).fill("每日任務（已改）")
+  await editor(page).getByRole("textbox", { name: "待辦名稱" }).fill("每日任務（已改）")
   await page.reload()
   await expect(row(page, "每日任務（已改）")).toBeVisible()
 })
@@ -282,7 +282,7 @@ test("刪除要先確認；取消就不刪", async ({ page }) => {
 
 test("改用楓之谷預設：先確認，再換回預設項目", async ({ page }) => {
   await open(page, /每日任務/)
-  await editor(page).getByRole("textbox", { name: "提醒名稱" }).fill("改過的名字")
+  await editor(page).getByRole("textbox", { name: "待辦名稱" }).fill("改過的名字")
   await flow(page).getByRole("button", { name: "改用楓之谷預設" }).click()
   await page.getByRole("alertdialog").getByRole("button", { name: "改用預設" }).click()
   await expect(items(page)).toHaveCount(withNoticesAsEvents(preset).items.length)
@@ -295,13 +295,13 @@ test("一開始全部收起；點一列就在那一列底下展開、再點就�
 
   await open(page, /週王/)
   const boss = row(page, "週王")
-  await expect(boss.getByRole("region", { name: "編輯提醒" })).toBeVisible()
+  await expect(boss.getByRole("region", { name: "編輯待辦" })).toBeVisible()
   await expect(list(page).getByRole("button", { name: /^週王/ })).toHaveAttribute("aria-expanded", "true")
 
   await open(page, /賣結晶石/)
   await expect(editor(page)).toHaveCount(1)
-  await expect(row(page, "賣結晶石").getByRole("region", { name: "編輯提醒" })).toBeVisible()
-  await expect(boss.getByRole("region", { name: "編輯提醒" })).toHaveCount(0)
+  await expect(row(page, "賣結晶石").getByRole("region", { name: "編輯待辦" })).toBeVisible()
+  await expect(boss.getByRole("region", { name: "編輯待辦" })).toHaveCount(0)
 
   await setTime(editor(page), "幾點後", "21:00")
   await open(page, /賣結晶石/)
@@ -330,7 +330,7 @@ test("複製：在原本那一列下面多一份同週期的提醒，直接打�
   await expect(items(page).locator("[data-row-name]").nth(3)).toHaveText("賣結晶石")
   await expect(items(page).locator("[data-row-name]").nth(4)).toHaveText("賣結晶石（複本）")
   await expect(row(page, "賣結晶石（複本）")).toContainText("21:00 後")
-  const name = editor(page).getByRole("textbox", { name: "提醒名稱" })
+  const name = editor(page).getByRole("textbox", { name: "待辦名稱" })
   await expect(name).toBeFocused()
   await page.keyboard.type("買結晶石")
   await expect(name).toHaveValue("買結晶石")
@@ -339,14 +339,14 @@ test("複製：在原本那一列下面多一份同週期的提醒，直接打�
   await open(page, /賣結晶石/)
   await editor(page).getByRole("button", { name: "複製" }).click()
   await expect(row(page, "賣結晶石（複本）")).toHaveCount(1)
-  await expect(editor(page).getByRole("textbox", { name: "提醒名稱" })).toHaveValue("賣結晶石（複本）")
+  await expect(editor(page).getByRole("textbox", { name: "待辦名稱" })).toHaveValue("賣結晶石（複本）")
 })
 
 test("新增待辦：展開後名稱欄已選取，直接打字", async ({ page }) => {
   await list(page).getByRole("button", { name: "新增待辦" }).click()
-  await expect(editor(page).getByRole("textbox", { name: "提醒名稱" })).toBeFocused()
+  await expect(editor(page).getByRole("textbox", { name: "待辦名稱" })).toBeFocused()
   await page.keyboard.type("洗澡")
-  await expect(editor(page).getByRole("textbox", { name: "提醒名稱" })).toHaveValue("洗澡")
+  await expect(editor(page).getByRole("textbox", { name: "待辦名稱" })).toHaveValue("洗澡")
 })
 
 test("「同一則投票還會有」只在跟上一次不同時才寫出來", async ({ page }) => {
@@ -479,7 +479,7 @@ test("勾選再取消「有結束日」，自動加上的開始日會一起拿�
   expect(json.items[0]).toEqual({ name: "週王", every: "week", interval: 1, weekday: "wed" })
 })
 
-test("匯入的提醒名稱前後有空白：畫面上照原樣，下載的 reminders.json 才去掉，中間的空格保留", async ({ page }) => {
+test("匯入的待辦名稱前後有空白：畫面上照原樣，下載的 reminders.json 才去掉，中間的空格保留", async ({ page }) => {
   await flow(page)
     .locator('input[type="file"]')
     .setInputFiles({
@@ -489,7 +489,7 @@ test("匯入的提醒名稱前後有空白：畫面上照原樣，下載的 remi
     })
   await page.getByRole("alertdialog").getByRole("button", { name: "匯入" }).click()
   await open(page, /水道/)
-  await expect(editor(page).getByRole("textbox", { name: "提醒名稱" })).toHaveValue(" 水道 、 旗幟 、 公會任務 ")
+  await expect(editor(page).getByRole("textbox", { name: "待辦名稱" })).toHaveValue(" 水道 、 旗幟 、 公會任務 ")
   await expect(flow(page)).toContainText("目前是匯入的 spaced.json。")
 
   await fillWebhook(page)
@@ -499,9 +499,9 @@ test("匯入的提醒名稱前後有空白：畫面上照原樣，下載的 remi
   expect(json.items[0].name).toBe("水道 、 旗幟 、 公會任務")
 })
 
-test("提醒名稱前後打了空白：欄位裡照原樣，下載的 reminders.json 才去掉", async ({ page }) => {
+test("待辦名稱前後打了空白：欄位裡照原樣，下載的 reminders.json 才去掉", async ({ page }) => {
   await list(page).getByRole("button", { name: "新增待辦" }).click()
-  const name = editor(page).getByRole("textbox", { name: "提醒名稱" })
+  const name = editor(page).getByRole("textbox", { name: "待辦名稱" })
   const fullWidthSpace = String.fromCharCode(0x3000)
   await page.keyboard.type(fullWidthSpace + "世界 ")
   await expect(name).toHaveValue(fullWidthSpace + "世界 ")
@@ -574,7 +574,7 @@ test("另一個分頁改了清單，這個分頁會跟著更新", async ({ page,
   await other.clock.setFixedTime(new Date("2026-12-01T21:30:00+08:00"))
   await other.goto("./")
   await open(other, /週王/)
-  await other.getByRole("region", { name: "編輯提醒" }).getByRole("textbox", { name: "提醒名稱" }).fill("另一個分頁改的")
+  await other.getByRole("region", { name: "編輯待辦" }).getByRole("textbox", { name: "待辦名稱" }).fill("另一個分頁改的")
   await expect(row(page, "另一個分頁改的")).toBeVisible()
   await other.close()
 })
@@ -610,8 +610,8 @@ test("瀏覽器不讓複製安裝指令時，提示手動選取", async ({ page 
 
 test("有提醒要修正時，步驟 3 用白話說明，不列出 name、time 這種欄位名稱", async ({ page }) => {
   await open(page, /週王/)
-  await editor(page).getByRole("textbox", { name: "提醒名稱" }).fill("")
-  await expect(flow(page)).toContainText("還有 1 個提醒要修正")
+  await editor(page).getByRole("textbox", { name: "待辦名稱" }).fill("")
+  await expect(flow(page)).toContainText("還有 1 個待辦要修正")
   await expect(flow(page)).not.toContainText("name 必須是非空字串")
   await expect(downloadButton(page)).toBeDisabled()
 })
@@ -714,7 +714,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     await expectFocusVisibleWhenInvalid(roleField(page), (field) => field.fill("123"))
 
     await open(page, /每日任務/)
-    const name = editor(page).getByRole("textbox", { name: "提醒名稱" })
+    const name = editor(page).getByRole("textbox", { name: "待辦名稱" })
     await name.fill("")
     await expect(name).toHaveAttribute("aria-invalid", "true")
     const nameFocused = await fieldLook(name)
@@ -731,9 +731,9 @@ test("身分組 ID 錯和提醒錯同時存在時，步驟 3 兩個都列出來"
   await fillWebhook(page)
   await roleField(page).fill("123")
   await open(page, /週王/)
-  await editor(page).getByLabel("提醒名稱").fill("")
+  await editor(page).getByLabel("待辦名稱").fill("")
   const alert = flow(page).getByRole("alert")
-  await expect(alert).toContainText("還有 1 個提醒要修正")
+  await expect(alert).toContainText("還有 1 個待辦要修正")
   await expect(alert).toContainText("身分組 ID 要修正")
   await expect(downloadButton(page)).toBeDisabled()
 })
@@ -1029,7 +1029,7 @@ test("匯入有 events 的檔案：活動列出現，內容保留", async ({ pag
   await expect(eventRows(page)).toContainText("星期天楓之谷")
   await expect(eventRows(page)).toContainText("2 個日期 · 22:00")
   await expect(list(page)).toContainText("、1 個活動")
-  await expect(flow(page)).toContainText("個提醒、1 個活動")
+  await expect(flow(page)).toContainText("個待辦、1 個活動")
   await list(page)
     .getByRole("button", { name: /^星期天楓之谷/ })
     .click()
@@ -1098,11 +1098,11 @@ test("活動內容會換行顯示全文，不能輸入換行；按 Enter 收起"
   await expect(eventEditor(page).getByLabel("第 1 天的內容")).toHaveValue("A、B、C")
 })
 
-test("提醒名稱太長時換行顯示全文，不能輸入換行；按 Enter 收起", async ({ page }) => {
+test("待辦名稱太長時換行顯示全文，不能輸入換行；按 Enter 收起", async ({ page }) => {
   await open(page, /週王/)
-  const name = editor(page).getByRole("textbox", { name: "提醒名稱" })
+  const name = editor(page).getByRole("textbox", { name: "待辦名稱" })
   const oneLine = (await name.boundingBox())!.height
-  const long = "很長的提醒名稱".repeat(8)
+  const long = "很長的待辦名稱".repeat(8)
   await name.fill(long)
   await expect(name).toHaveValue(long)
   expect((await name.boundingBox())!.height).toBeGreaterThan(oneLine * 1.5)
@@ -1115,7 +1115,7 @@ test("提醒名稱太長時換行顯示全文，不能輸入換行；按 Enter �
   await expect(editor(page)).toHaveCount(0)
   await expect(list(page).getByRole("button", { name: /^A B/ })).toBeFocused()
   await page.keyboard.press("Enter")
-  await expect(editor(page).getByRole("textbox", { name: "提醒名稱" })).toHaveValue("A B")
+  await expect(editor(page).getByRole("textbox", { name: "待辦名稱" })).toHaveValue("A B")
 })
 
 test("貼上公告：沒有日期時顯示說明、不能套用", async ({ page }) => {
@@ -1130,7 +1130,7 @@ test("貼上公告：沒有日期時顯示說明、不能套用", async ({ page 
 
 test("名稱和活動內容一直顯示字數，超過上限變紅但不截斷，字數有連到欄位上", async ({ page }, info) => {
   await list(page).getByRole("button", { name: "新增待辦" }).click()
-  const name = editor(page).getByRole("textbox", { name: "提醒名稱" })
+  const name = editor(page).getByRole("textbox", { name: "待辦名稱" })
   await expect(name).toHaveAccessibleDescription("字數 3 / 50")
   await name.fill("  洗澡  ")
   await expect(name).toHaveAccessibleDescription("字數 2 / 50")
@@ -1325,21 +1325,171 @@ test("新增活動預設是一段期間；從頭建立三種活動，下載的�
   ])
 })
 
-test("換成別種再換回來，日期和內容都還在；藏起來的日期有寫出來、不會下載", async ({ page }) => {
+test("換成別種再換回來，日期和內容都還在，重新整理後也是；只下載目前選的那一種", async ({ page }) => {
   await importConfig(page, "events.json", eventConfig)
   await open(page, /星期天楓之谷/)
   await checkKind(page, "好幾個日期")
   await chooseKind(page, "一段期間")
-  await expect(eventEditor(page)).toContainText("原本的 2 個日期還留著")
   expect((await downloadedJson(page)).events).toEqual([{ name: "星期天楓之谷", time: "22:00", dates: { "2026-12-13": "經驗值3倍" }, through: "2026-12-13" }])
   await chooseKind(page, "固定重複")
-  await expect(eventEditor(page)).toContainText("原本的 2 個日期還留著")
   await page.reload()
   await open(page, /星期天楓之谷/)
   await chooseKind(page, "好幾個日期")
-  await expect(eventEditor(page)).not.toContainText("還留著")
   await expect(eventEditor(page).getByLabel("第 2 天的內容")).toHaveValue("掉寶2倍")
   expect((await downloadedJson(page)).events).toEqual(eventConfig.events)
+})
+
+test("三種各填各的：重新整理後換回來都還在，接下來會發和下載只看目前選的那一種", async ({ page }) => {
+  await importConfig(page, "events.json", eventConfig)
+  await open(page, /星期天楓之谷/)
+  const kinds = [
+    {
+      kind: "一段期間",
+      fill: async () => {
+        await eventEditor(page).getByLabel("開始的日期").fill("2026-12-10")
+        await eventEditor(page).getByLabel("結束的日期").fill("2026-12-12")
+        await eventEditor(page).getByLabel("內容", { exact: true }).fill("期間內容")
+      },
+      sends: ["12/10（四） 22:00活動開始", "12/12（六） 00:00提醒今天是最後一天"],
+      event: { dates: { "2026-12-10": "期間內容" }, through: "2026-12-12" },
+    },
+    {
+      kind: "固定重複",
+      fill: async () => {
+        await eventEditor(page).getByLabel("間隔").fill("3")
+        await eventEditor(page).getByLabel("開始的日期").fill("2026-12-04")
+      },
+      sends: ["12/04（五） 22:00活動開始", "12/25（五） 22:00活動開始", "1/15（五） 22:00活動開始", "2/05（五） 22:00活動開始"],
+      event: { every: "week", interval: 3, weekday: "fri", start: "2026-12-04" },
+    },
+    {
+      kind: "好幾個日期",
+      fill: async () => {},
+      sends: ["12/06（日） 22:00活動開始", "12/13（日） 22:00活動開始"],
+      event: { dates: eventConfig.events[0]!.dates },
+    },
+  ]
+  for (const { kind, fill } of kinds) {
+    await chooseKind(page, kind)
+    await fill()
+  }
+  await page.reload()
+  await open(page, /星期天楓之谷/)
+  for (const { kind, sends, event } of kinds) {
+    await chooseKind(page, kind)
+    await expect(nextSends(page)).toHaveText(sends)
+    expect((await downloadedJson(page)).events).toEqual([{ name: "星期天楓之谷", time: "22:00", ...event }])
+  }
+})
+
+test("沒選的那一種留著錯的值：不標錯，照樣能下載；換回來才標", async ({ page }) => {
+  await importConfig(page, "events.json", eventConfig)
+  await open(page, /星期天楓之谷/)
+  const expectNoError = async () => {
+    await expect(eventEditor(page).locator("[aria-invalid=true]")).toHaveCount(0)
+    await expect(eventEditor(page).getByRole("alert")).toHaveCount(0)
+    await expect(flow(page)).not.toContainText("要修正")
+    await expect(downloadButton(page)).toBeEnabled()
+  }
+  await eventEditor(page).getByLabel("第 2 天的日期").fill("")
+  await expect(downloadButton(page)).toBeDisabled()
+  await chooseKind(page, "一段期間")
+  await expectNoError()
+  await eventEditor(page).getByLabel("結束的日期").fill("2026-11-01")
+  await expect(downloadButton(page)).toBeDisabled()
+  await chooseKind(page, "固定重複")
+  await expectNoError()
+  expect((await downloadedJson(page)).events).toEqual([{ name: "星期天楓之谷", time: "22:00", every: "week", interval: 1, weekday: "fri" }])
+  await eventEditor(page).getByLabel("間隔").fill("0")
+  await expect(downloadButton(page)).toBeDisabled()
+  await chooseKind(page, "好幾個日期")
+  await expect(eventEditor(page).getByRole("alert")).toContainText("選一個日期")
+  await eventEditor(page).getByLabel("第 2 天的日期").fill("2026-12-20")
+  await expectNoError()
+  await chooseKind(page, "固定重複")
+  await expect(eventEditor(page).getByLabel("間隔")).toHaveValue("0")
+  await expect(eventEditor(page).getByRole("alert")).toContainText("間隔要是 1 到 99 的整數。")
+  await chooseKind(page, "一段期間")
+  await expect(eventEditor(page).getByLabel("結束的日期")).toHaveValue("2026-11-01")
+  await expect(eventEditor(page).getByRole("alert")).toContainText("結束日不能早於開始日。")
+})
+
+const fillPeriod = async (page: Page, start: string, end: string, note: string) => {
+  await eventEditor(page).getByLabel("開始的日期").fill(start)
+  await eventEditor(page).getByLabel("結束的日期").fill(end)
+  await eventEditor(page).getByLabel("內容", { exact: true }).fill(note)
+}
+const checkPeriod = async (page: Page, start: string, end: string, note: string) => {
+  await expect(eventEditor(page).getByLabel("開始的日期")).toHaveValue(start)
+  await expect(eventEditor(page).getByLabel("結束的日期")).toHaveValue(end)
+  await expect(eventEditor(page).getByLabel("內容", { exact: true })).toHaveValue(note)
+}
+const fillFirstDate = async (page: Page, date: string, note: string) => {
+  await eventEditor(page).getByLabel("第 1 天的日期").fill(date)
+  await eventEditor(page).getByLabel("第 1 天的內容").fill(note)
+}
+const checkFirstDate = async (page: Page, date: string, note: string) => {
+  await expect(eventEditor(page).getByLabel("第 1 天的日期")).toHaveValue(date)
+  await expect(eventEditor(page).getByLabel("第 1 天的內容")).toHaveValue(note)
+}
+
+test("先填一段期間，再改帶過去的那一個日期：兩邊各記各的", async ({ page }) => {
+  await addEvent(page)
+  await fillPeriod(page, "2026-12-10", "2026-12-12", "期間內容")
+  await chooseKind(page, "好幾個日期")
+  await checkFirstDate(page, "2026-12-10", "期間內容")
+  await fillFirstDate(page, "2026-12-20", "別的")
+  await chooseKind(page, "一段期間")
+  await checkPeriod(page, "2026-12-10", "2026-12-12", "期間內容")
+  await chooseKind(page, "好幾個日期")
+  await checkFirstDate(page, "2026-12-20", "別的")
+})
+
+test("先填一個日期，再填一段期間：兩邊各記各的", async ({ page }) => {
+  await addDatesEvent(page)
+  await fillFirstDate(page, "2026-12-06", "日期內容")
+  await chooseKind(page, "一段期間")
+  await fillPeriod(page, "2026-12-10", "2026-12-12", "期間內容")
+  await chooseKind(page, "好幾個日期")
+  await checkFirstDate(page, "2026-12-06", "日期內容")
+  await chooseKind(page, "一段期間")
+  await checkPeriod(page, "2026-12-10", "2026-12-12", "期間內容")
+})
+
+test("一段期間填錯或留白：換走再回來還是一樣，錯誤也還在", async ({ page }) => {
+  await addEvent(page)
+  for (const [start, end, error] of [
+    ["2026-12-10", "2026-11-01", "結束日不能早於開始日。"],
+    ["", "2026-12-20", "請選開始的日期。"],
+  ] as const) {
+    await fillPeriod(page, start, end, "")
+    await expect(eventEditor(page).getByRole("alert")).toContainText(error)
+    await chooseKind(page, "固定重複")
+    await chooseKind(page, "一段期間")
+    await checkPeriod(page, start, end, "")
+    await expect(eventEditor(page).getByRole("alert")).toContainText(error)
+  }
+})
+
+test("日期刪光：換走再回來還是空的，重新整理後也是", async ({ page }) => {
+  await addDatesEvent(page)
+  await eventEditor(page).getByRole("textbox", { name: "活動名稱" }).fill("刪光")
+  await eventEditor(page)
+    .getByRole("button", { name: /這一天$/ })
+    .click()
+  const checkEmpty = async () => {
+    await expect(eventEditor(page).getByRole("alert")).toContainText("至少要有一個日期。")
+    await expect(eventEditor(page).getByLabel("第 1 天的日期")).toHaveCount(0)
+  }
+  await checkEmpty()
+  await chooseKind(page, "固定重複")
+  await chooseKind(page, "好幾個日期")
+  await checkEmpty()
+  await chooseKind(page, "一段期間")
+  await page.reload()
+  await open(page, /刪光/)
+  await chooseKind(page, "好幾個日期")
+  await checkEmpty()
 })
 
 test("只有一個日期加 days 的檔案：打開看過再下載，一字不差", async ({ page }) => {
@@ -1461,6 +1611,44 @@ test("瀏覽器裡存的舊草稿有通知：改成活動、只說一次，Webho
   await expect(message).toHaveCount(0)
 })
 
+test("瀏覽器裡存的上一版活動草稿：Webhook 和活動都還在，不會換成預設清單", async ({ page }) => {
+  const event = {
+    id: "old-event",
+    name: "上一版的活動",
+    time: "18:30",
+    kind: "period",
+    start: "2026-12-10",
+    through: "2026-12-12",
+    note: "內容",
+    rule: {
+      every: "week",
+      interval: "1",
+      weekday: "fri",
+      day: 1,
+      startDate: "2026-12-01",
+      startMonth: "2026-12",
+      startSet: false,
+      hasEnd: false,
+      end: "2026-12-31",
+    },
+    dates: [],
+    lasts: false,
+    days: "3",
+    hasUntil: false,
+    until: "23:59",
+    filled: { start: "2026-12-02", note: "", through: "2026-12-08", days: 1 },
+  }
+  const draft = { source: { kind: "preset", edited: true }, webhook: fakeWebhook, remind: [], items: [], events: [event] }
+  await page.evaluate(({ key, text }) => localStorage.setItem(key, text), { key: STORAGE_KEY, text: JSON.stringify(draft) })
+  await page.reload()
+  await expect(webhookField(page)).toHaveValue(fakeWebhook)
+  await expect(eventRows(page)).toHaveCount(1)
+  await expect(eventRows(page)).toContainText("上一版的活動")
+  await expect(eventRows(page)).toContainText("12/10（四） 18:30 ～ 12/12（六）")
+  await expect(items(page)).toHaveCount(0)
+  await expect(downloadButton(page)).toBeEnabled()
+})
+
 test("貼上單獨一個舊群組的 JSON：說明 name 不是允許的欄位", async ({ page }) => {
   const cases = JSON.parse(readFileSync(fileURLToPath(new URL("../../tests/validate-cases.json", import.meta.url)), "utf8")) as {
     label: string
@@ -1578,7 +1766,7 @@ test("按「完成」或在日期欄按 Enter 都會收起；有錯也能收起"
 
 test("用注音選字時按的 Enter 不會收起", async ({ page }) => {
   await open(page, /週王/)
-  const name = editor(page).getByRole("textbox", { name: "提醒名稱" })
+  const name = editor(page).getByRole("textbox", { name: "待辦名稱" })
   await name.dispatchEvent("keydown", { key: "Enter", isComposing: true })
   await name.dispatchEvent("keydown", { key: "Enter", keyCode: 229 })
   await expect(editor(page)).toHaveCount(1)
@@ -1635,7 +1823,7 @@ test("匯入舊的多群組檔案：合併成一份清單，身分組取第一�
 test("匯入舊的多群組檔案：不同群組的同名提醒照樣進來，在清單裡標成要修正", async ({ page }) => {
   await importConfig(page, "old-groups.json", oldGroupsConfig("每日任務"))
   await expect(items(page)).toHaveCount(4)
-  await expect(flow(page)).toContainText("有 2 個提醒要修正")
+  await expect(flow(page)).toContainText("有 2 個待辦要修正")
   await expect(downloadButton(page)).toBeDisabled()
   await list(page)
     .getByRole("button", { name: /^每日任務/ })
@@ -1703,7 +1891,7 @@ test("瀏覽器裡存的通知填到一半：改成活動並標成要修正，�
 
 test("幾點後才能做：勾了才出現時間（預設 18:00），名稱字數上限變成 46", async ({ page }, info) => {
   await open(page, /週王/)
-  const name = editor(page).getByRole("textbox", { name: "提醒名稱" })
+  const name = editor(page).getByRole("textbox", { name: "待辦名稱" })
   await expect(name).toHaveAccessibleDescription("字數 2 / 50")
   await expect(editor(page).getByRole("combobox", { name: /^幾點後/ })).toHaveCount(0)
 
@@ -1771,9 +1959,9 @@ test("再提醒時段和提醒同時有錯時，步驟 3 兩個都列出來", as
   await remindGroup(page).getByRole("button", { name: "新增時段" }).click()
   await setTime(remindGroup(page), "第 2 個再提醒時段", "20:00")
   await open(page, /週王/)
-  await editor(page).getByLabel("提醒名稱").fill("")
+  await editor(page).getByLabel("待辦名稱").fill("")
   const alert = flow(page).getByRole("alert")
-  await expect(alert).toContainText("還有 1 個提醒要修正")
+  await expect(alert).toContainText("還有 1 個待辦要修正")
   await expect(alert).toContainText("再提醒時段要修正（提醒清單最上面）：再提醒時段不能重複。改好才能下載。")
   await expect(downloadButton(page)).toBeDisabled()
 })

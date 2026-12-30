@@ -9,9 +9,9 @@ import { Textarea } from "@/components/ui/textarea"
 import {
   WEEKDAY_LABEL,
   coveredDays,
+  editKind,
   eventErrors,
   hasErrors,
-  hidesDates,
   newId,
   nextEventSends,
   parseAnnouncement,
@@ -370,7 +370,8 @@ function NextSends({ event, now }: { event: DraftEvent; now: LocalNow }) {
 export function EventEditor({ events, event, now, onChange, onDelete, focusName }: Props) {
   const errorsId = useId()
   const errors = eventErrors(event, events)
-  const fields = { event, errors, errorsId, onChange }
+  const editFields = (patch: Partial<DraftEvent>) => onChange(editKind(event, patch))
+  const fields = { event, errors, errorsId, onChange: editFields }
 
   return (
     <section aria-label="編輯活動" className="@container flex flex-col gap-4 rounded-lg border border-rim bg-page p-4">
@@ -387,9 +388,6 @@ export function EventEditor({ events, event, now, onChange, onDelete, focusName 
       />
 
       <KindField event={event} now={now} onChange={onChange} />
-      {hidesDates(event) ? (
-        <p className="text-sm text-dim">原本的 {event.dates.length} 個日期還留著，選回「好幾個日期」就看得到；下載的檔案不會有它們。</p>
-      ) : null}
 
       {event.kind === "period" ? <PeriodFields {...fields} /> : null}
       {event.kind === "repeat" ? (
@@ -398,10 +396,10 @@ export function EventEditor({ events, event, now, onChange, onDelete, focusName 
           now={now}
           errors={errors}
           errorsId={errorsId}
-          onChange={(patch) => onChange({ rule: { ...event.rule, ...patch } })}
+          onChange={(patch) => editFields({ rule: { ...event.rule, ...patch } })}
           time={
             <>
-              <TimeSelect label="開始的時間" value={event.time} onChange={(time) => onChange({ time })} {...invalidProps(errors.time, errorsId)} />
+              <TimeSelect label="開始的時間" value={event.time} onChange={(time) => editFields({ time })} {...invalidProps(errors.time, errorsId)} />
               <span>開始</span>
             </>
           }
