@@ -248,7 +248,7 @@ describe("batch-cases.json（跟 PowerShell 共用）", () => {
   })
 })
 
-describe("preview-cases.json（跟 PowerShell 共用：接下來 7 天）", () => {
+describe("preview-cases.json（跟 PowerShell 共用：7 天的提醒和全部活動）", () => {
   const cases = JSON.parse(repoFile("tests/preview-cases.json")) as {
     label: string
     now: string

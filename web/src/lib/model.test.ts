@@ -668,7 +668,7 @@ describe("活動", () => {
   describe("upcomingEvents", () => {
     const later = ev({ id: "e2", name: "晚上活動", time: "20:00", dates: [{ id: "r1", date: "2026-12-05", note: "甲" }] })
 
-    it("7 天內有活動日才列出，日期列到最後一天；依最近的日期、再依時間排序", () => {
+    it("不管多遠都列，日期列到最後一天；依最近的日期、再依時間排序", () => {
       const events = upcomingEvents(previewConfig(listOf([ev(), later])), at("2026-12-07", "12:00"))
       expect(events).toEqual([
         {
@@ -680,7 +680,7 @@ describe("活動", () => {
           ],
         },
       ])
-      expect(upcomingEvents(previewConfig(listOf([ev(), later])), at("2026-12-06", "12:00"))).toEqual([])
+      expect(upcomingEvents(previewConfig(listOf([ev(), later])), at("2026-12-01", "12:00")).map((e) => e.name)).toEqual(["晚上活動", "週日活動"])
       const same = ev({ id: "e3", name: "同一天早一點", time: "00:00", dates: [{ id: "r1", date: "2026-12-05", note: "" }] })
       expect(upcomingEvents(previewConfig(listOf([later, same])), now).map((e) => e.name)).toEqual(["同一天早一點", "晚上活動"])
     })

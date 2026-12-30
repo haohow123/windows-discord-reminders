@@ -653,12 +653,11 @@ export interface UpcomingEvent {
   dates: EventDate[]
 }
 
-export function upcomingEvents(config: ReminderConfig, now: LocalNow, days = 7): UpcomingEvent[] {
+export function upcomingEvents(config: ReminderConfig, now: LocalNow): UpcomingEvent[] {
   const today = formatDate(now.day)
-  const windowEnd = formatDate(now.day + days)
   return (config.events ?? [])
     .map((e) => ({ name: e.name, time: e.time, dates: comingDates(e, today) }))
-    .filter((e) => e.dates[0] !== undefined && e.dates[0].date < windowEnd)
+    .filter((e) => e.dates.length > 0)
     .toSorted((a, b) => (a.dates[0]!.date + a.time).localeCompare(b.dates[0]!.date + b.time))
 }
 
