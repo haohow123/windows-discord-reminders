@@ -229,10 +229,11 @@ describe("預設清單", () => {
     expect(toConfig(presetDraft(now))).toEqual(withNoticesAsEvents(presetConfig))
   })
 
-  it("20:00 再提醒，兔兔樂園開始是活動，其他都是待辦", () => {
+  it("20:00 再提醒，派對樂園是每兩週週五到週日的活動，其他都是待辦", () => {
     const draft = presetDraft(now)
     expect(draft.remind).toEqual(["20:00"])
-    expect(draft.events.filter((e) => e.kind === "repeat").map((e) => [e.name, e.time])).toEqual([["兔兔樂園開始", "18:00"]])
+    expect(draft.events.filter((e) => e.kind === "repeat").map((e) => [e.name, e.time])).toEqual([["派對樂園", "18:00"]])
+    expect(toConfig(draft).events?.find((e) => e.name === "派對樂園")).toEqual(presetConfig.events?.find((e) => e.name === "派對樂園"))
     expect(draft.items.every((i) => i.kind === "task" && i.time === "")).toBe(true)
   })
 })
@@ -832,12 +833,12 @@ describe("活動", () => {
       expect(r.dates[4]!.note.startsWith("通過怪物公園完成經驗值額外250%、靈魂艾爾達時間(")).toBe(true)
     })
 
-    it("預設清單的星期天楓之谷就是貼上官方公告的結果", () => {
+    it("預設清單的星期天楓之谷，留著的日期都跟貼上官方公告的結果一樣", () => {
       const r = parseAnnouncement(text, at1207)
       if ("error" in r) throw new Error(r.error)
       const event = presetConfig.events!.find((e) => e.name === "星期天楓之谷")!
       expect(event.time).toBe("00:00")
-      expect(event.dates).toEqual(Object.fromEntries(r.dates.map((d) => [d.date, d.note])))
+      expect(Object.fromEntries(r.dates.map((d) => [d.date, d.note]))).toMatchObject(event.dates ?? {})
     })
 
     it("只有 U+00A0 的行跳過", () => {
