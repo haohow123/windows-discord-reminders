@@ -59,7 +59,7 @@ import {
   type ReminderEvent,
 } from "./reminders"
 import { editorReducer } from "./editorState"
-import { activityBoxes } from "./upcoming"
+import { activities } from "./upcoming"
 
 const example = readFileSync(fileURLToPath(new URL("../../../reminders.example.json", import.meta.url)), "utf8")
 const at = (date: string, time: string) => ({ day: parseDate(date)!, time })
@@ -945,10 +945,15 @@ describe("照規則重複和有期間的活動", () => {
   })
 
   it("近期提醒照規則和期間列出", () => {
-    expect(activityBoxes(previewConfig(draftWith(rabbit, challengers)), at("2027-01-02", "12:00")).all).toMatchObject([
-      { name: "兔兔樂園", rows: [{ label: "今天", text: "進行中，到 1/03（日）20:30" }, { label: "1/15（五）" }, { label: "1/29（五）" }] },
-      { name: "挑戰者S4", rows: [{ text: "最後一天；挑戰者硬幣/幸運票券花完、階級獎勵領完" }] },
-    ])
+    const that = at("2027-01-02", "12:00")
+    expect(activities(upcomingEvents(previewConfig(draftWith(rabbit, challengers)), that), that.day)).toMatchObject({
+      ongoing: [
+        { left: "明天結束", name: "兔兔樂園", text: "到 1/03（日）20:30" },
+        { left: "剩 94 天", name: "挑戰者S4", text: "到 4/06（二）", note: "挑戰者硬幣/幸運票券花完、階級獎勵領完" },
+      ],
+      within: [{ label: "1/15（五）", rows: [{ name: "兔兔樂園", text: "18:00 開始，到 1/17（日）20:30" }] }],
+      beyond: [{ label: "1/29（五）", rows: [{ name: "兔兔樂園", text: "18:00 開始，到 1/31（日）20:30" }] }],
+    })
   })
 
   it("改了時間或日期跟期間衝突時，那一列標出來、說明原因", () => {
