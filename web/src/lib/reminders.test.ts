@@ -13,7 +13,6 @@ import {
   parseDate,
   pollOption,
   reminderMessages,
-  startDay,
   toDayNumber,
   upcomingDue,
   upcomingEvents,
@@ -199,12 +198,6 @@ describe("下次日期", () => {
   })
   it("next dates never due returns empty", () => {
     expect(nextDates({ every: "month", interval: 12, day: 31, start: "2027-04" }, day("2026-12-01"), 1)).toEqual([])
-  })
-  it("start day depends on the clock", () => {
-    const now = { day: day("2026-12-31"), time: "21:00" }
-    expect(formatDate(startDay({ time: "20:00" }, now))).toBe("2027-01-01")
-    expect(formatDate(startDay({ time: "22:00" }, now))).toBe("2026-12-31")
-    expect(formatDate(startDay({ time: "21:00" }, now))).toBe("2027-01-01")
   })
 })
 

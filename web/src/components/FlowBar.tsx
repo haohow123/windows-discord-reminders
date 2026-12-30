@@ -340,6 +340,7 @@ export function FlowBar({ draft, convertedOnLoad, onImport, onReset, onChangeWeb
             </Button>
           </div>
           <p className="mt-1 text-sm text-dim">沒有重跑的話，電腦上的排程還是照舊的設定發提醒。</p>
+          <p className="mt-1 text-sm text-dim">這個檔案要 v0.5.0 以上的腳本才讀得懂；用 beanfun-launcher 的話要 v0.7.0 以上。舊版會整份拒收。</p>
           <p aria-live="polite" className="mt-2 text-sm [overflow-wrap:anywhere] text-success">
             {exportStatus}
           </p>
