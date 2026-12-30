@@ -79,22 +79,23 @@ describe.each(standardDays)("launcher 的標準答案：$when", ({ when, events,
 
 describe("使用者的活動清單", () => {
   const next = "1/15（五）|18:00|到 1/17（日）20:30"
+  const afterNext = "1/29（五）|18:00|到 1/31（日）20:30"
 
   it("標準答案用的清單符合規則", () => {
     expect(validateConfig({ webhook: "https://discord.com/api/webhooks/123/fake-token", ...periodConfig })).toEqual([])
   })
 
   it.each([
-    ["2026-12-31 10:00", ["明天|18:00|到 1/03（日）20:30"]],
-    ["2027-01-01 12:00", ["今天|18:00|到 1/03（日）20:30"]],
-    ["2027-01-01 19:00", ["今天|18:00|到 1/03（日）20:30"]],
-    ["2027-01-02 10:00", ["今天||進行中，到 1/03（日）20:30", next]],
-    ["2027-01-03 12:00", ["今天||進行中，到今天 20:30", next]],
-    ["2027-01-03 21:00", ["今天||進行中，到今天 20:30", next]],
-    ["2027-01-04 10:00", [next]],
-  ])("兔兔樂園在 %s", (when, rows) => {
+    ["2026-12-31 10:00", ["明天|18:00|到 1/03（日）20:30"], next],
+    ["2027-01-01 12:00", ["今天|18:00|到 1/03（日）20:30"], next],
+    ["2027-01-01 19:00", ["今天|18:00|到 1/03（日）20:30"], next],
+    ["2027-01-02 10:00", ["今天||進行中，到 1/03（日）20:30", next], afterNext],
+    ["2027-01-03 12:00", ["今天||進行中，到今天 20:30", next], afterNext],
+    ["2027-01-03 21:00", ["今天||進行中，到今天 20:30", next], afterNext],
+    ["2027-01-04 10:00", [next], afterNext],
+  ])("兔兔樂園在 %s：兩週後的下一次按「看全部」才有", (when, rows, beyond) => {
     const config = listOf(periodConfig.events!.slice(0, 1))
-    expect(boxesOf(config, at(when))).toEqual({ within: [["兔兔樂園", ...rows]], all: [["兔兔樂園", ...rows]], hasBeyond: false })
+    expect(boxesOf(config, at(when))).toEqual({ within: [["兔兔樂園", ...rows]], all: [["兔兔樂園", ...rows, beyond]], hasBeyond: true })
   })
 
   it("1/02 的兩週內和全部，跟使用者同意的預覽一樣", () => {
@@ -105,8 +106,9 @@ describe("使用者的活動清單", () => {
       ["終末任務", "2/23（二）||最後一天；聯盟/懸賞金硬幣花完"],
       ["挑戰者S4", "4/06（二）||最後一天；挑戰者硬幣/幸運票券花完、階級獎勵領完"],
     ]
+    const rabbit = ["兔兔樂園", "今天||進行中，到 1/03（日）20:30", next]
     const soon = [
-      ["兔兔樂園", "今天||進行中，到 1/03（日）20:30", next],
+      rabbit,
       ["星期天楓之谷", `明天||${first}`, `1/10（日）||${second}`],
       ["幽靈衝擊波", "1/12（二）||最後一天"],
       ["動量通行證第1波", "1/12（二）||最後一天"],
@@ -116,7 +118,7 @@ describe("使用者的活動清單", () => {
     const lastDay = "2/23（二）||最後一天"
     expect(boxesOf(periodConfig, at("2027-01-02 10:00"))).toEqual({
       within: soon,
-      all: [...soon.slice(0, 4), ...soon.slice(4).map((box) => [...box, lastDay]), ...farther],
+      all: [[...rabbit, afterNext], ...soon.slice(1, 4), ...soon.slice(4).map((box) => [...box, lastDay]), ...farther],
       hasBeyond: true,
     })
   })
@@ -189,21 +191,23 @@ describe("依活動分格", () => {
     expect(boxesOf(listOf(events)).all.map(([name]) => name)).toEqual(["進行中", "今天早上", "後開始", "先開始", "晚"])
   })
 
-  it("通知是照規則重複的一天活動，只列 14 天內開始的，排在同時間的活動後面", () => {
+  it("通知是照規則重複的一天活動，排在同時間的活動後面；14 天後的第一次按「看全部」才有", () => {
     const notice: ReminderItem = { name: "通知", kind: "notice", every: "day", interval: 6, start: "2026-12-29", time: "18:00" }
-    const boxes = [
-      ["活動", "明天|18:00|"],
-      ["通知", "明天|18:00|", "1/04（一）|18:00|", "1/10（日）|18:00|"],
-    ]
-    expect(boxesOf(listOf([event("活動", { "2026-12-29": "" }, "18:00")], [notice]))).toEqual({ within: boxes, all: boxes, hasBeyond: false })
-    expect(boxesOf(listOf([], [{ ...notice, start: "2027-01-11" }]))).toEqual({ within: [], all: [], hasBeyond: false })
+    const activity = ["活動", "明天|18:00|"]
+    const within = ["通知", "明天|18:00|", "1/04（一）|18:00|", "1/10（日）|18:00|"]
+    expect(boxesOf(listOf([event("活動", { "2026-12-29": "" }, "18:00")], [notice]))).toEqual({
+      within: [activity, within],
+      all: [activity, [...within, "1/16（六）|18:00|"]],
+      hasBeyond: true,
+    })
+    expect(boxesOf(listOf([], [{ ...notice, start: "2027-01-11" }]))).toEqual({ within: [], all: [["通知", "1/11（一）|18:00|"]], hasBeyond: true })
   })
 
   it("通知跟活動同名時各自一格", () => {
     const notice: ReminderItem = { name: "同名", kind: "notice", every: "day", interval: 30, start: "2026-12-28", time: "18:00" }
     expect(boxesOf(listOf([event("同名", { "2026-12-28": "" })], [notice])).all).toEqual([
       ["同名", "今天||"],
-      ["同名", "今天|18:00|"],
+      ["同名", "今天|18:00|", "1/27（三）|18:00|"],
     ])
   })
 

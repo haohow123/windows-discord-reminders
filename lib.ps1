@@ -469,6 +469,8 @@ function Get-ReminderStartDay {
 }
 
 $script:EventWindowDays = 14
+$script:LongestRepeatGapDays = 99 * 7
+$script:LongestRepeatGapMonths = 56 * 12
 
 function Get-EventsAndNotices {
     param([Parameter(Mandatory)]$Config)
@@ -492,6 +494,35 @@ function Get-EventStarts {
         $day = $Today.Date.AddDays($i)
         if (Test-ReminderDue -Item $Evt -Date $day) { $day }
     }
+}
+
+function Get-FirstStartAfterWindow {
+    param([Parameter(Mandatory)]$Evt, [Parameter(Mandatory)][datetime]$Today)
+    if ($null -ne $Evt.dates) { return }
+    $isMonthly = $Evt.every -ceq 'month'
+    $from = $Today.Date.AddDays($script:EventWindowDays)
+    if ($Evt.start) {
+        $ruleStart = ConvertFrom-DateText $(if ($isMonthly) { "$($Evt.start)-01" } else { $Evt.start })
+        if ($ruleStart -gt $from) { $from = $ruleStart }
+    }
+    $latest = [datetime]::MaxValue.Date.AddDays(1 - (Get-EventDays -Evt $Evt))
+    if ($Evt.end) {
+        $ruleEnd = ConvertFrom-DateText $Evt.end
+        if ($ruleEnd -lt $latest) { $latest = $ruleEnd }
+    }
+    if ($from -gt $latest) { return }
+    $candidates = if ($isMonthly) {
+        $firstOfMonth = $from.AddDays(1 - $from.Day)
+        $dayOfMonth = if ($Evt.day -ceq 'last') { 31 } else { [int]$Evt.day }
+        $monthsLeft = ($latest.Year - $from.Year) * 12 + $latest.Month - $from.Month
+        0..[Math]::Min($script:LongestRepeatGapMonths, $monthsLeft) | ForEach-Object {
+            $month = $firstOfMonth.AddMonths($_)
+            $month.AddDays([Math]::Min($dayOfMonth, [datetime]::DaysInMonth($month.Year, $month.Month)) - 1)
+        }
+    } else {
+        0..[Math]::Min($script:LongestRepeatGapDays, ($latest - $from).Days) | ForEach-Object { $from.AddDays($_) }
+    }
+    $candidates | Where-Object { $_ -ge $from -and $_ -le $latest -and (Test-ReminderDue -Item $Evt -Date $_) } | Select-Object -First 1
 }
 
 function New-EventOccurrence {
@@ -662,7 +693,10 @@ function Get-UpcomingReminders {
 function Get-UpcomingEvents {
     param([Parameter(Mandatory)]$Config, [Parameter(Mandatory)][datetime]$Now)
     foreach ($ev in @(Get-EventsAndNotices -Config $Config)) {
-        $coming = @(Get-UnfinishedOccurrences -Evt $ev -Today $Now)
+        $coming = @(
+            Get-UnfinishedOccurrences -Evt $ev -Today $Now
+            Get-FirstStartAfterWindow -Evt $ev -Today $Now | ForEach-Object { New-EventOccurrence -Evt $ev -Start $_ }
+        )
         if ($coming.Count -gt 0) { [pscustomobject]@{ Name = $ev.name; Time = $ev.time; Dates = $coming } }
     }
 }

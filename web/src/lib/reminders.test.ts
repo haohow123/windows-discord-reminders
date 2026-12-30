@@ -278,6 +278,12 @@ describe("接下來要發的時間", () => {
     expect(sends(rabbit, "2027-01-01", "18:00")).toEqual(["2027-01-03 00:00 兔兔樂園"])
     expect(sends(rabbit, "2027-01-03", "00:00")).toEqual([])
   })
+  it("14 天後的下一次只列在清單，不會提早發", () => {
+    const now = { day: day("2026-12-31"), time: "10:00" }
+    expect(upcomingEvents(rabbit, now)[0]!.dates.map((d) => d.date)).toEqual(["2027-01-01", "2027-01-15"])
+    expect(upcomingDue(rabbit, now, 14).map((b) => `${formatDate(b.day)} ${b.time}`)).toEqual(["2027-01-01 18:00", "2027-01-03 00:00"])
+    expect(reminderMessages(dueReminders(rabbit, day("2027-01-01"), "18:00")).map((m) => m.text)).toEqual(["兔兔樂園\n1/1 ～ 1/3 20:30"])
+  })
 })
 
 describe("跟 PowerShell 5.1 的 ConvertFrom-Json 一致", () => {
