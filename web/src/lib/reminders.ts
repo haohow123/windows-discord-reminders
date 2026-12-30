@@ -15,7 +15,7 @@ export interface ReminderItem {
   end?: string
 }
 
-type RepeatRule = Omit<ReminderItem, "name" | "time" | "kind">
+export type RepeatRule = Omit<ReminderItem, "name" | "time" | "kind">
 
 interface EventBase {
   name: string

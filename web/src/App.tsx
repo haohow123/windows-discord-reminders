@@ -4,7 +4,7 @@ import { ReminderList } from "@/components/ReminderList"
 import { ThemeSwitch } from "@/components/ThemeSwitch"
 import { UpcomingPanel } from "@/components/UpcomingPanel"
 import { editorReducer } from "@/lib/editorState"
-import { canStore, fromConfig, keepWebhook, loadDraft, presetDraft, saveDraft, watchDraft, shortDate, nextSend, type Draft } from "@/lib/model"
+import { canStore, convertNotices, fromConfig, keepWebhook, loadDraft, presetDraft, saveDraft, watchDraft, shortDate, nextSend, type Draft } from "@/lib/model"
 import { localNow, type LocalNow } from "@/lib/reminders"
 
 function useNow(): LocalNow {
@@ -18,9 +18,15 @@ function useNow(): LocalNow {
 
 const storageOk = canStore()
 
+function loadOnStart() {
+  const stored = loadDraft()
+  return stored ? convertNotices(stored) : { draft: presetDraft(localNow()), converted: 0 }
+}
+
 export function App() {
   const now = useNow()
-  const [state, dispatch] = useReducer(editorReducer, null, () => ({ draft: loadDraft() ?? presetDraft(localNow()), selected: null }))
+  const [loaded] = useState(loadOnStart)
+  const [state, dispatch] = useReducer(editorReducer, { draft: loaded.draft, selected: null })
   const { draft, selected } = state
 
   useEffect(() => {
@@ -67,6 +73,7 @@ export function App() {
       ) : null}
       <FlowBar
         draft={draft}
+        convertedOnLoad={loaded.converted}
         onImport={(c, source) => replace(keepWebhook(fromConfig(c, now, source), draft))}
         onReset={() => replace(keepWebhook(presetDraft(now), draft))}
         onChangeWebhook={(webhook) => dispatch({ type: "changeWebhook", webhook })}

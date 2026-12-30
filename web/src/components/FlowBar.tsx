@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type ReactNode } from "react"
+import { useEffect, useId, useRef, useState, type ReactNode } from "react"
 import { Copy, ExternalLink, FileDown, FileUp, RotateCcw } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -18,6 +18,8 @@ import { PasteDialog } from "@/components/PasteDialog"
 import {
   checkConfigText,
   configToJson,
+  convertedMessage,
+  countNotices,
   describeSource,
   eventErrors,
   exportErrors,
@@ -46,12 +48,18 @@ function skipsCopyWarning() {
 
 interface Props {
   draft: Draft
+  convertedOnLoad: number
   onImport: (config: ReminderConfig, source: DraftSource) => void
   onReset: () => void
   onChangeWebhook: (webhook: string) => void
 }
 
 type Pending = { kind: "import"; config: ReminderConfig; fileName: string } | { kind: "reset" } | null
+
+function announce(set: (s: string) => void, message: string) {
+  set("")
+  requestAnimationFrame(() => set(message))
+}
 
 function Step({ n, title, children }: { n: number; title: string; children: ReactNode }) {
   return (
@@ -115,7 +123,7 @@ function WebhookField({ webhook, onChange }: { webhook: string; onChange: (webho
   )
 }
 
-export function FlowBar({ draft, onImport, onReset, onChangeWebhook }: Props) {
+export function FlowBar({ draft, convertedOnLoad, onImport, onReset, onChangeWebhook }: Props) {
   const fileRef = useRef<HTMLInputElement>(null)
   const [importErrors, setImportErrors] = useState<{ title: string; errors: string[] } | null>(null)
   const [importStatus, setImportStatus] = useState("")
@@ -129,10 +137,10 @@ export function FlowBar({ draft, onImport, onReset, onChangeWebhook }: Props) {
     setPending(p)
     setDialogOpen(true)
   }
-  const announce = (set: (s: string) => void, message: string) => {
-    set("")
-    requestAnimationFrame(() => set(message))
-  }
+
+  useEffect(() => {
+    if (convertedOnLoad > 0) announce(setImportStatus, `上次存在瀏覽器裡的清單，${convertedMessage(convertedOnLoad)}`)
+  }, [convertedOnLoad])
 
   const config = toConfig(draft)
   const json = configToJson(config)
@@ -160,7 +168,6 @@ export function FlowBar({ draft, onImport, onReset, onChangeWebhook }: Props) {
         title: {
           unreadable: "讀不懂這個檔案，沒有匯入。網頁只接受標準 JSON，常見原因是最後一項後面多了逗號；用記事本改好再匯入：",
           invalid: "沒有匯入：這個檔案有下面的問題，install.ps1 也會拒絕它。改好再匯入，或改用楓之谷預設重新設定：",
-          unsupported: "沒有匯入：這個檔案用了新的活動格式，網頁的編輯器還不支援。install.ps1 可以直接用這個檔案。",
         }[result.problem],
         errors: result.errors,
       })
@@ -174,7 +181,7 @@ export function FlowBar({ draft, onImport, onReset, onChangeWebhook }: Props) {
     setImportErrors(null)
     onImport(pasted, { kind: "paste" })
     setPasteOpen(false)
-    announce(setImportStatus, "已匯入貼上的 JSON。")
+    announce(setImportStatus, `已匯入貼上的 JSON。${convertedMessage(countNotices(pasted))}`)
   }
 
   const copyJson = () => void copy(json, "已複製 JSON。", "瀏覽器不允許複製，請改用「下載 reminders.json」。")
@@ -193,7 +200,7 @@ export function FlowBar({ draft, onImport, onReset, onChangeWebhook }: Props) {
     setImportErrors(null)
     if (pending?.kind === "import") {
       onImport(pending.config, { kind: "file", name: pending.fileName })
-      announce(setImportStatus, `已匯入 ${pending.fileName}。`)
+      announce(setImportStatus, `已匯入 ${pending.fileName}。${convertedMessage(countNotices(pending.config))}`)
     } else if (pending?.kind === "reset") {
       onReset()
       announce(setImportStatus, "已改用楓之谷預設清單。")
