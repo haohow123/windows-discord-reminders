@@ -78,6 +78,13 @@ describe("一天一列的活動", () => {
     ])
   })
 
+  it("同一天照時間排，不受活動更早的日期和通知影響", () => {
+    const events = [event("晚", { "2026-12-29": "", "2026-12-31": "" }, "20:00"), event("早", { "2026-12-31": "" })]
+    const notice: ReminderItem = { name: "通知", kind: "notice", every: "day", interval: 6, start: "2026-12-31", time: "09:00" }
+    const { within } = activityDays(listOf(events, [notice]), now)
+    expect(within.map(({ lines }) => lines.map(({ names }) => names))).toEqual([["晚"], ["早", "通知", "晚"]])
+  })
+
   it("通知當成沒有內容的活動，只列 7 天內", () => {
     const notice: ReminderItem = { name: "通知", kind: "notice", every: "day", interval: 6, start: "2026-12-29", time: "18:00" }
     const sameTime = event("活動", { "2026-12-29": "" }, "18:00")
