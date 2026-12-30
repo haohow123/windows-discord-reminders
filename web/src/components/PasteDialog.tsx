@@ -43,9 +43,14 @@ function PasteForm({ textRef, onImport }: { textRef: RefObject<HTMLTextAreaEleme
     setProblem(
       result === null
         ? { title: "還沒有貼上內容：", errors: ["把 reminders.json 的內容整個複製，貼進上面的框。"] }
-        : result.problem === "unreadable"
-          ? { title: "讀不懂貼上的內容，沒有匯入。網頁只接受標準 JSON，常見原因是少複製了開頭或結尾的括號，或最後一項後面多了逗號：", errors: result.errors }
-          : { title: "沒有匯入：貼上的內容有下面的問題，install.ps1 也會拒絕它：", errors: result.errors },
+        : {
+            title: {
+              unreadable: "讀不懂貼上的內容，沒有匯入。網頁只接受標準 JSON，常見原因是少複製了開頭或結尾的括號，或最後一項後面多了逗號：",
+              invalid: "沒有匯入：貼上的內容有下面的問題，install.ps1 也會拒絕它：",
+              unsupported: "沒有匯入：貼上的內容用了新的活動格式，網頁的編輯器還不支援。install.ps1 可以直接用這份內容。",
+            }[result.problem],
+            errors: result.errors,
+          },
     )
     textRef.current?.focus()
   }

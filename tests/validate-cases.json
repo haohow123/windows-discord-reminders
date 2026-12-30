@@ -556,7 +556,7 @@
   "label": "event extra field",
   "json": "{\"items\":[],\"events\":[{\"name\":\"e\",\"time\":\"09:00\",\"dates\":{\"2026-12-13\":\"x\"},\"every\":\"day\"}]}",
   "errors": [
-   "第 1 個活動：every 不是允許的欄位"
+   "第 1 個活動：dates 和 every 只能寫一個"
   ]
  },
  {
@@ -565,7 +565,7 @@
   "errors": [
    "第 1 個活動：name 必填",
    "第 1 個活動：time 必填",
-   "第 1 個活動：dates 必填"
+   "第 1 個活動：dates 或 every 必填"
   ]
  },
  {
@@ -679,7 +679,7 @@
    "第 1 項：every 必填",
    "第 1 個活動：name 必填",
    "第 1 個活動：time 必填",
-   "第 1 個活動：dates 必填"
+   "第 1 個活動：dates 或 every 必填"
   ]
  },
  {
@@ -802,6 +802,382 @@
  {
   "label": "task with 46 chars and time",
   "json": "{\"items\":[{\"name\":\"楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓楓\",\"every\":\"day\",\"time\":\"18:00\"}]}",
+  "errors": []
+ },
+ {
+  "label": "重複的活動：兔兔樂園每兩週一次、持續三天",
+  "json": "{\"items\":[],\"events\":[{\"name\":\"e\",\"time\":\"18:00\",\"every\":\"week\",\"interval\":2,\"weekday\":\"fri\",\"start\":\"2026-12-04\",\"days\":3,\"until\":\"20:30\"}]}",
+  "errors": []
+ },
+ {
+  "label": "有期間的活動：挑戰者S4 用 through",
+  "json": "{\"items\":[],\"events\":[{\"name\":\"e\",\"time\":\"00:00\",\"dates\":{\"2026-12-02\":\"領完\"},\"through\":\"2027-04-06\"}]}",
+  "errors": []
+ },
+ {
+  "label": "重複的活動：每月最後一天、有 end",
+  "json": "{\"items\":[],\"events\":[{\"name\":\"e\",\"time\":\"18:00\",\"every\":\"month\",\"day\":\"last\",\"start\":\"2026-12\",\"end\":\"2027-06-30\"}]}",
+  "errors": []
+ },
+ {
+  "label": "重複的活動照提醒的規則檢查，錯誤的說法一樣",
+  "json": "{\"items\":[],\"events\":[{\"name\":\"e\",\"time\":\"18:00\",\"every\":\"week\",\"interval\":0,\"start\":\"2026-02-30\"}]}",
+  "errors": [
+   "第 1 個活動：weekday 必填（every=week）",
+   "第 1 個活動：interval 必須是 1 到 99 的整數",
+   "第 1 個活動：start 格式必須是 yyyy-MM-dd，且是真正存在的日期"
+  ]
+ },
+ {
+  "label": "重複的活動 every 寫錯",
+  "json": "{\"items\":[],\"events\":[{\"name\":\"e\",\"time\":\"18:00\",\"every\":\"year\"}]}",
+  "errors": [
+   "第 1 個活動：every 必須是 day、week 或 month"
+  ]
+ },
+ {
+  "label": "重複的活動 interval 大於 1 沒有 start",
+  "json": "{\"items\":[],\"events\":[{\"name\":\"e\",\"time\":\"18:00\",\"every\":\"day\",\"interval\":2,\"end\":\"2027-01-01\"}]}",
+  "errors": [
+   "第 1 個活動：start 必填（interval 大於 1 時要指定從哪天開始算）"
+  ]
+ },
+ {
+  "label": "重複的活動 end 早於 start",
+  "json": "{\"items\":[],\"events\":[{\"name\":\"e\",\"time\":\"18:00\",\"every\":\"day\",\"start\":\"2027-01-02\",\"end\":\"2027-01-01\"}]}",
+  "errors": [
+   "第 1 個活動：end 不可早於 start"
+  ]
+ },
+ {
+  "label": "活動不能寫 kind",
+  "json": "{\"items\":[],\"events\":[{\"name\":\"e\",\"time\":\"18:00\",\"every\":\"day\",\"kind\":\"notice\"}]}",
+  "errors": [
+   "第 1 個活動：kind 不是允許的欄位"
+  ]
+ },
+ {
+  "label": "dates 和 every 同時出現時不再檢查日期",
+  "json": "{\"items\":[],\"events\":[{\"name\":\"e\",\"time\":\"18:00\",\"every\":\"year\",\"dates\":{}}]}",
+  "errors": [
+   "第 1 個活動：dates 和 every 只能寫一個"
+  ]
+ },
+ {
+  "label": "dates 和 every 都沒有，只寫重複的欄位",
+  "json": "{\"items\":[],\"events\":[{\"name\":\"e\",\"time\":\"18:00\",\"weekday\":\"fri\"}]}",
+  "errors": [
+   "第 1 個活動：dates 或 every 必填"
+  ]
+ },
+ {
+  "label": "用 dates 的活動不能寫重複的欄位",
+  "json": "{\"items\":[],\"events\":[{\"name\":\"e\",\"time\":\"18:00\",\"dates\":{\"2027-01-01\":\"\"},\"interval\":2,\"weekday\":\"fri\",\"day\":1,\"start\":\"2026-12-04\",\"end\":\"2027-12-04\"}]}",
+  "errors": [
+   "第 1 個活動：interval 只能跟 every 一起用",
+   "第 1 個活動：weekday 只能跟 every 一起用",
+   "第 1 個活動：day 只能跟 every 一起用",
+   "第 1 個活動：start 只能跟 every 一起用",
+   "第 1 個活動：end 只能跟 every 一起用"
+  ]
+ },
+ {
+  "label": "days 1 可以",
+  "json": "{\"items\":[],\"events\":[{\"name\":\"e\",\"time\":\"18:00\",\"dates\":{\"2027-01-01\":\"\"},\"days\":1}]}",
+  "errors": []
+ },
+ {
+  "label": "days 366 可以",
+  "json": "{\"items\":[],\"events\":[{\"name\":\"e\",\"time\":\"18:00\",\"dates\":{\"2027-01-01\":\"\"},\"days\":366}]}",
+  "errors": []
+ },
+ {
+  "label": "days 0 不行",
+  "json": "{\"items\":[],\"events\":[{\"name\":\"e\",\"time\":\"18:00\",\"dates\":{\"2027-01-01\":\"\"},\"days\":0}]}",
+  "errors": [
+   "第 1 個活動：days 必須是 1 到 366 的整數"
+  ]
+ },
+ {
+  "label": "days 367 不行",
+  "json": "{\"items\":[],\"events\":[{\"name\":\"e\",\"time\":\"18:00\",\"dates\":{\"2027-01-01\":\"\"},\"days\":367}]}",
+  "errors": [
+   "第 1 個活動：days 必須是 1 到 366 的整數"
+  ]
+ },
+ {
+  "label": "days -1 不行",
+  "json": "{\"items\":[],\"events\":[{\"name\":\"e\",\"time\":\"18:00\",\"dates\":{\"2027-01-01\":\"\"},\"days\":-1}]}",
+  "errors": [
+   "第 1 個活動：days 必須是 1 到 366 的整數"
+  ]
+ },
+ {
+  "label": "days \"3\" 不行",
+  "json": "{\"items\":[],\"events\":[{\"name\":\"e\",\"time\":\"18:00\",\"dates\":{\"2027-01-01\":\"\"},\"days\":\"3\"}]}",
+  "errors": [
+   "第 1 個活動：days 必須是 1 到 366 的整數"
+  ]
+ },
+ {
+  "label": "days 1.5 不行",
+  "json": "{\"items\":[],\"events\":[{\"name\":\"e\",\"time\":\"18:00\",\"dates\":{\"2027-01-01\":\"\"},\"days\":1.5}]}",
+  "errors": [
+   "第 1 個活動：days 必須是 1 到 366 的整數"
+  ]
+ },
+ {
+  "label": "days null 不行",
+  "json": "{\"items\":[],\"events\":[{\"name\":\"e\",\"time\":\"18:00\",\"dates\":{\"2027-01-01\":\"\"},\"days\":null}]}",
+  "errors": [
+   "第 1 個活動：days 必須是 1 到 366 的整數"
+  ]
+ },
+ {
+  "label": "days 3.0 不算整數",
+  "json": "{\"items\":[],\"events\":[{\"name\":\"e\",\"time\":\"18:00\",\"dates\":{\"2027-01-01\":\"\"},\"days\":3.0}]}",
+  "errors": [
+   "第 1 個活動：days 必須是 1 到 366 的整數"
+  ]
+ },
+ {
+  "label": "until 23:59 可以",
+  "json": "{\"items\":[],\"events\":[{\"name\":\"e\",\"time\":\"18:00\",\"dates\":{\"2027-01-01\":\"\"},\"until\":\"23:59\"}]}",
+  "errors": []
+ },
+ {
+  "label": "until 24:00 不行",
+  "json": "{\"items\":[],\"events\":[{\"name\":\"e\",\"time\":\"18:00\",\"dates\":{\"2027-01-01\":\"\"},\"until\":\"24:00\"}]}",
+  "errors": [
+   "第 1 個活動：until 格式必須是 HH:mm（24 小時制）"
+  ]
+ },
+ {
+  "label": "until 9:00 不行",
+  "json": "{\"items\":[],\"events\":[{\"name\":\"e\",\"time\":\"18:00\",\"dates\":{\"2027-01-01\":\"\"},\"until\":\"9:00\"}]}",
+  "errors": [
+   "第 1 個活動：until 格式必須是 HH:mm（24 小時制）"
+  ]
+ },
+ {
+  "label": "until 2030 不行",
+  "json": "{\"items\":[],\"events\":[{\"name\":\"e\",\"time\":\"18:00\",\"dates\":{\"2027-01-01\":\"\"},\"until\":2030}]}",
+  "errors": [
+   "第 1 個活動：until 格式必須是 HH:mm（24 小時制）"
+  ]
+ },
+ {
+  "label": "through 2027-02-30 不行",
+  "json": "{\"items\":[],\"events\":[{\"name\":\"e\",\"time\":\"18:00\",\"dates\":{\"2027-01-01\":\"\"},\"through\":\"2027-02-30\"}]}",
+  "errors": [
+   "第 1 個活動：through 格式必須是 yyyy-MM-dd，且是真正存在的日期"
+  ]
+ },
+ {
+  "label": "through 2027-1-2 不行",
+  "json": "{\"items\":[],\"events\":[{\"name\":\"e\",\"time\":\"18:00\",\"dates\":{\"2027-01-01\":\"\"},\"through\":\"2027-1-2\"}]}",
+  "errors": [
+   "第 1 個活動：through 格式必須是 yyyy-MM-dd，且是真正存在的日期"
+  ]
+ },
+ {
+  "label": "through 20270102 不行",
+  "json": "{\"items\":[],\"events\":[{\"name\":\"e\",\"time\":\"18:00\",\"dates\":{\"2027-01-01\":\"\"},\"through\":20270102}]}",
+  "errors": [
+   "第 1 個活動：through 格式必須是 yyyy-MM-dd，且是真正存在的日期"
+  ]
+ },
+ {
+  "label": "days 和 through 只能寫一個",
+  "json": "{\"items\":[],\"events\":[{\"name\":\"e\",\"time\":\"18:00\",\"dates\":{\"2027-01-01\":\"\"},\"days\":3,\"through\":\"2027-01-03\"}]}",
+  "errors": [
+   "第 1 個活動：days 和 through 只能寫一個"
+  ]
+ },
+ {
+  "label": "through 不能用在兩個日期",
+  "json": "{\"items\":[],\"events\":[{\"name\":\"e\",\"time\":\"18:00\",\"dates\":{\"2027-01-01\":\"\",\"2027-02-01\":\"\"},\"through\":\"2027-02-03\"}]}",
+  "errors": [
+   "第 1 個活動：through 只能用在 dates 剛好一個日期的活動"
+  ]
+ },
+ {
+  "label": "through 不能用在重複的活動",
+  "json": "{\"items\":[],\"events\":[{\"name\":\"e\",\"time\":\"18:00\",\"every\":\"week\",\"weekday\":\"fri\",\"through\":\"2027-01-03\"}]}",
+  "errors": [
+   "第 1 個活動：through 只能用在 dates 剛好一個日期的活動"
+  ]
+ },
+ {
+  "label": "through 跟開始日同一天可以",
+  "json": "{\"items\":[],\"events\":[{\"name\":\"e\",\"time\":\"18:00\",\"dates\":{\"2027-01-01\":\"\"},\"through\":\"2027-01-01\"}]}",
+  "errors": []
+ },
+ {
+  "label": "through 早於開始日",
+  "json": "{\"items\":[],\"events\":[{\"name\":\"e\",\"time\":\"18:00\",\"dates\":{\"2027-01-01\":\"\"},\"through\":\"2026-12-31\"}]}",
+  "errors": [
+   "第 1 個活動：結束的時間點要晚於開始的時間點"
+  ]
+ },
+ {
+  "label": "through 隔天 00:00 結束可以",
+  "json": "{\"items\":[],\"events\":[{\"name\":\"e\",\"time\":\"18:00\",\"dates\":{\"2027-01-01\":\"\"},\"through\":\"2027-01-02\",\"until\":\"00:00\"}]}",
+  "errors": []
+ },
+ {
+  "label": "同一天結束的時間晚一分鐘可以",
+  "json": "{\"items\":[],\"events\":[{\"name\":\"e\",\"time\":\"18:00\",\"dates\":{\"2027-01-01\":\"\"},\"until\":\"18:01\"}]}",
+  "errors": []
+ },
+ {
+  "label": "同一天結束的時間跟開始一樣",
+  "json": "{\"items\":[],\"events\":[{\"name\":\"e\",\"time\":\"18:00\",\"dates\":{\"2027-01-01\":\"\"},\"until\":\"18:00\"}]}",
+  "errors": [
+   "第 1 個活動：結束的時間點要晚於開始的時間點"
+  ]
+ },
+ {
+  "label": "through 同一天、結束的時間早於開始",
+  "json": "{\"items\":[],\"events\":[{\"name\":\"e\",\"time\":\"18:00\",\"dates\":{\"2027-01-01\":\"\"},\"through\":\"2027-01-01\",\"until\":\"17:59\"}]}",
+  "errors": [
+   "第 1 個活動：結束的時間點要晚於開始的時間點"
+  ]
+ },
+ {
+  "label": "只有一天、00:00 開始 00:00 結束",
+  "json": "{\"items\":[],\"events\":[{\"name\":\"e\",\"time\":\"00:00\",\"dates\":{\"2027-01-01\":\"\"},\"until\":\"00:00\"}]}",
+  "errors": [
+   "第 1 個活動：結束的時間點要晚於開始的時間點"
+  ]
+ },
+ {
+  "label": "重複的活動同一天結束的時間早於開始",
+  "json": "{\"items\":[],\"events\":[{\"name\":\"e\",\"time\":\"18:00\",\"every\":\"day\",\"until\":\"09:00\"}]}",
+  "errors": [
+   "第 1 個活動：結束的時間點要晚於開始的時間點"
+  ]
+ },
+ {
+  "label": "隔天早一點的時間結束可以",
+  "json": "{\"items\":[],\"events\":[{\"name\":\"e\",\"time\":\"18:00\",\"dates\":{\"2027-01-01\":\"\"},\"days\":2,\"until\":\"09:00\"}]}",
+  "errors": []
+ },
+ {
+  "label": "相鄰兩個日期剛好差 days 天可以，跨年也對",
+  "json": "{\"items\":[],\"events\":[{\"name\":\"e\",\"time\":\"18:00\",\"dates\":{\"2027-01-02\":\"\",\"2026-12-30\":\"\"},\"days\":3}]}",
+  "errors": []
+ },
+ {
+  "label": "相鄰兩個日期差不到 days 天就重疊，照日期排，每一對都報",
+  "json": "{\"items\":[],\"events\":[{\"name\":\"e\",\"time\":\"18:00\",\"dates\":{\"2027-01-03\":\"\",\"2026-12-30\":\"\",\"2027-01-01\":\"\"},\"days\":3}]}",
+  "errors": [
+   "第 1 個活動：dates 的 2026-12-30 和 2027-01-01 重疊（days 是 3）",
+   "第 1 個活動：dates 的 2027-01-01 和 2027-01-03 重疊（days 是 3）"
+  ]
+ },
+ {
+  "label": "結束的日期剛好 9999-12-31 可以",
+  "json": "{\"items\":[],\"events\":[{\"name\":\"e\",\"time\":\"18:00\",\"dates\":{\"9999-12-30\":\"x\"},\"days\":2}]}",
+  "errors": []
+ },
+ {
+  "label": "結束的日期超過 9999-12-31",
+  "json": "{\"items\":[],\"events\":[{\"name\":\"e\",\"time\":\"18:00\",\"dates\":{\"9999-12-31\":\"x\"},\"days\":2}]}",
+  "errors": [
+   "第 1 個活動：結束的日期不可超過 9999-12-31"
+  ]
+ },
+ {
+  "label": "每天的活動 days 1 可以",
+  "json": "{\"items\":[],\"events\":[{\"name\":\"e\",\"time\":\"18:00\",\"every\":\"day\",\"days\":1}]}",
+  "errors": []
+ },
+ {
+  "label": "每天的活動 days 2 會重疊",
+  "json": "{\"items\":[],\"events\":[{\"name\":\"e\",\"time\":\"18:00\",\"every\":\"day\",\"days\":2}]}",
+  "errors": [
+   "第 1 個活動：days 不可超過 1（兩次之間最短隔 1 天）"
+  ]
+ },
+ {
+  "label": "每 3 天的活動 days 3 可以",
+  "json": "{\"items\":[],\"events\":[{\"name\":\"e\",\"time\":\"18:00\",\"every\":\"day\",\"interval\":3,\"start\":\"2027-01-01\",\"days\":3}]}",
+  "errors": []
+ },
+ {
+  "label": "每 3 天的活動 days 4 會重疊",
+  "json": "{\"items\":[],\"events\":[{\"name\":\"e\",\"time\":\"18:00\",\"every\":\"day\",\"interval\":3,\"start\":\"2027-01-01\",\"days\":4}]}",
+  "errors": [
+   "第 1 個活動：days 不可超過 3（兩次之間最短隔 3 天）"
+  ]
+ },
+ {
+  "label": "每週的活動 days 7 可以",
+  "json": "{\"items\":[],\"events\":[{\"name\":\"e\",\"time\":\"18:00\",\"every\":\"week\",\"weekday\":\"fri\",\"days\":7}]}",
+  "errors": []
+ },
+ {
+  "label": "每週的活動 days 8 會重疊",
+  "json": "{\"items\":[],\"events\":[{\"name\":\"e\",\"time\":\"18:00\",\"every\":\"week\",\"weekday\":\"fri\",\"days\":8}]}",
+  "errors": [
+   "第 1 個活動：days 不可超過 7（兩次之間最短隔 7 天）"
+  ]
+ },
+ {
+  "label": "每兩週的活動 days 14 可以",
+  "json": "{\"items\":[],\"events\":[{\"name\":\"e\",\"time\":\"18:00\",\"every\":\"week\",\"interval\":2,\"weekday\":\"fri\",\"start\":\"2026-12-04\",\"days\":14}]}",
+  "errors": []
+ },
+ {
+  "label": "每兩週的活動 days 15 會重疊",
+  "json": "{\"items\":[],\"events\":[{\"name\":\"e\",\"time\":\"18:00\",\"every\":\"week\",\"interval\":2,\"weekday\":\"fri\",\"start\":\"2026-12-04\",\"days\":15}]}",
+  "errors": [
+   "第 1 個活動：days 不可超過 14（兩次之間最短隔 14 天）"
+  ]
+ },
+ {
+  "label": "每月的活動 days 28 可以",
+  "json": "{\"items\":[],\"events\":[{\"name\":\"e\",\"time\":\"18:00\",\"every\":\"month\",\"day\":1,\"days\":28}]}",
+  "errors": []
+ },
+ {
+  "label": "每月的活動 days 29 會重疊",
+  "json": "{\"items\":[],\"events\":[{\"name\":\"e\",\"time\":\"18:00\",\"every\":\"month\",\"day\":1,\"days\":29}]}",
+  "errors": [
+   "第 1 個活動：days 不可超過 28（兩次之間最短隔 28 天）"
+  ]
+ },
+ {
+  "label": "每兩個月的活動 days 56 可以",
+  "json": "{\"items\":[],\"events\":[{\"name\":\"e\",\"time\":\"18:00\",\"every\":\"month\",\"interval\":2,\"day\":\"last\",\"start\":\"2026-12\",\"days\":56}]}",
+  "errors": []
+ },
+ {
+  "label": "每兩個月的活動 days 57 會重疊",
+  "json": "{\"items\":[],\"events\":[{\"name\":\"e\",\"time\":\"18:00\",\"every\":\"month\",\"interval\":2,\"day\":\"last\",\"start\":\"2026-12\",\"days\":57}]}",
+  "errors": [
+   "第 1 個活動：days 不可超過 56（兩次之間最短隔 56 天）"
+  ]
+ },
+ {
+  "label": "新欄位的錯誤順序",
+  "json": "{\"items\":[],\"events\":[{\"days\":0,\"through\":\"x\",\"until\":\"x\",\"every\":\"week\",\"foo\":1}]}",
+  "errors": [
+   "第 1 個活動：foo 不是允許的欄位",
+   "第 1 個活動：name 必填",
+   "第 1 個活動：time 必填",
+   "第 1 個活動：days 必須是 1 到 366 的整數",
+   "第 1 個活動：through 格式必須是 yyyy-MM-dd，且是真正存在的日期",
+   "第 1 個活動：until 格式必須是 HH:mm（24 小時制）",
+   "第 1 個活動：days 和 through 只能寫一個",
+   "第 1 個活動：weekday 必填（every=week）",
+   "第 1 個活動：through 只能用在 dates 剛好一個日期的活動"
+  ]
+ },
+ {
+  "label": "通知和活動可以同名",
+  "json": "{\"items\":[{\"name\":\"兔兔樂園\",\"kind\":\"notice\",\"every\":\"day\",\"time\":\"18:00\"}],\"events\":[{\"name\":\"兔兔樂園\",\"time\":\"18:00\",\"every\":\"day\"}]}",
   "errors": []
  }
 ]

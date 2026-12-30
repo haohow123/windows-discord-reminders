@@ -377,5 +377,38 @@
   },
   "date": "2026-12-17",
   "due": true
+ },
+ {
+  "label": "biweekly across the year",
+  "item": {
+   "every": "week",
+   "interval": 2,
+   "weekday": "fri",
+   "start": "2026-12-04"
+  },
+  "date": "2027-01-01",
+  "due": true
+ },
+ {
+  "label": "biweekly across the year",
+  "item": {
+   "every": "week",
+   "interval": 2,
+   "weekday": "fri",
+   "start": "2026-12-04"
+  },
+  "date": "2027-01-08",
+  "due": false
+ },
+ {
+  "label": "biweekly across the year",
+  "item": {
+   "every": "week",
+   "interval": 2,
+   "weekday": "fri",
+   "start": "2026-12-04"
+  },
+  "date": "2027-01-15",
+  "due": true
  }
 ]
