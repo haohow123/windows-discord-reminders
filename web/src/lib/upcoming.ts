@@ -1,16 +1,16 @@
 import { shortDate } from "./model"
-import { dueTasks, parseDate, pollOption, upcomingEvents, upcomingTimeline, type LocalNow, type ReminderConfig } from "./reminders"
+import { dueTasks, EVENT_WINDOW_DAYS, parseDate, pollOption, upcomingEvents, type EventDate, type LocalNow, type ReminderConfig } from "./reminders"
 
-export interface ActivityLine {
-  time: string
-  names: string
-  note: string
-}
-
-export interface ActivityDay {
+export interface ActivityRow {
   day: number
   label: string
-  lines: ActivityLine[]
+  time: string
+  text: string
+}
+
+export interface ActivityBox {
+  name: string
+  rows: ActivityRow[]
 }
 
 export interface TaskDay {
@@ -19,14 +19,7 @@ export interface TaskDay {
   names: string[]
 }
 
-interface Activity {
-  day: number
-  time: string
-  name: string
-  note: string
-}
-
-const ACTIVITY_DAYS = 14
+const IN_PROGRESS_ROW_MAX_DAYS = 7
 const TASK_DAYS = 7
 
 function dayName(day: number, now: LocalNow): string {
@@ -35,34 +28,33 @@ function dayName(day: number, now: LocalNow): string {
   return shortDate(day)
 }
 
-function activitiesFrom(config: ReminderConfig, now: LocalNow): Activity[] {
-  const events = upcomingEvents(config, now).flatMap(({ name, time, dates }) => dates.map(({ date, note }) => ({ day: parseDate(date)!, time, name, note })))
-  const notices = upcomingTimeline(config, now)
-    .filter((batch) => batch.kind === "notices")
-    .flatMap(({ day, time, reminders }) => reminders.map(({ name }) => ({ day, time, name, note: "" })))
-  return [...events, ...notices].toSorted((a, b) => a.day - b.day || a.time.localeCompare(b.time))
+const joinText = (separator: string, ...parts: string[]): string => parts.filter(Boolean).join(separator)
+
+function occurrenceRows({ date, note, lastDay: lastDate, until }: EventDate, eventTime: string, now: LocalNow): ActivityRow[] {
+  const start = parseDate(date)!
+  const lastDay = parseDate(lastDate)!
+  const time = eventTime === "00:00" ? "" : eventTime
+  const isLong = lastDay - start + 1 > IN_PROGRESS_ROW_MAX_DAYS
+  const untilText = until && `到 ${until}`
+  const periodText = lastDay === start ? untilText : `到 ${shortDate(lastDay)}${until}`
+  const row = (day: number, text: string, shownTime = "") => ({ day, label: dayName(day, now), time: shownTime, text })
+  const rows: ActivityRow[] = []
+
+  if (start >= now.day) rows.push(row(start, periodText && !time ? `開始，${periodText}` : periodText, time))
+  else if (!isLong && lastDay === now.day) rows.push(row(now.day, until ? `進行中，到今天 ${until}` : "今天最後一天"))
+  else if (!isLong) rows.push(row(now.day, `進行中，${periodText}`))
+  if (isLong) rows.push(row(lastDay, joinText("，", "最後一天", untilText)))
+
+  return rows.map((r, i) => (i === 0 ? { ...r, text: joinText("；", r.text, note) } : r))
 }
 
-function mergeLines(activities: Activity[]): ActivityLine[] {
-  const lines: ActivityLine[] = []
-  for (const { time, name, note } of activities) {
-    const shownTime = time === "00:00" ? "" : time
-    const sameLine = lines.find((line) => line.time === shownTime && line.note === note)
-    if (sameLine) sameLine.names += `、${name}`
-    else lines.push({ time: shownTime, names: name, note })
-  }
-  return lines
-}
-
-export function activityDays(config: ReminderConfig, now: LocalNow): { within: ActivityDay[]; beyond: ActivityDay[] } {
-  const activities = activitiesFrom(config, now)
-  const days = [...new Set(activities.map(({ day }) => day))].map((day) => ({
-    day,
-    label: dayName(day, now),
-    lines: mergeLines(activities.filter((activity) => activity.day === day)),
-  }))
-  const firstBeyond = now.day + ACTIVITY_DAYS
-  return { within: days.filter(({ day }) => day < firstBeyond), beyond: days.filter(({ day }) => day >= firstBeyond) }
+export function activityBoxes(config: ReminderConfig, now: LocalNow): { within: ActivityBox[]; all: ActivityBox[]; hasBeyond: boolean } {
+  const all = upcomingEvents(config, now)
+    .map(({ name, time, dates }) => ({ name, rows: dates.flatMap((date) => occurrenceRows(date, time, now)) }))
+    .toSorted(({ rows: [a] }, { rows: [b] }) => a!.day - b!.day || a!.time.localeCompare(b!.time))
+  const isWithin = ({ day }: ActivityRow) => day < now.day + EVENT_WINDOW_DAYS
+  const within = all.map(({ name, rows }) => ({ name, rows: rows.filter(isWithin) })).filter(({ rows }) => rows.length > 0)
+  return { within, all, hasBeyond: all.some(({ rows }) => !rows.every(isWithin)) }
 }
 
 const tasksOn = (config: ReminderConfig, day: number): string[] => dueTasks(config, day).map(pollOption)

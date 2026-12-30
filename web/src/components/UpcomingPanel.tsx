@@ -4,7 +4,7 @@ import { useId, useMemo, useState, type ReactNode } from "react"
 import { Button } from "@/components/ui/button"
 import { previewConfig, shortDate, type Draft } from "@/lib/model"
 import type { LocalNow } from "@/lib/reminders"
-import { activityDays, laterTasks, todayTasks, type ActivityDay } from "@/lib/upcoming"
+import { activityBoxes, laterTasks, todayTasks, type ActivityBox } from "@/lib/upcoming"
 import { Panel } from "./Panel"
 
 const ONE_COLUMN_TASKS = 3
@@ -38,65 +38,59 @@ function TaskList({ names }: { names: string[] }) {
   )
 }
 
-function ActivityRows({ days, today }: { days: ActivityDay[]; today: number }) {
+function ActivityBoxes({ boxes, today }: { boxes: ActivityBox[]; today: number }) {
   return (
-    <dl className="divide-y divide-rim/60">
-      {days.map(({ day, label, lines }) => (
-        <div key={day} className={cn(DAY_ROW, "py-2")}>
-          <dt className={DAY_LABEL}>
-            {day === today ? <span className="inline-block rounded-full border border-info/40 bg-info/15 px-1.5 font-sans text-info">{label}</span> : label}
-          </dt>
-          {lines.map(({ time, names, note }) => (
-            <dd key={`${time} ${note}`} className="col-start-2 flex flex-wrap items-baseline gap-x-2 text-sm">
-              {time ? <span className="font-display tabular-nums">{time}</span> : null}
-              <span className="min-w-0 font-medium break-words">{names}</span>
-              {note ? <span className={cn("min-w-0 break-words", day !== today && "text-dim")}>{note}</span> : null}
-            </dd>
+    <div className="panel divide-y divide-rim/60 overflow-clip">
+      {boxes.map(({ name, rows }, box) => (
+        <dl key={box} className="flex flex-col gap-1.5 py-2">
+          {rows.map(({ day, label, time, text }, i) => (
+            <div key={day} className={DAY_ROW}>
+              <dt className={DAY_LABEL}>
+                {day === today ? <span className="inline-block rounded-full border border-info/40 bg-info/15 px-1.5 font-sans text-info">{label}</span> : label}
+              </dt>
+              <dd className="flex flex-wrap items-baseline gap-x-2 text-sm">
+                {time ? <span className="font-display tabular-nums">{time}</span> : null}
+                {i === 0 ? <span className="min-w-0 font-medium break-words">{name}</span> : null}
+                {text ? <span className={cn("min-w-0 break-words", day !== today && "text-dim")}>{text}</span> : null}
+              </dd>
+            </div>
           ))}
-        </div>
+        </dl>
       ))}
-    </dl>
+    </div>
   )
 }
 
 export function UpcomingPanel({ draft, now }: { draft: Draft; now: LocalNow }) {
   const [expanded, setExpanded] = useState(false)
-  const beyondId = useId()
   const config = useMemo(() => previewConfig(draft), [draft])
   const today = useMemo(() => todayTasks(config, now), [config, now])
-  const { within, beyond } = useMemo(() => activityDays(config, now), [config, now])
+  const { within, all, hasBeyond } = useMemo(() => activityBoxes(config, now), [config, now])
   const later = useMemo(() => laterTasks(config, now), [config, now])
   const remind = [...new Set(config.remind)].filter((t) => t !== "00:00")
-  const hasActivities = within.length > 0 || beyond.length > 0
-  const showsAll = expanded && beyond.length > 0
-  const hasRows = within.length > 0 || showsAll
+  const showsAll = expanded && hasBeyond
+  const boxes = showsAll ? all : within
 
   return (
     <Panel title="近期提醒" icon={CalendarClock}>
-      {today.length > 0 || hasActivities || later.length > 0 ? (
+      {today.length > 0 || all.length > 0 || later.length > 0 ? (
         <div className="flex flex-col gap-6">
           <Section title="今天的待辦" aside={<span className="font-display text-xs text-dim tabular-nums">{shortDate(now.day)}</span>}>
             {today.length > 0 ? <TaskList names={today} /> : <p className="text-sm text-dim">今天沒有待辦</p>}
             {today.length > 0 && remind.length > 0 ? <p className="text-xs text-dim tabular-nums">{remind.join("、")} 會再提醒一次</p> : null}
           </Section>
-          {hasActivities ? (
+          {all.length > 0 ? (
             <Section
               title={showsAll ? "全部活動" : "兩週內的活動"}
               aside={
-                beyond.length > 0 ? (
-                  <Button variant="outline" size="xs" aria-expanded={showsAll} aria-controls={beyondId} onClick={() => setExpanded(!showsAll)}>
+                hasBeyond ? (
+                  <Button variant="outline" size="xs" onClick={() => setExpanded(!showsAll)}>
                     {showsAll ? "只看兩週" : "看全部"}
                   </Button>
                 ) : null
               }
             >
-              <div className={cn(hasRows && "panel overflow-clip")}>
-                {within.length > 0 ? <ActivityRows days={within} today={now.day} /> : null}
-                {within.length === 0 && !showsAll ? <p className="text-sm text-dim">兩週內沒有活動</p> : null}
-                <div id={beyondId} hidden={!showsAll} className={cn(within.length > 0 && "border-t border-rim/60")}>
-                  <ActivityRows days={beyond} today={now.day} />
-                </div>
-              </div>
+              {boxes.length > 0 ? <ActivityBoxes boxes={boxes} today={now.day} /> : <p className="text-sm text-dim">兩週內沒有活動</p>}
             </Section>
           ) : null}
           {later.length > 0 ? (

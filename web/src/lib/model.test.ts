@@ -55,7 +55,7 @@ const at = (date: string, time: string) => ({ day: parseDate(date)!, time })
 const now = at("2026-12-01", "21:30")
 const draftOf = (items: DraftItem[], extra: Partial<Draft> = {}): Draft => ({ source: { kind: "preset" }, remind: [], items, events: [], ...extra })
 const timeline = (draft: Draft, from: LocalNow, days?: number) =>
-  upcomingTimeline(previewConfig(draft), from, days).map((b) => `${formatDate(b.day)} ${b.time} ${b.kind} ${b.reminders.map((r) => r.name).join("+")}`)
+  upcomingDue(previewConfig(draft), from, days).map((b) => `${formatDate(b.day)} ${b.time} ${b.kind} ${b.reminders.map((r) => r.name).join("+")}`)
 
 describe("匯出", () => {
   it("一律寫出 interval；間隔是 1、也沒有結束日時不寫 start", () => {
@@ -144,6 +144,29 @@ describe("匯入", () => {
     expect(invalid).toMatchObject({ ok: false, problem: "invalid" })
     expect(invalid.ok ? [] : invalid.errors).toEqual(validateConfig(JSON.parse(bad)))
     expect(invalid.ok ? [] : invalid.errors).not.toEqual([])
+  })
+  it("用了新活動格式的檔案不收，說明編輯器還不支援；新舊格式的清單都一樣", () => {
+    const base = { name: "活動", time: "18:00" }
+    const dates = { "2027-01-01": "" }
+    const newEvents = [
+      { ...base, every: "day" },
+      { ...base, every: "week", interval: 2, weekday: "fri", start: "2026-12-04", days: 3, until: "20:30" },
+      { ...base, every: "month", day: 1, end: "2027-12-31" },
+      { ...base, dates, days: 1 },
+      { ...base, dates, through: "2027-01-03" },
+      { ...base, dates, until: "20:30" },
+    ]
+    for (const event of newEvents) {
+      const list = { items: [], events: [{ ...base, name: "舊的", dates }, event] }
+      for (const file of [list, { groups: [{ name: "g", ...list }] }]) {
+        expect(checkConfigText(JSON.stringify(file))).toEqual({
+          ok: false,
+          problem: "unsupported",
+          errors: ["設定檔：網頁的編輯器還不支援新的活動格式（照規則重複、持續幾天、結束時間），所以沒有匯入"],
+        })
+      }
+    }
+    expect(checkConfigText(JSON.stringify({ items: [], events: [{ ...base, dates, days: 0 }] }))).toMatchObject({ ok: false, problem: "invalid" })
   })
   it("舊格式（groups）合併成一份清單：role 用第一個有填的群組，重複的名稱留給編輯區標出來", () => {
     const item = (name: string) => ({ name, every: "day", interval: 1, time: "22:00" })
@@ -323,6 +346,13 @@ describe("預覽", () => {
     expect(notice.map((o) => formatDate(o.day))).toEqual(["2026-12-03"])
     expect(notice[0]!.companions.map((c) => c.name)).toEqual(["早上"])
   })
+  it("活動和通知同一個時間時在同一則訊息裡", () => {
+    const morning = draft.items[2]!
+    const event: DraftEvent = { id: "e", name: "活動", time: "08:00", dates: [{ id: "r", date: "2026-12-02", note: "" }] }
+    const [first, second] = upcomingFor(morning, { ...draft, events: [event] }, now, 2)
+    expect(first!.companions.map((c) => c.name)).toEqual(["活動"])
+    expect(second!.companions).toEqual([])
+  })
   it("表單有錯的提醒不放進預覽", () => {
     const broken = draftOf([blankItem(now, { name: "", kind: "notice", time: "23:00" }), blankItem(now, { name: "" })], { remind: ["23:30"] })
     expect(timeline(broken, now)).toEqual([])
@@ -492,11 +522,11 @@ describe("身分組 ID", () => {
   })
 
   it("預覽的通知帶 role", () => {
-    expect(upcomingTimeline(previewConfig(withRole(roleId)), now)[0]!.reminders[0]).toMatchObject({ name: "每日任務", role: roleId })
+    expect(upcomingDue(previewConfig(withRole(roleId)), now)[0]!.reminders[0]).toMatchObject({ name: "每日任務", role: roleId })
   })
 
   it("身分組 ID 格式不對時，預覽的通知不帶 role", () => {
-    const reminder = upcomingTimeline(previewConfig(withRole("123")), now)[0]!.reminders[0]!
+    const reminder = upcomingDue(previewConfig(withRole("123")), now)[0]!.reminders[0]!
     expect(reminder).toMatchObject({ name: "每日任務" })
     expect(reminder.role).toBeUndefined()
   })
@@ -668,21 +698,21 @@ describe("活動", () => {
   describe("upcomingEvents", () => {
     const later = ev({ id: "e2", name: "晚上活動", time: "20:00", dates: [{ id: "r1", date: "2026-12-05", note: "甲" }] })
 
-    it("不管多遠都列，日期列到最後一天；依最近的日期、再依時間排序", () => {
+    it("不管多遠都列，日期列到最後一天；照清單的順序，不照日期和時間排", () => {
       const events = upcomingEvents(previewConfig(listOf([ev(), later])), at("2026-12-07", "12:00"))
       expect(events).toEqual([
         {
           name: "週日活動",
           time: "00:00",
           dates: [
-            { date: "2026-12-13", note: "" },
-            { date: "2026-12-20", note: "B" },
+            { date: "2026-12-13", note: "", lastDay: "2026-12-13", until: "" },
+            { date: "2026-12-20", note: "B", lastDay: "2026-12-20", until: "" },
           ],
         },
       ])
-      expect(upcomingEvents(previewConfig(listOf([ev(), later])), at("2026-12-01", "12:00")).map((e) => e.name)).toEqual(["晚上活動", "週日活動"])
+      expect(upcomingEvents(previewConfig(listOf([ev(), later])), at("2026-12-01", "12:00")).map((e) => e.name)).toEqual(["週日活動", "晚上活動"])
       const same = ev({ id: "e3", name: "同一天早一點", time: "00:00", dates: [{ id: "r1", date: "2026-12-05", note: "" }] })
-      expect(upcomingEvents(previewConfig(listOf([later, same])), now).map((e) => e.name)).toEqual(["同一天早一點", "晚上活動"])
+      expect(upcomingEvents(previewConfig(listOf([later, same])), now).map((e) => e.name)).toEqual(["晚上活動", "同一天早一點"])
     })
 
     it("今天的活動日過了發送時間還是列出；過去的日期不列", () => {
@@ -803,7 +833,7 @@ describe("活動", () => {
     expect(batches.map((b) => [formatDate(b.day), b.time, b.kind, b.reminders.map((r) => [r.name, r.dates])])).toEqual([
       [formatDate(now.day), "00:00", "tasks", [["每日任務", undefined]]],
       [tomorrow, "00:00", "tasks", [["每日任務", undefined]]],
-      [tomorrow, "00:00", "notices", [["週日活動", [{ date: tomorrow, note: "內容" }]]]],
+      [tomorrow, "00:00", "notices", [["週日活動", [{ date: tomorrow, note: "內容", lastDay: tomorrow, until: "" }]]]],
     ])
     const bad = ev({ name: "", dates: [{ id: "r1", date: tomorrow, note: "內容" }] })
     expect(upcomingDue(previewConfig(listOf([bad])), now, 2).map((b) => b.kind)).toEqual(["tasks", "tasks"])

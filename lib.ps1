@@ -27,12 +27,25 @@ function Get-TaskAfter {
     return $time
 }
 
+function Test-TimeText {
+    param([AllowNull()]$Value)
+    return ($Value -is [string] -and $Value -cmatch '^([01][0-9]|2[0-3]):[0-5][0-9]\z')
+}
+
+function Format-DateText {
+    param([Parameter(Mandatory)][datetime]$Date)
+    return $Date.ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
+}
+
+function ConvertFrom-DateText {
+    param([AllowNull()]$Value)
+    $parsed = [datetime]::MinValue
+    if ($Value -is [string] -and [datetime]::TryParseExact($Value, 'yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::None, [ref]$parsed)) { return $parsed }
+}
+
 function Test-ReminderItem {
     param([Parameter(Mandatory)]$Item, [Parameter(Mandatory)][string]$Prefix, [Parameter(Mandatory)]$Errors)
     $allowed = 'name', 'every', 'interval', 'time', 'weekday', 'day', 'start', 'end', 'kind'
-    $weekdays = 'mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'
-    $inv = [Globalization.CultureInfo]::InvariantCulture
-    $none = [Globalization.DateTimeStyles]::None
 
     $props = @($Item.PSObject.Properties | ForEach-Object { $_.Name })
     foreach ($p in $props) {
@@ -51,14 +64,7 @@ function Test-ReminderItem {
         $Errors.Add("${Prefix}：name 不可超過 46 個字（有 time 的待辦）")
     }
 
-    $every = $null
-    if ($props -notcontains 'every') {
-        $Errors.Add("${Prefix}：every 必填")
-    } elseif ($Item.every -isnot [string] -or @('day', 'week', 'month') -cnotcontains $Item.every) {
-        $Errors.Add("${Prefix}：every 必須是 day、week 或 month")
-    } else {
-        $every = $Item.every
-    }
+    $every = Test-ReminderEvery -Item $Item -Prefix $Prefix -Errors $Errors
 
     $isNotice = $false
     if ($props -contains 'kind') {
@@ -71,9 +77,30 @@ function Test-ReminderItem {
 
     if ($props -notcontains 'time') {
         if ($isNotice) { $Errors.Add("${Prefix}：time 必填（kind=notice）") }
-    } elseif ($Item.time -isnot [string] -or $Item.time -cnotmatch '^([01][0-9]|2[0-3]):[0-5][0-9]\z') {
+    } elseif (-not (Test-TimeText $Item.time)) {
         $Errors.Add("${Prefix}：time 格式必須是 HH:mm（24 小時制）")
     }
+
+    Test-ReminderRepeat -Item $Item -Every $every -Prefix $Prefix -Errors $Errors
+}
+
+function Test-ReminderEvery {
+    param([Parameter(Mandatory)]$Item, [Parameter(Mandatory)][string]$Prefix, [Parameter(Mandatory)]$Errors)
+    if ($Item.PSObject.Properties.Name -notcontains 'every') {
+        $Errors.Add("${Prefix}：every 必填")
+    } elseif ($Item.every -isnot [string] -or @('day', 'week', 'month') -cnotcontains $Item.every) {
+        $Errors.Add("${Prefix}：every 必須是 day、week 或 month")
+    } else {
+        return $Item.every
+    }
+}
+
+function Test-ReminderRepeat {
+    param([Parameter(Mandatory)]$Item, [AllowNull()]$Every, [Parameter(Mandatory)][string]$Prefix, [Parameter(Mandatory)]$Errors)
+    $weekdays = 'mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'
+    $inv = [Globalization.CultureInfo]::InvariantCulture
+    $none = [Globalization.DateTimeStyles]::None
+    $props = @($Item.PSObject.Properties | ForEach-Object { $_.Name })
 
     if ($every -eq 'week') {
         if ($props -notcontains 'weekday') {
@@ -136,12 +163,12 @@ function Test-ReminderItem {
 
 function Test-ReminderEvent {
     param([Parameter(Mandatory)]$Evt, [Parameter(Mandatory)][string]$Prefix, [Parameter(Mandatory)]$Errors)
-    $inv = [Globalization.CultureInfo]::InvariantCulture
-    $none = [Globalization.DateTimeStyles]::None
+    $repeatFields = 'interval', 'weekday', 'day', 'start', 'end'
+    $allowed = @('name', 'time', 'dates', 'every') + $repeatFields + @('days', 'through', 'until')
 
     $props = @($Evt.PSObject.Properties | ForEach-Object { $_.Name })
     foreach ($p in $props) {
-        if ('name', 'time', 'dates' -notcontains $p) { $Errors.Add("${Prefix}：$p 不是允許的欄位") }
+        if ($allowed -notcontains $p) { $Errors.Add("${Prefix}：$p 不是允許的欄位") }
     }
 
     if ($props -notcontains 'name') {
@@ -156,14 +183,63 @@ function Test-ReminderEvent {
 
     if ($props -notcontains 'time') {
         $Errors.Add("${Prefix}：time 必填")
-    } elseif ($Evt.time -isnot [string] -or $Evt.time -cnotmatch '^([01][0-9]|2[0-3]):[0-5][0-9]\z') {
+    } elseif (-not (Test-TimeText $Evt.time)) {
         $Errors.Add("${Prefix}：time 格式必須是 HH:mm（24 小時制）")
     }
 
-    if ($props -notcontains 'dates') {
-        $Errors.Add("${Prefix}：dates 必填")
-        return
+    $days = 1
+    if ($props -contains 'days') {
+        $days = $Evt.days
+        if (-not (($days -is [int] -or $days -is [long]) -and $days -ge 1 -and $days -le 366)) {
+            $days = $null
+            $Errors.Add("${Prefix}：days 必須是 1 到 366 的整數")
+        }
     }
+    if ($props -contains 'through' -and $null -eq (ConvertFrom-DateText $Evt.through)) { $Errors.Add("${Prefix}：through 格式必須是 yyyy-MM-dd，且是真正存在的日期") }
+    if ($props -contains 'until' -and -not (Test-TimeText $Evt.until)) { $Errors.Add("${Prefix}：until 格式必須是 HH:mm（24 小時制）") }
+    if ($props -contains 'days' -and $props -contains 'through') { $Errors.Add("${Prefix}：days 和 through 只能寫一個") }
+
+    if ($props -contains 'dates' -and $props -contains 'every') {
+        $Errors.Add("${Prefix}：dates 和 every 只能寫一個")
+    } elseif ($props -contains 'every') {
+        Test-RepeatingEvent -Evt $Evt -Days $days -Prefix $Prefix -Errors $Errors
+    } elseif ($props -contains 'dates') {
+        foreach ($field in $repeatFields) {
+            if ($props -contains $field) { $Errors.Add("${Prefix}：$field 只能跟 every 一起用") }
+        }
+        Test-EventDates -Evt $Evt -Days $days -Prefix $Prefix -Errors $Errors
+    } else {
+        $Errors.Add("${Prefix}：dates 或 every 必填")
+    }
+}
+
+function Test-RepeatingEvent {
+    param([Parameter(Mandatory)]$Evt, [AllowNull()][Nullable[int]]$Days, [Parameter(Mandatory)][string]$Prefix, [Parameter(Mandatory)]$Errors)
+    $errorsBefore = $Errors.Count
+    $every = Test-ReminderEvery -Item $Evt -Prefix $Prefix -Errors $Errors
+    Test-ReminderRepeat -Item $Evt -Every $every -Prefix $Prefix -Errors $Errors
+    $repeatIsValid = $Errors.Count -eq $errorsBefore
+    if ($Evt.PSObject.Properties.Name -contains 'through') {
+        $Errors.Add("${Prefix}：through 只能用在 dates 剛好一個日期的活動")
+    } else {
+        Test-EventEndAfterStart -Evt $Evt -Days $Days -Prefix $Prefix -Errors $Errors
+    }
+    if ($null -eq $Days -or -not $repeatIsValid) { return }
+    $interval = if ($null -ne $Evt.interval) { [int]$Evt.interval } else { 1 }
+    $shortest = @{ day = 1; week = 7; month = 28 }[$every] * $interval
+    if ($Days -gt $shortest) { $Errors.Add("${Prefix}：days 不可超過 ${shortest}（兩次之間最短隔 $shortest 天）") }
+}
+
+function Test-EventEndAfterStart {
+    param([Parameter(Mandatory)]$Evt, [AllowNull()][Nullable[int]]$Days, [Parameter(Mandatory)][string]$Prefix, [Parameter(Mandatory)]$Errors)
+    if ($null -eq $Days) { return }
+    $endsBySameDayStart = $Days -eq 1 -and (Test-TimeText $Evt.time) -and (Test-TimeText $Evt.until) -and [string]::CompareOrdinal($Evt.until, $Evt.time) -le 0
+    if ($Days -lt 1 -or $endsBySameDayStart) { $Errors.Add("${Prefix}：結束的時間點要晚於開始的時間點") }
+}
+
+function Test-EventDates {
+    param([Parameter(Mandatory)]$Evt, [AllowNull()][Nullable[int]]$Days, [Parameter(Mandatory)][string]$Prefix, [Parameter(Mandatory)]$Errors)
+    $props = @($Evt.PSObject.Properties | ForEach-Object { $_.Name })
     $dates = $Evt.dates
     if ($dates -isnot [System.Management.Automation.PSCustomObject]) {
         $Errors.Add("${Prefix}：dates 必須是物件，例如 {`"2026-12-13`": `"內容`"}")
@@ -175,10 +251,7 @@ function Test-ReminderEvent {
         return
     }
     foreach ($key in $keys) {
-        $parsed = [datetime]::MinValue
-        if (-not [datetime]::TryParseExact($key, 'yyyy-MM-dd', $inv, $none, [ref]$parsed)) {
-            $Errors.Add("${Prefix}：dates 的 $key 不是 yyyy-MM-dd 日期")
-        }
+        if ($null -eq (ConvertFrom-DateText $key)) { $Errors.Add("${Prefix}：dates 的 $key 不是 yyyy-MM-dd 日期") }
         $text = $dates.$key
         if ($text -isnot [string]) {
             $Errors.Add("${Prefix}：$key 的內容必須是字串")
@@ -186,6 +259,24 @@ function Test-ReminderEvent {
             $Errors.Add("${Prefix}：$key 的內容不可包含控制字元（換行、tab 等）")
         } elseif ($text.Length -gt 500) {
             $Errors.Add("${Prefix}：$key 的內容不可超過 500 個字")
+        }
+    }
+
+    $starts = @($keys | ForEach-Object { ConvertFrom-DateText $_ } | Sort-Object)
+    if ($props -notcontains 'through') {
+        Test-EventEndAfterStart -Evt $Evt -Days $Days -Prefix $Prefix -Errors $Errors
+    } elseif ($keys.Count -gt 1) {
+        $Errors.Add("${Prefix}：through 只能用在 dates 剛好一個日期的活動")
+    } elseif ($props -notcontains 'days') {
+        $through = ConvertFrom-DateText $Evt.through
+        $length = if ($null -ne $through -and $starts.Count -gt 0) { ($through - $starts[0]).Days + 1 }
+        Test-EventEndAfterStart -Evt $Evt -Days $length -Prefix $Prefix -Errors $Errors
+    }
+    if ($null -eq $Days) { return }
+    if ($starts.Count -gt 0 -and ([datetime]::MaxValue.Date - $starts[-1]).Days -lt $Days - 1) { $Errors.Add("${Prefix}：結束的日期不可超過 9999-12-31") }
+    for ($i = 1; $i -lt $starts.Count; $i++) {
+        if (($starts[$i] - $starts[$i - 1]).Days -lt $Days) {
+            $Errors.Add("${Prefix}：dates 的 $(Format-DateText $starts[$i - 1]) 和 $(Format-DateText $starts[$i]) 重疊（days 是 ${Days}）")
         }
     }
 }
@@ -377,24 +468,91 @@ function Get-ReminderStartDay {
     return $Now.Date.AddDays(1)
 }
 
-function Get-ComingDates {
-    param([Parameter(Mandatory)]$Evt, [Parameter(Mandatory)][string]$From)
-    $Evt.dates.PSObject.Properties | Where-Object { [string]::CompareOrdinal($_.Name, $From) -ge 0 } | Sort-Object -Property Name | ForEach-Object { [pscustomobject]@{ Date = $_.Name; Note = $_.Value } }
+$script:EventWindowDays = 14
+
+function Get-EventsAndNotices {
+    param([Parameter(Mandatory)]$Config)
+    $Config.events | Where-Object { $null -ne $_ }
+    $Config.items | Where-Object { $_.kind -ceq 'notice' }
+}
+
+function Get-EventDays {
+    param([Parameter(Mandatory)]$Evt)
+    if ($null -ne $Evt.days) { return [int]$Evt.days }
+    return 1
+}
+
+function Get-EventStarts {
+    param([Parameter(Mandatory)]$Evt, [Parameter(Mandatory)][datetime]$Today)
+    if ($null -ne $Evt.dates) {
+        $Evt.dates.PSObject.Properties | ForEach-Object { ConvertFrom-DateText $_.Name } | Sort-Object
+        return
+    }
+    for ($i = 1 - (Get-EventDays -Evt $Evt); $i -lt $script:EventWindowDays; $i++) {
+        $day = $Today.Date.AddDays($i)
+        if (Test-ReminderDue -Item $Evt -Date $day) { $day }
+    }
+}
+
+function New-EventOccurrence {
+    param([Parameter(Mandatory)]$Evt, [Parameter(Mandatory)][datetime]$Start)
+    $date = Format-DateText $Start
+    $end = if ($null -ne $Evt.through) { ConvertFrom-DateText $Evt.through } else { $Start.AddDays((Get-EventDays -Evt $Evt) - 1) }
+    $endsAtMidnight = $Evt.until -ceq '00:00'
+    if ($endsAtMidnight) { $end = $end.AddDays(-1) }
+    return [pscustomobject]@{ Date = $date; Note = [string]$Evt.dates.$date; LastDay = (Format-DateText $end); Until = $(if ($endsAtMidnight) { '' } else { [string]$Evt.until }) }
+}
+
+function Get-UnfinishedOccurrences {
+    param([Parameter(Mandatory)]$Evt, [Parameter(Mandatory)][datetime]$Today)
+    $todayText = Format-DateText $Today
+    foreach ($start in @(Get-EventStarts -Evt $Evt -Today $Today)) {
+        $occurrence = New-EventOccurrence -Evt $Evt -Start $start
+        if ([string]::CompareOrdinal($occurrence.LastDay, $todayText) -ge 0) { $occurrence }
+    }
+}
+
+function Get-LastOccurrence {
+    param([Parameter(Mandatory)]$Evt)
+    $start = if ($null -ne $Evt.dates) {
+        $Evt.dates.PSObject.Properties | ForEach-Object { ConvertFrom-DateText $_.Name } | Sort-Object | Select-Object -Last 1
+    } elseif ($Evt.end) {
+        $end = ConvertFrom-DateText $Evt.end
+        $daysBack = [Math]::Min(3660, ($end - [datetime]::MinValue).Days)
+        0..$daysBack | ForEach-Object { $end.AddDays(-$_) } | Where-Object { Test-ReminderDue -Item $Evt -Date $_ } | Select-Object -First 1
+    }
+    if ($null -ne $start) { New-EventOccurrence -Evt $Evt -Start $start }
+}
+
+function Get-NextEventSends {
+    param([Parameter(Mandatory)]$Evt, [Parameter(Mandatory)][datetime]$Now)
+    $today = Format-DateText $Now
+    $from = Get-ReminderStartDay -Item $Evt -Now $Now
+    $fromText = Format-DateText $from
+    $occurrences = @(Get-UnfinishedOccurrences -Evt $Evt -Today $Now)
+    if ($null -ne $Evt.every) {
+        $occurrences += @(Get-NextReminderDates -Item $Evt -From $from -Count 1 | ForEach-Object { New-EventOccurrence -Evt $Evt -Start $_ })
+    }
+    $starting = $occurrences | Where-Object { [string]::CompareOrdinal($_.Date, $fromText) -ge 0 } | Select-Object -First 1
+    $ending = $occurrences | Where-Object { $_.LastDay -cne $_.Date -and [string]::CompareOrdinal($_.LastDay, $today) -gt 0 } | Select-Object -First 1
+    @(
+        if ($starting) { [pscustomobject]@{ Date = $starting.Date; Time = [string]$Evt.time; IsLastDay = $false } }
+        if ($ending) { [pscustomobject]@{ Date = $ending.LastDay; Time = '00:00'; IsLastDay = $true } }
+    ) | Sort-Object -Property Date
 }
 
 function Get-DueReminders {
     param([Parameter(Mandatory)]$Config, [Parameter(Mandatory)][datetime]$Date, [Parameter(Mandatory)][string]$Time)
-    $dayText = $Date.ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
-    foreach ($ev in @($Config.events | Where-Object { $null -ne $_ })) {
-        if ($ev.time -ceq $Time -and $ev.dates.PSObject.Properties[$dayText]) {
-            [pscustomobject]@{ Name = $ev.name; Role = $Config.role; Dates = @(Get-ComingDates -Evt $ev -From $dayText) }
-        }
-    }
-    foreach ($every in 'day', 'week', 'month') {
-        foreach ($item in @($Config.items)) {
-            if ($item.kind -ceq 'notice' -and $item.every -ceq $every -and $item.time -ceq $Time -and (Test-ReminderDue -Item $item -Date $Date)) {
-                [pscustomobject]@{ Name = $item.name; Role = $Config.role; Dates = $null }
-            }
+    $today = Format-DateText $Date
+    foreach ($ev in @(Get-EventsAndNotices -Config $Config)) {
+        if ($ev.time -cne $Time -and $Time -cne '00:00') { continue }
+        $occurrences = @(Get-UnfinishedOccurrences -Evt $ev -Today $Date)
+        $starting = @($occurrences | Where-Object { $_.Date -ceq $today })
+        $ending = @($occurrences | Where-Object { $_.LastDay -ceq $today -and $_.Date -cne $today })
+        if ($ev.time -ceq $Time -and $starting.Count -gt 0) {
+            [pscustomobject]@{ Name = $ev.name; Role = $Config.role; Dates = $(if ($null -ne $ev.dates) { $occurrences } else { $starting }); IsLastDay = $false }
+        } elseif ($Time -ceq '00:00' -and $ending.Count -gt 0) {
+            [pscustomobject]@{ Name = $ev.name; Role = $Config.role; Dates = $ending; IsLastDay = $true }
         }
     }
 }
@@ -492,38 +650,21 @@ function Write-PollState {
 
 function Get-UpcomingReminders {
     param([Parameter(Mandatory)]$Config, [Parameter(Mandatory)][datetime]$Now, [int]$Days = 7)
-    $inv = [Globalization.CultureInfo]::InvariantCulture
-    $times = [string[]]@(@($Config.items) | Where-Object { $_.kind -ceq 'notice' } | ForEach-Object { [string]$_.time } | Select-Object -Unique)
-    [Array]::Sort($times, [StringComparer]::Ordinal)
-    $nowTime = $Now.ToString('HH:mm', $inv)
     for ($i = 0; $i -lt $Days; $i++) {
         $day = $Now.Date.AddDays($i)
         $tasks = @(Get-DueTasks -Config $Config -Date $day)
         if ($tasks.Count -gt 0) {
-            [pscustomobject]@{ Date = $day.ToString('yyyy-MM-dd', $inv); Time = '00:00'; Kind = 'tasks'; Names = @($tasks | ForEach-Object { Format-PollOption -Task $_ }) }
-        }
-        foreach ($time in $times) {
-            if ($i -eq 0 -and [string]::CompareOrdinal($time, $nowTime) -le 0) { continue }
-            $due = @(Get-DueReminders -Config $Config -Date $day -Time $time | Where-Object { $null -eq $_.Dates })
-            if ($due.Count -gt 0) {
-                [pscustomobject]@{ Date = $day.ToString('yyyy-MM-dd', $inv); Time = $time; Kind = 'notices'; Names = @($due | ForEach-Object { [string]$_.Name }) }
-            }
+            [pscustomobject]@{ Date = (Format-DateText $day); Time = '00:00'; Kind = 'tasks'; Names = @($tasks | ForEach-Object { Format-PollOption -Task $_ }) }
         }
     }
 }
 
 function Get-UpcomingEvents {
     param([Parameter(Mandatory)]$Config, [Parameter(Mandatory)][datetime]$Now)
-    $today = $Now.ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
-    $index = 0
-    $found = foreach ($ev in @($Config.events | Where-Object { $null -ne $_ })) {
-        $index++
-        $coming = @(Get-ComingDates -Evt $ev -From $today)
-        if ($coming.Count -gt 0) {
-            [pscustomobject]@{ Key = $coming[0].Date + ' ' + $ev.time; Index = $index; Event = [pscustomobject]@{ Name = $ev.name; Time = $ev.time; Dates = $coming } }
-        }
+    foreach ($ev in @(Get-EventsAndNotices -Config $Config)) {
+        $coming = @(Get-UnfinishedOccurrences -Evt $ev -Today $Now)
+        if ($coming.Count -gt 0) { [pscustomobject]@{ Name = $ev.name; Time = $ev.time; Dates = $coming } }
     }
-    @($found) | Sort-Object -Property Key, Index | ForEach-Object { $_.Event }
 }
 
 function Select-UniqueRoles {
@@ -546,27 +687,41 @@ function Format-RoleTags {
     return (@(@($Roles) | Where-Object { $_ } | ForEach-Object { "<@&$_>" }) -join ' ')
 }
 
+function Format-MonthDay {
+    param([Parameter(Mandatory)][string]$DateText)
+    return '{0}/{1}' -f [int]$DateText.Substring(5, 2), [int]$DateText.Substring(8, 2)
+}
+
+function Format-OccurrencePeriod {
+    param([Parameter(Mandatory)]$Occurrence)
+    $start = Format-MonthDay $Occurrence.Date
+    $lastDay = if ($Occurrence.LastDay -cne $Occurrence.Date) { Format-MonthDay $Occurrence.LastDay }
+    $end = @($lastDay, $Occurrence.Until | Where-Object { $_ }) -join ' '
+    if ($end) { return "$start ～ $end" }
+    return $start
+}
+
+function Format-OccurrenceLastDay {
+    param([Parameter(Mandatory)]$Occurrence)
+    $text = "$(Format-MonthDay $Occurrence.LastDay) 最後一天"
+    if ($Occurrence.Until) { $text += "，到 $($Occurrence.Until)" }
+    return $text
+}
+
 function Get-ReminderMessages {
     param([Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Reminders, [switch]$ForToasts)
-    $events = @($Reminders | Where-Object { $null -ne $_.Dates })
-    $items = @($Reminders | Where-Object { $null -eq $_.Dates })
-    $blocks = @(foreach ($ev in $events) {
+    $blocks = @(foreach ($reminder in $Reminders) {
         $lines = New-Object System.Collections.Generic.List[string]
-        $lines.Add([string]$ev.Name)
-        foreach ($d in @($ev.Dates)) {
-            $lines.Add(('{0}/{1}' -f [int]$d.Date.Substring(5, 2), [int]$d.Date.Substring(8, 2)))
+        $lines.Add([string]$reminder.Name)
+        foreach ($d in @($reminder.Dates)) {
+            $lines.Add($(if ($reminder.IsLastDay) { Format-OccurrenceLastDay $d } else { Format-OccurrencePeriod $d }))
             if ($d.Note) { $lines.Add($d.Note) }
         }
         $lines -join "`n"
     })
     if ($blocks.Count -gt 1 -and -not $ForToasts) { $blocks = @($blocks -join "`n`n") }
     foreach ($block in $blocks) {
-        New-ReminderMessage -Lines @($block) -Roles $(if ($ForToasts) { @() } else { @(Select-UniqueRoles -Roles @($events | ForEach-Object { $_.Role })) })
-    }
-    if ($items.Count -gt 0) {
-        $lines = New-Object System.Collections.Generic.List[string]
-        for ($i = 0; $i -lt $items.Count; $i++) { $lines.Add("$($i + 1). $($items[$i].Name)") }
-        New-ReminderMessage -Lines $lines -Roles $(if ($ForToasts) { @() } else { @(Select-UniqueRoles -Roles @($items | ForEach-Object { $_.Role })) })
+        New-ReminderMessage -Lines @($block) -Roles $(if ($ForToasts) { @() } else { @(Select-UniqueRoles -Roles @($Reminders | ForEach-Object { $_.Role })) })
     }
 }
 
@@ -609,12 +764,12 @@ function Get-ReminderTaskName {
 }
 
 function Format-ReminderSchedule {
-    param([Parameter(Mandatory)]$Item)
+    param([Parameter(Mandatory)]$Item, [switch]$IsEvent)
     $interval = 1
     if ($Item.interval -is [int] -or $Item.interval -is [long]) { $interval = [int]$Item.interval }
     $text = ''
     $after = Get-TaskAfter -Item $Item
-    $timeText = if ($Item.kind -ceq 'notice') { " $($Item.time)" } elseif ($after) { " $after 後" } else { '' }
+    $timeText = if ($IsEvent -or $Item.kind -ceq 'notice') { " $($Item.time)" } elseif ($after) { " $after 後" } else { '' }
     switch ($Item.every) {
         'day' {
             $text = if ($interval -gt 1) { "每 $interval 天$timeText" } else { "每天$timeText" }

@@ -15,6 +15,7 @@ import {
   reminderMessages,
   startDay,
   toDayNumber,
+  upcomingDue,
   upcomingEvents,
   upcomingTimeline,
   validateConfig,
@@ -208,11 +209,11 @@ describe("下次日期", () => {
 })
 
 describe("同一批提醒一則訊息", () => {
-  it("同一天同一時間的提醒合成一則，照 json 的順序編號", () => {
+  it("同一天同一時間的通知合成一則，照 json 的順序，一個名稱一段", () => {
     const example = JSON.parse(repoFile("reminders.example.json")) as ReminderConfig
     const config = { ...example, items: example.items.map((i) => ({ ...i, kind: "notice" as const })) }
     const batch = dueReminders(config, day("2026-12-31"), "20:00")
-    expect(reminderMessages(batch).map((m) => m.text)).toEqual(["1. Happy Day 最後一天\n2. Happy Day硬幣要用光"])
+    expect(reminderMessages(batch).map((m) => m.text)).toEqual(["Happy Day 最後一天\n12/31\n\nHappy Day硬幣要用光\n12/31"])
     expect(dueReminders(config, day("2026-12-31"), "21:00").map((r) => r.name)).toEqual(["冬季活動每日"])
   })
 })
@@ -229,8 +230,9 @@ describe("format-cases.json（跟 PowerShell 共用）", () => {
   })
   it("dueReminders 帶設定檔的 role，沒設就沒有這個欄位", () => {
     const items: ReminderConfig["items"] = [{ name: "a1", kind: "notice", every: "day", time: "20:00" }]
-    expect(dueReminders({ role: "111111111111111111", items }, day("2026-12-30"), "20:00")).toEqual([{ name: "a1", role: "111111111111111111" }])
-    expect(dueReminders({ items }, day("2026-12-30"), "20:00")).toEqual([{ name: "a1" }])
+    const dates = [{ date: "2026-12-30", note: "", lastDay: "2026-12-30", until: "" }]
+    expect(dueReminders({ role: "111111111111111111", items }, day("2026-12-30"), "20:00")).toEqual([{ name: "a1", role: "111111111111111111", dates }])
+    expect(dueReminders({ items }, day("2026-12-30"), "20:00")).toEqual([{ name: "a1", dates }])
   })
 })
 
@@ -248,12 +250,12 @@ describe("batch-cases.json（跟 PowerShell 共用）", () => {
   })
 })
 
-describe("preview-cases.json（跟 PowerShell 共用：7 天的提醒和全部活動）", () => {
+describe("preview-cases.json（跟 PowerShell 共用：7 天的待辦和還沒結束的活動）", () => {
   const cases = JSON.parse(repoFile("tests/preview-cases.json")) as {
     label: string
     now: string
     config: ReminderConfig
-    preview: { date: string; time: string; kind: "tasks" | "notices"; names: string[] }[]
+    preview: { date: string; time: string; kind: "tasks"; names: string[] }[]
     events: UpcomingEvent[]
   }[]
   it("有資料", () => expect(cases.length).toBeGreaterThan(0))
@@ -264,10 +266,24 @@ describe("preview-cases.json（跟 PowerShell 共用：7 天的提醒和全部�
       date: formatDate(b.day),
       time: b.time,
       kind: b.kind,
-      names: b.reminders.map((r) => (b.kind === "tasks" ? pollOption(r) : r.name)),
+      names: b.reminders.map(pollOption),
     }))
     expect(got).toEqual(c.preview)
     expect(upcomingEvents(c.config, now)).toEqual(c.events)
+  })
+})
+
+describe("接下來要發的時間", () => {
+  const sends = (config: ReminderConfig, date: string, time: string) =>
+    upcomingDue(config, { day: day(date), time }).map((b) => `${formatDate(b.day)} ${b.time} ${b.reminders.map((r) => r.name).join("+")}`)
+  const rabbit: ReminderConfig = {
+    items: [],
+    events: [{ name: "兔兔樂園", time: "18:00", every: "week", interval: 2, weekday: "fri", start: "2026-12-04", days: 3, until: "20:30" }],
+  }
+  it("有期間的活動算開始和最後一天 00:00 兩次，過了的不算", () => {
+    expect(sends(rabbit, "2027-01-01", "10:00")).toEqual(["2027-01-01 18:00 兔兔樂園", "2027-01-03 00:00 兔兔樂園"])
+    expect(sends(rabbit, "2027-01-01", "18:00")).toEqual(["2027-01-03 00:00 兔兔樂園"])
+    expect(sends(rabbit, "2027-01-03", "00:00")).toEqual([])
   })
 })
 
