@@ -637,7 +637,6 @@ export function upcomingDue(config: ReminderConfig, now: LocalNow, days = 7): Ba
     const tasks = dueTasks(config, day)
     if (tasks.length > 0) batches.push({ kind: "tasks", day, time: "00:00", reminders: tasks })
     for (const time of times) {
-      if (day === now.day && time <= now.time) continue
       const reminders = dueReminders(config, day, time)
       if (reminders.length > 0) batches.push({ kind: "notices", day, time, reminders })
     }

@@ -130,3 +130,25 @@ describe("待辦", () => {
     ])
   })
 })
+
+describe("隔週五到週日的兔兔樂園寫成兩個通知", () => {
+  const rabbit = listOf(
+    [],
+    [
+      { name: "兔兔樂園開始", kind: "notice", every: "week", interval: 2, weekday: "fri", time: "18:00", start: "2026-12-04" },
+      { name: "兔兔樂園進行中", kind: "notice", every: "week", interval: 2, weekday: "sat", time: "00:00", start: "2026-12-05" },
+    ],
+  )
+  const todayLines = (when: string) =>
+    activityDays(rabbit, at(when))
+      .within.filter((d) => d.label === "今天")
+      .flatMap((d) => d.lines)
+
+  it("週五 18:00 發出去之後，當天還是列著", () => {
+    expect(todayLines("2027-01-01 19:00")).toEqual([{ time: "18:00", names: "兔兔樂園開始", note: "" }])
+  })
+
+  it("週六中午打開看得到進行中", () => {
+    expect(todayLines("2027-01-02 12:00")).toEqual([{ time: "", names: "兔兔樂園進行中", note: "" }])
+  })
+})

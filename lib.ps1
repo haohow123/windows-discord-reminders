@@ -495,7 +495,6 @@ function Get-UpcomingReminders {
     $inv = [Globalization.CultureInfo]::InvariantCulture
     $times = [string[]]@(@($Config.items) | Where-Object { $_.kind -ceq 'notice' } | ForEach-Object { [string]$_.time } | Select-Object -Unique)
     [Array]::Sort($times, [StringComparer]::Ordinal)
-    $nowTime = $Now.ToString('HH:mm', $inv)
     for ($i = 0; $i -lt $Days; $i++) {
         $day = $Now.Date.AddDays($i)
         $tasks = @(Get-DueTasks -Config $Config -Date $day)
@@ -503,7 +502,6 @@ function Get-UpcomingReminders {
             [pscustomobject]@{ Date = $day.ToString('yyyy-MM-dd', $inv); Time = '00:00'; Kind = 'tasks'; Names = @($tasks | ForEach-Object { Format-PollOption -Task $_ }) }
         }
         foreach ($time in $times) {
-            if ($i -eq 0 -and [string]::CompareOrdinal($time, $nowTime) -le 0) { continue }
             $due = @(Get-DueReminders -Config $Config -Date $day -Time $time | Where-Object { $null -eq $_.Dates })
             if ($due.Count -gt 0) {
                 [pscustomobject]@{ Date = $day.ToString('yyyy-MM-dd', $inv); Time = $time; Kind = 'notices'; Names = @($due | ForEach-Object { [string]$_.Name }) }
