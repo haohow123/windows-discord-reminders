@@ -8,7 +8,7 @@ import { activityDays, laterTasks, todayTasks, type ActivityDay } from "@/lib/up
 import { Panel } from "./Panel"
 
 const ONE_COLUMN_TASKS = 3
-const DAY_ROW = "grid grid-cols-[4.5rem_minmax(0,1fr)] items-baseline gap-x-2 gap-y-1"
+const DAY_ROW = "grid grid-cols-[4.5rem_minmax(0,1fr)] items-baseline gap-x-2 gap-y-1 px-3"
 const DAY_LABEL = "font-display text-xs font-semibold tabular-nums"
 
 function Section({ title, aside, children }: { title: string; aside: ReactNode; children: ReactNode }) {
@@ -16,7 +16,7 @@ function Section({ title, aside, children }: { title: string; aside: ReactNode; 
   return (
     <section aria-labelledby={id} className="flex flex-col gap-1.5">
       <div className="flex flex-wrap items-center justify-between gap-x-2">
-        <h3 id={id} className="text-sm font-bold">
+        <h3 id={id} className="border-l-4 border-brand-rim pl-2 text-sm font-semibold">
           {title}
         </h3>
         {aside}
@@ -42,13 +42,9 @@ function ActivityRows({ days, today }: { days: ActivityDay[]; today: number }) {
   return (
     <dl className="divide-y divide-rim/60">
       {days.map(({ day, label, lines }) => (
-        <div key={day} className={cn(DAY_ROW, "py-1.5")}>
+        <div key={day} className={cn(DAY_ROW, "py-2")}>
           <dt className={DAY_LABEL}>
-            {day === today ? (
-              <span className="inline-block rounded-full border border-success/40 bg-success/15 px-1.5 font-sans text-success">{label}</span>
-            ) : (
-              label
-            )}
+            {day === today ? <span className="inline-block rounded-full border border-info/40 bg-info/15 px-1.5 font-sans text-info">{label}</span> : label}
           </dt>
           {lines.map(({ time, names, note }) => (
             <dd key={`${time} ${note}`} className="col-start-2 flex flex-wrap items-baseline gap-x-2 text-sm">
@@ -73,11 +69,12 @@ export function UpcomingPanel({ draft, now }: { draft: Draft; now: LocalNow }) {
   const remind = [...new Set(config.remind)].filter((t) => t !== "00:00")
   const hasActivities = within.length > 0 || beyond.length > 0
   const showsAll = expanded && beyond.length > 0
+  const hasRows = within.length > 0 || showsAll
 
   return (
     <Panel title="近期提醒" icon={CalendarClock}>
       {today.length > 0 || hasActivities || later.length > 0 ? (
-        <div className="flex flex-col gap-5">
+        <div className="flex flex-col gap-6">
           <Section title="今天的待辦" aside={<span className="font-display text-xs text-dim tabular-nums">{shortDate(now.day)}</span>}>
             {today.length > 0 ? <TaskList names={today} /> : <p className="text-sm text-dim">今天沒有待辦</p>}
             {today.length > 0 && remind.length > 0 ? <p className="text-xs text-dim tabular-nums">{remind.join("、")} 會再提醒一次</p> : null}
@@ -93,7 +90,7 @@ export function UpcomingPanel({ draft, now }: { draft: Draft; now: LocalNow }) {
                 ) : null
               }
             >
-              <div>
+              <div className={cn(hasRows && "panel overflow-clip")}>
                 {within.length > 0 ? <ActivityRows days={within} today={now.day} /> : null}
                 {within.length === 0 && !showsAll ? <p className="text-sm text-dim">兩週內沒有活動</p> : null}
                 <div id={beyondId} hidden={!showsAll} className={cn(within.length > 0 && "border-t border-rim/60")}>
@@ -120,7 +117,7 @@ export function UpcomingPanel({ draft, now }: { draft: Draft; now: LocalNow }) {
       ) : (
         <p className="text-sm text-dim">近期沒有提醒。新增提醒或活動，或檢查開始日和結束日。</p>
       )}
-      <p className="mt-4 text-xs text-dim">
+      <p className="mt-6 text-xs text-dim">
         依你現在這台裝置的時間預覽，實際由安裝了排程的 Windows 電腦發送。那台電腦關機、睡眠或沒登入時不會發；00:00 的投票會在開機登入後補發，其他時間不補發。
       </p>
     </Panel>

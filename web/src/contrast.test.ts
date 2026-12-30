@@ -50,6 +50,10 @@ describe.each(THEMES)("%s主題：這個頁面自己混出來的底色（WCAG 2.
     },
   )
 
+  it("近期提醒的「今天」標籤：info 字對 bg-info/15 至少 4.5:1", () => {
+    expect(contrast(t("info"), mix(t("info"), t("panel"), 0.15))).toBeGreaterThanOrEqual(4.5)
+  })
+
   it("瀏覽器不能存資料的提示條：warning 字對 bg-warning/10 至少 4.5:1", () => {
     expect(contrast(t("warning"), mix(t("warning"), t("page"), 0.1))).toBeGreaterThanOrEqual(4.5)
   })

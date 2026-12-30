@@ -229,7 +229,7 @@ export function ReminderList({ draft, now, selected, dispatch }: Props) {
 
         {events.length > 0 ? (
           <>
-            <h3 className="mt-2 px-0.5 text-sm font-bold text-dim">活動</h3>
+            <h3 className="mt-2 border-l-4 border-brand-rim pl-2 text-sm font-semibold">活動</h3>
             <Rows selected={selected} onSelect={select}>
               {events.map((event) => {
                 const open = selected?.itemId === event.id
@@ -266,7 +266,7 @@ export function ReminderList({ draft, now, selected, dispatch }: Props) {
 
         {items.length > 0 ? (
           <>
-            <h3 className="mt-2 px-0.5 text-sm font-bold text-dim">提醒</h3>
+            <h3 className="mt-2 border-l-4 border-brand-rim pl-2 text-sm font-semibold">提醒</h3>
             {sections.map((section, sectionIndex) => (
               <div key={section.label ?? `new-${sectionIndex}`} className="flex flex-col gap-1">
                 {section.label ? <h4 className="mt-1 px-0.5 font-display text-xs font-semibold tracking-wide">{section.label}</h4> : null}
