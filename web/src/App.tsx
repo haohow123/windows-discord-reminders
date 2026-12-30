@@ -78,9 +78,9 @@ export function App() {
         onChangeWebhook={(webhook) => dispatch({ type: "changeWebhook", webhook })}
       />
 
-      <main className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
+      <main className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_auto]">
         <ReminderList draft={draft} now={now} selected={selected} dispatch={dispatch} />
-        <div className="lg:sticky lg:top-4">
+        <div className="flex w-fit max-w-full flex-col xl:sticky xl:top-4 xl:max-h-[calc(100dvh-2rem)]">
           <UpcomingPanel draft={draft} now={now} />
         </div>
       </main>
