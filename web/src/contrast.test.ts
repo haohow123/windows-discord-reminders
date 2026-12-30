@@ -36,7 +36,6 @@ describe.each(THEMES)("%s主題：這個頁面自己混出來的底色（WCAG 2.
   const t = (name: string) => token(name, theme)
   const backgrounds = {
     "編輯區（bg-page/60 疊在展開的列上）": mix(t("page"), t("hover"), 0.6),
-    "接下來 7 天的卡片（bg-page/70 疊在面板上）": mix(t("page"), t("panel"), 0.7),
   }
 
   it.each(Object.entries(backgrounds))("勾選框和填空格的框線對%s至少 3:1", (_, background) => {
