@@ -214,13 +214,8 @@ describe("依活動分格", () => {
 })
 
 describe("待辦", () => {
-  it("今天的待辦：有時間的寫幾點後，不含通知；填錯的不列", () => {
-    const items = [
-      blankItem(now, { name: "晚上", time: "22:00" }),
-      blankItem(now, { name: "每日" }),
-      blankItem(now, { name: "" }),
-      blankItem(now, { name: "通知", kind: "notice", time: "23:00" }),
-    ]
+  it("今天的待辦：有時間的寫幾點後；填錯的不列", () => {
+    const items = [blankItem(now, { name: "晚上", time: "22:00" }), blankItem(now, { name: "每日" }), blankItem(now, { name: "" })]
     const config = previewConfig({ source: { kind: "preset" }, remind: [], items, events: [] })
     expect(todayTasks(config, now)).toEqual(["每日", "晚上（22:00 後）"])
     expect(laterTasks(config, now)).toEqual([])

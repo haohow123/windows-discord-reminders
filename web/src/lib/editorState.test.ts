@@ -47,8 +47,8 @@ describe("editorReducer", () => {
   })
 
   it("addItem 加在最後、名稱不重複，展開它並選取名稱、暫時放最上面", () => {
-    const s = editorReducer(start([item("a", "新提醒")]), { type: "addItem", item: item("n", "") })
-    expect(names(s)).toEqual(["新提醒", "新提醒 2"])
+    const s = editorReducer(start([item("a", "新待辦")]), { type: "addItem", item: item("n", "") })
+    expect(names(s)).toEqual(["新待辦", "新待辦 2"])
     expect(s.selected).toEqual({ itemId: "n", focusName: true, pinTop: true })
   })
 

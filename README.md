@@ -21,7 +21,7 @@ Windows 10/11。不用裝任何東西，只用內建的 Windows PowerShell，不
 
 ### 提醒清單：`reminders.json`
 
-**不想手寫 json**：用網頁 <https://haohow123.github.io/windows-discord-reminders/> 新增、修改提醒，在步驟 3 填 Discord Webhook 網址（選填）後下載 `reminders.json`，放進這個資料夾。網頁預先放了新楓之谷的重置項目，也可以匯入現有的 `reminders.json` 修改。這份預設清單也放在 <https://haohow123.github.io/windows-discord-reminders/preset.json>，有項目、活動和 `remind` 時間，沒有 webhook 和身分組。資料只存在你的瀏覽器裡，不會上傳。網頁的檢查規則跟 `install.ps1` 相同（網頁只接受標準 JSON）。用了活動的 `every`、`days`、`through`、`until` 的檔案可以匯入，下載時照原樣保留，但網頁還不能改這些欄位，要直接改 json。舊的通知（`"kind": "notice"`）匯入時會改成照規則重複的活動，並寫出改了幾個；跟現有的活動同名時會標「要修正」。網頁上的提醒依「每天、週一…週日、每月幾號」分段（例如「每月 1 號」「每月最後一天」），段裡依時間排；這只是顯示順序，`reminders.json` 裡的順序不變。
+**不想手寫 json**：用網頁 <https://haohow123.github.io/windows-discord-reminders/> 新增、修改待辦和活動，在步驟 3 填 Discord Webhook 網址（選填）後下載 `reminders.json`，放進這個資料夾。網頁預先放了新楓之谷的重置項目，也可以匯入現有的 `reminders.json` 修改。這份預設清單也放在 <https://haohow123.github.io/windows-discord-reminders/preset.json>，有項目、活動和 `remind` 時間，沒有 webhook 和身分組。資料只存在你的瀏覽器裡，不會上傳。網頁的檢查規則跟 `install.ps1` 相同（網頁只接受標準 JSON）。新增活動時先選日期怎麼算：「一段期間」填開始和結束，「固定重複」照規則每隔幾天、幾週或幾個月一次，「好幾個日期」把日期和內容一個一個填，或貼上公告。三種各記各的（時間也是）：換一種時，原本填的會留在瀏覽器裡，換回來跟離開時一樣；下載的檔案只寫目前選的那一種。編輯區下面的「接下來會發」列出最近 4 則訊息的時間。舊的通知（`"kind": "notice"`）匯入時會改成照規則重複的活動，並寫出改了幾個；跟現有的活動同名時會標「要修正」。網頁上的待辦依「每天、週一…週日、每月幾號」分段（例如「每月 1 號」「每月最後一天」），段裡依時間排；這只是顯示順序，`reminders.json` 裡的順序不變。
 
 手寫的話，複製 `reminders.example.json` 成 `reminders.json` 再修改。最上層有選填的 `webhook`、選填的 `role`、選填的 `remind` 和 `items`（提醒陣列）。提醒的 `name` 不能重複。`role` 是 Discord 身分組 ID，填了就會在每則訊息最上面 tag 這個身分組。
 
@@ -225,7 +225,7 @@ Go 程式可以直接引入這個 repo：`go get github.com/haohow123/windows-di
 1. 真的是「到時間通知一下」的項目（例如活動開始），加上 `"kind": "notice"`，`time` 保留。
 2. 原本放在某個時段（例如 20:00）的每日待辦，拿掉 `time`，改在最上層加 `"remind": ["20:00"]`，到時間會發再提醒。
 3. 名稱超過 46 個字又有 `time` 的待辦要縮短。
-4. 重跑 `install.ps1`，會多一個 `00-00` 排程。到網頁匯入舊檔再下載新的 `reminders.json` 也可以，但匯入後每個項目都還是待辦：要在編輯區把通知改成「通知」、加上再提醒時段，再下載。舊檔裡名稱 47 到 50 個字、又有非 `00:00` 時間的項目，匯入時會被擋下（上限 46 個字），要先把名稱縮短。
+4. 重跑 `install.ps1`，會多一個 `00-00` 排程。到網頁匯入舊檔再下載新的 `reminders.json` 也可以，但沒有 `kind` 的項目匯入後都是待辦：匯入前先照第 1 步加上 `"kind": "notice"`，匯入時就會改成活動；已經匯入的，刪掉那個待辦，再新增一個「固定重複」的活動。再提醒時段也要自己加，再下載。舊檔裡名稱 47 到 50 個字、又有非 `00:00` 時間的項目，匯入時會被擋下（上限 46 個字），要先把名稱縮短。
 
 ## 移除
 

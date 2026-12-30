@@ -22,10 +22,11 @@ import {
   type FrozenLayout,
 } from "@/lib/model"
 import type { LocalNow } from "@/lib/reminders"
-import { ItemEditor, TimeSelect } from "./Editor"
+import { ItemEditor } from "./Editor"
 import { ErrorList } from "./ErrorBox"
 import { EventEditor } from "./EventEditor"
 import { Panel } from "./Panel"
+import { TimeSelect } from "./RuleFields"
 
 interface Props {
   draft: Draft
@@ -200,13 +201,13 @@ export function ReminderList({ draft, now, selected, dispatch }: Props) {
       icon={ScrollText}
       actions={
         <span className="font-display text-sm text-dim tabular-nums">
-          {items.filter((i) => i.kind === "task").length} 個待辦、{items.filter((i) => i.kind === "notice").length} 個通知
+          {items.length} 個待辦
           {events.length > 0 ? `、${events.length} 個活動` : ""}
         </span>
       }
     >
       <p className="mb-4 text-sm text-dim">
-        待辦每天 00:00 合成一則 Discord 投票，點一下就算做完；通知在時間到時另外發。點一列展開就能修改，改完直接生效；不需要的在展開後最下面刪除。
+        待辦每天 00:00 合成一則 Discord 投票，點一下就算做完；活動在開始和最後一天各發一則訊息。點一列展開就能修改，改完直接生效；不需要的在展開後最下面刪除。
       </p>
 
       <div ref={listRef} className="flex flex-col gap-1.5">
@@ -216,7 +217,7 @@ export function ReminderList({ draft, now, selected, dispatch }: Props) {
         <div className="flex flex-wrap gap-1">
           <Button variant="ghost" size="sm" data-add-item onClick={() => dispatch({ type: "addItem", item: blankItem(now) })}>
             <Plus data-icon="inline-start" />
-            新增提醒
+            新增待辦
           </Button>
           <Button variant="ghost" size="sm" data-add-event onClick={() => dispatch({ type: "addEvent", event: blankEvent(now, "") })}>
             <CalendarPlus data-icon="inline-start" />
@@ -225,7 +226,7 @@ export function ReminderList({ draft, now, selected, dispatch }: Props) {
         </div>
 
         {items.length === 0 && events.length === 0 ? (
-          <p className="rounded-lg border border-dashed border-rim px-3 py-4 text-sm text-dim">還沒有提醒。按「新增提醒」加一個。</p>
+          <p className="rounded-lg border border-dashed border-rim px-3 py-4 text-sm text-dim">還沒有提醒。按「新增待辦」加一個。</p>
         ) : null}
 
         {events.length > 0 ? (
@@ -265,7 +266,7 @@ export function ReminderList({ draft, now, selected, dispatch }: Props) {
 
         {items.length > 0 ? (
           <>
-            <h3 className="mt-2 border-l-4 border-brand-rim pl-2 text-sm font-semibold">提醒</h3>
+            <h3 className="mt-2 border-l-4 border-brand-rim pl-2 text-sm font-semibold">待辦</h3>
             {sections.map((section, sectionIndex) => (
               <div key={section.label ?? `new-${sectionIndex}`} className="flex flex-col gap-1">
                 {section.label ? <h4 className="mt-1 px-0.5 font-display text-xs font-semibold tracking-wide">{section.label}</h4> : null}
