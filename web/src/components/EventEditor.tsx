@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
-import { eventErrors, newId, parseAnnouncement, shortDate, type DraftEvent, type DraftEventDate } from "@/lib/model"
+import { describeEventSchedule, eventErrors, newId, parseAnnouncement, shortDate, type DraftEvent, type DraftEventDate } from "@/lib/model"
 import { MAX_NAME, MAX_NOTE, formatDate, parseDate, type LocalNow } from "@/lib/reminders"
 import { CharCount } from "./CharCount"
 import { DeleteButton } from "./DeleteButton"
@@ -122,6 +122,7 @@ export function EventEditor({ events, event, now, onChange, onDelete, focusName 
   const noteCountId = useId()
 
   const errors = eventErrors(event, events)
+  const schedule = describeEventSchedule(event)
   const describedBy = (key: string, ...ids: string[]) => [...ids, errors[key] ? errorsId : ""].filter(Boolean).join(" ") || undefined
 
   const changeDate = (id: string, patch: Partial<DraftEventDate>) => onChange({ dates: event.dates.map((d) => (d.id === id ? { ...d, ...patch } : d)) })
@@ -159,44 +160,53 @@ export function EventEditor({ events, event, now, onChange, onDelete, focusName 
         <span>發</span>
       </div>
 
-      <div className="flex flex-col gap-2">
-        <h4 className="text-sm font-bold text-dim">日期和內容</h4>
-        {event.dates.map((d, i) => (
-          <div key={d.id} className="flex flex-wrap items-center gap-2 text-sm">
-            <Input
-              type="date"
-              aria-label={`第 ${i + 1} 天的日期`}
-              data-date-input={d.id}
-              required
-              value={d.date}
-              onChange={(e) => changeDate(d.id, { date: e.target.value })}
-              aria-invalid={Boolean(errors[`date:${d.id}`]) || undefined}
-              aria-describedby={describedBy(`date:${d.id}`)}
-              className={cn(smallSlot, "w-auto")}
-            />
-            <div className="flex min-w-40 flex-1 flex-col items-end gap-0.5">
-              <NoteField
-                aria-label={`第 ${i + 1} 天的內容`}
-                value={d.note}
-                onValueChange={(note) => changeDate(d.id, { note })}
-                aria-invalid={Boolean(errors[`note:${d.id}`]) || undefined}
-                aria-describedby={describedBy(`note:${d.id}`, `${noteCountId}-${d.id}`)}
+      {event.rule ? null : (
+        <div className="flex flex-col gap-2">
+          <h4 className="text-sm font-bold text-dim">日期和內容</h4>
+          {event.dates.map((d, i) => (
+            <div key={d.id} className="flex flex-wrap items-center gap-2 text-sm">
+              <Input
+                type="date"
+                aria-label={`第 ${i + 1} 天的日期`}
+                data-date-input={d.id}
+                required
+                value={d.date}
+                onChange={(e) => changeDate(d.id, { date: e.target.value })}
+                aria-invalid={Boolean(errors[`date:${d.id}`]) || undefined}
+                aria-describedby={describedBy(`date:${d.id}`)}
+                className={cn(smallSlot, "w-auto")}
               />
-              <CharCount id={`${noteCountId}-${d.id}`} count={d.note.length} max={MAX_NOTE} />
+              <div className="flex min-w-40 flex-1 flex-col items-end gap-0.5">
+                <NoteField
+                  aria-label={`第 ${i + 1} 天的內容`}
+                  value={d.note}
+                  onValueChange={(note) => changeDate(d.id, { note })}
+                  aria-invalid={Boolean(errors[`note:${d.id}`]) || undefined}
+                  aria-describedby={describedBy(`note:${d.id}`, `${noteCountId}-${d.id}`)}
+                />
+                <CharCount id={`${noteCountId}-${d.id}`} count={d.note.length} max={MAX_NOTE} />
+              </div>
+              <Button variant="ghost" size="icon-sm" aria-label={`刪除 ${d.date || "空白"} 這一天`} onClick={() => removeDate(d.id)}>
+                <X />
+              </Button>
             </div>
-            <Button variant="ghost" size="icon-sm" aria-label={`刪除 ${d.date || "空白"} 這一天`} onClick={() => removeDate(d.id)}>
-              <X />
+          ))}
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" size="sm" data-add-date={event.id} onClick={addDate}>
+              <Plus data-icon="inline-start" />
+              新增日期
             </Button>
+            <PasteAnnouncement now={now} onApply={(dates) => onChange({ dates: dates.map((d) => ({ ...d, id: newId() })) })} />
           </div>
-        ))}
-        <div className="flex flex-wrap gap-2">
-          <Button variant="outline" size="sm" data-add-date={event.id} onClick={addDate}>
-            <Plus data-icon="inline-start" />
-            新增日期
-          </Button>
-          <PasteAnnouncement now={now} onApply={(dates) => onChange({ dates: dates.map((d) => ({ ...d, id: newId() })) })} />
         </div>
-      </div>
+      )}
+
+      {schedule ? (
+        <div className="flex flex-col gap-1 text-sm">
+          <p>{schedule}</p>
+          <p className="text-dim">重複的規則和持續的時間目前還不能在網頁上改，下載時會照原樣保留。</p>
+        </div>
+      ) : null}
 
       <ErrorList id={errorsId} errors={[...new Set(Object.values(errors))]} />
 

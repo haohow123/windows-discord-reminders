@@ -8,6 +8,7 @@ import type { EditorAction, Selection } from "@/lib/editorState"
 import {
   blankEvent,
   blankItem,
+  describeEvent,
   describeItem,
   eventErrors,
   fieldErrors,
@@ -240,9 +241,7 @@ export function ReminderList({ draft, now, selected, dispatch }: Props) {
                     idAttr="data-event-id"
                     open={open}
                     onDone={() => select(null)}
-                    label={
-                      <RowLabel name={event.name} summary={`活動 ${event.time} · ${event.dates.length} 天`} broken={hasErrors(eventErrors(event, events))} />
-                    }
+                    label={<RowLabel name={event.name} summary={describeEvent(event)} broken={hasErrors(eventErrors(event, events))} />}
                   >
                     <EventEditor
                       events={events}
