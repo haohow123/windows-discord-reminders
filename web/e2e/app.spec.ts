@@ -31,6 +31,7 @@ const setTime = async (scope: Locator, label: string, time: string) => {
   ] as const) {
     await scope.getByRole("combobox", { name: `${label}（${part}）` }).click()
     await scope.page().getByRole("option", { name: value, exact: true }).click()
+    await expect(scope.page().getByRole("option")).toHaveCount(0)
   }
 }
 
@@ -366,8 +367,41 @@ test("複製安裝指令，剪貼簿裡是正確的內容", async ({ page }) => 
 
 test("安裝說明寫出沒重跑 install.ps1 的後果", async ({ page }) => {
   await expect(flow(page)).toContainText("沒有重跑的話，電腦上的排程還是照舊的設定發提醒。")
-  await expect(flow(page)).toContainText("這個檔案要 v0.5.0 以上的腳本才讀得懂；用 beanfun-launcher 的話要 v0.7.0 以上。舊版會整份拒收。")
+  await expect(flow(page)).toContainText(
+    "執行後出現「不是允許的欄位」，是資料夾裡的腳本太舊（要 v0.5.0 以上）：重新下載 ZIP，把 reminders.json 放進新的資料夾，再執行一次。",
+  )
   await expect(flow(page)).toContainText("之後每次改完：把 reminders.json 放進那個資料夾，在資料夾裡開 PowerShell 執行：")
+})
+
+const launcherNotice = (page: Page) => page.getByRole("paragraph").filter({ hasText: "用 beanfun-launcher v0.6 或更舊的版本" })
+
+test("舊版 launcher 的更新提示：不用捲動就看得到，排在步驟前面，最低版本只寫一次", async ({ page }) => {
+  await expect(launcherNotice(page)).toHaveText(
+    "用 beanfun-launcher v0.6 或更舊的版本，請先更新到 v0.7.0 以上。舊版讀不懂新的活動格式，清單裡只要有一個這種活動，就會整份拒收，並顯示「不是允許的欄位」或「更新 launcher 後再試」。到 beanfun-launcher 下載頁（在新分頁開啟） 更新。",
+  )
+  expect(await page.evaluate(() => scrollY)).toBe(0)
+  await expect(launcherNotice(page)).toBeInViewport({ ratio: 1 })
+  const notice = (await launcherNotice(page).boundingBox())!
+  expect(notice.y + notice.height).toBeLessThanOrEqual((await flow(page).boundingBox())!.y)
+  expect((await page.locator("body").innerText()).split("v0.7.0")).toHaveLength(2)
+})
+
+test("舊版 launcher 的更新提示：連結在新分頁打開 releases 頁", async ({ page, context }) => {
+  const releases = "https://github.com/haohow123/beanfun-launcher/releases"
+  await context.route(releases, (route) => route.fulfill({ contentType: "text/html", body: "releases" }))
+  const link = launcherNotice(page).getByRole("link", { name: "beanfun-launcher 下載頁 （在新分頁開啟）", exact: true })
+  await expect(link).toHaveAttribute("href", releases)
+  await expect(link).toHaveAttribute("target", "_blank")
+  const popup = page.waitForEvent("popup")
+  await link.click()
+  await expect(await popup).toHaveURL(releases)
+  await expect(launcherNotice(page)).toBeVisible()
+})
+
+test("手機寬 320：舊版 launcher 的更新提示整段看得到，不會撐破頁面", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 })
+  await expect(launcherNotice(page)).toBeInViewport({ ratio: 1 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 })
 
 test("寬螢幕上，「近期提醒」捲動時會停在畫面上，展開「看全部」後也捲得到最下面", async ({ page, isMobile }) => {

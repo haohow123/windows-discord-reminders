@@ -340,7 +340,9 @@ export function FlowBar({ draft, convertedOnLoad, onImport, onReset, onChangeWeb
             </Button>
           </div>
           <p className="mt-1 text-sm text-dim">沒有重跑的話，電腦上的排程還是照舊的設定發提醒。</p>
-          <p className="mt-1 text-sm text-dim">這個檔案要 v0.5.0 以上的腳本才讀得懂；用 beanfun-launcher 的話要 v0.7.0 以上。舊版會整份拒收。</p>
+          <p className="mt-1 text-sm text-dim">
+            執行後出現「不是允許的欄位」，是資料夾裡的腳本太舊（要 v0.5.0 以上）：重新下載 ZIP，把 reminders.json 放進新的資料夾，再執行一次。
+          </p>
           <p aria-live="polite" className="mt-2 text-sm [overflow-wrap:anywhere] text-success">
             {exportStatus}
           </p>
