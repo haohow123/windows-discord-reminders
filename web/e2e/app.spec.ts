@@ -1089,11 +1089,7 @@ test("1/01 沒有快結束的：寫幾個進行中和最快哪天結束；1/05 �
 })
 
 test("兩週之後的活動按「看全部」接在下面，兩週內的列不動", async ({ page }) => {
-  const [party, ...others] = preset.events
-  const dated = { name: party.name, time: party.time, dates: { "2027-01-01": "", "2027-01-15": "" }, days: party.days, until: party.until }
-  await importConfig(page, "dated.json", { ...preset, events: [dated, ...others] })
-  await page.clock.setFixedTime(new Date("2026-12-31T10:00:00+08:00"))
-  await page.reload()
+  await january(page, "2026-12-31T10:00")
   await expect(ongoing(page).getByRole("term")).toHaveText(["今天開始"])
   await showAll(page).scrollIntoViewIfNeeded()
   const before = await rowBoxes(comingUp(page))
@@ -1134,7 +1130,15 @@ test("使用者的截圖：12/10 時星期天楓之谷從 12/13 起每個星期�
   await page.reload()
   await expect(comingUp(page).getByRole("term")).toHaveText(["12/13（日）", "12/18（五）", "12/20（日）"])
   await showAll(page).click()
-  await expect(comingUp(page).getByRole("term")).toHaveText(["12/13（日）", "12/18（五）", "12/20（日）", "12/27（日）", "1/03（日）", "1/10（日）"])
+  await expect(comingUp(page).getByRole("term")).toHaveText([
+    "12/13（日）",
+    "12/18（五）",
+    "12/20（日）",
+    "12/27（日）",
+    "1/01（五）",
+    "1/03（日）",
+    "1/10（日）",
+  ])
   await expect(dayRows(comingUp(page)).first()).toHaveText("12/13（日）星期天楓之谷寶藏獵人經驗值3倍、菁英怪物召喚3倍、發送挑戰者幸運箱10個(每個帳號1次)")
   await expect(todayTasks(page)).toContainText("12/10（四）")
   await page.screenshot({ path: info.outputPath("event-days.png"), fullPage: true })
@@ -2100,14 +2104,16 @@ test("再提醒時段和提醒同時有錯時，步驟 3 兩個都列出來", as
   await expect(downloadButton(page)).toBeDisabled()
 })
 
-test("今天沒有待辦時寫出來，不顯示再提醒的說明；舊的通知列在活動裡", async ({ page }) => {
+test("今天沒有待辦時寫出來，不顯示再提醒的說明；舊的通知列在活動裡，兩週後的第一次按「看全部」才有", async ({ page }) => {
   await importConfig(page, "notices.json", {
     remind: ["20:00"],
     items: [{ name: "公會活動開始", kind: "notice", every: "week", interval: 1, weekday: "sat", time: "21:00" }],
   })
   await expect(todayTasks(page)).toContainText("今天沒有待辦")
-  await expect(dayRows(comingUp(page))).toHaveText(["12/05（六）公會活動開始21:00 開始", "12/12（六）公會活動開始21:00 開始"])
-  await expect(showAll(page)).toHaveCount(0)
+  const withinTwoWeeks = ["12/05（六）公會活動開始21:00 開始", "12/12（六）公會活動開始21:00 開始"]
+  await expect(dayRows(comingUp(page))).toHaveText(withinTwoWeeks)
+  await showAll(page).click()
+  await expect(dayRows(comingUp(page))).toHaveText([...withinTwoWeeks, "12/19（六）公會活動開始21:00 開始"])
   await expect(laterTasks(page)).toHaveCount(0)
   await expect(upcoming(page)).not.toContainText("會再提醒一次")
 })

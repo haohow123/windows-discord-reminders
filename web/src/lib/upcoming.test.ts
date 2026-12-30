@@ -128,7 +128,7 @@ describe.each(exampleDays)("驗收例子（預設清單）：$date", ({ today, e
     expect(within).toEqual(shown.within)
   })
 
-  it.fails("等 feat/list-next-repeat-occurrence 合併後拿掉 .fails：預設清單算出來的活動跟例子完全一樣，兩週之後有派對樂園的下一次", () => {
+  it("預設清單算出來的活動跟例子完全一樣，兩週之後有派對樂園的下一次", () => {
     expect(upcomingEvents(presetConfig, { day: today, time: "10:00" })).toEqual(events)
   })
 })
@@ -238,13 +238,18 @@ describe("接下來兩週", () => {
     ])
   })
 
-  it("舊的通知是照規則重複的單日活動，排在同時間的活動後面，同名也各自一列", () => {
+  it("舊的通知是照規則重複的單日活動，排在同時間的活動後面，同名也各自一列；14 天後的第一次在兩週之後", () => {
     const notice: ReminderItem = { name: "同名", kind: "notice", every: "day", interval: 6, start: "2026-12-29", time: "18:00" }
-    expect(daysOf(activitiesOf(listOf([event("同名", { "2026-12-29": "內容" }, "18:00")], [notice])).within)).toEqual([
+    const { within, beyond } = activitiesOf(listOf([event("同名", { "2026-12-29": "內容" }, "18:00")], [notice]))
+    expect(daysOf(within)).toEqual([
       ["明天", "同名|18:00 開始|內容", "同名|18:00 開始|"],
       ["1/04（一）", "同名|18:00 開始|"],
       ["1/10（日）", "同名|18:00 開始|"],
     ])
+    expect(daysOf(beyond)).toEqual([["1/16（六）", "同名|18:00 開始|"]])
+    const startsLater = activitiesOf(listOf([], [{ ...notice, start: "2027-01-11" }]))
+    expect(daysOf(startsLater.within)).toEqual([])
+    expect(daysOf(startsLater.beyond)).toEqual([["1/11（一）", "同名|18:00 開始|"]])
   })
 
   it("填錯名稱的活動不列，其他照列", () => {
