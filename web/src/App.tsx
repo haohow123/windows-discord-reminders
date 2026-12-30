@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useReducer, useState } from "react"
+import { ExternalLink } from "lucide-react"
 import { FlowBar } from "@/components/FlowBar"
 import { ReminderList } from "@/components/ReminderList"
 import { ThemeSwitch } from "@/components/ThemeSwitch"
@@ -65,6 +66,21 @@ export function App() {
         </div>
       </header>
 
+      <p className="mb-4 rounded-lg border border-info/40 bg-info/15 px-4 py-3 text-sm text-info">
+        <strong className="font-semibold">用 beanfun-launcher v0.6 或更舊的版本，請先更新到 v0.7.0 以上。</strong>
+        舊版讀不懂新的活動格式，清單裡只要有一個這種活動，就會整份拒收，並顯示「不是允許的欄位」或「更新 launcher 後再試」。到{" "}
+        <a
+          href="https://github.com/haohow123/beanfun-launcher/releases"
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex items-center gap-0.5 underline decoration-highlight decoration-2 underline-offset-4"
+        >
+          beanfun-launcher 下載頁
+          <ExternalLink className="size-3" aria-hidden />
+          <span className="sr-only">（在新分頁開啟）</span>
+        </a>{" "}
+        更新。
+      </p>
       {!storageOk ? (
         <p role="alert" className="mb-4 rounded-lg border border-warning/60 bg-warning/10 px-4 py-2 text-sm text-warning">
           這個瀏覽器不讓網頁存資料（例如無痕模式或封鎖了網站資料），重新整理或關掉網頁後，修改就會不見。改完記得先下載。
