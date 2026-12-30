@@ -157,10 +157,11 @@ export function FlowBar({ draft, onImport, onReset, onChangeWebhook }: Props) {
     const result = checkConfigText(text)
     if (!result.ok) {
       setImportErrors({
-        title:
-          result.problem === "unreadable"
-            ? "讀不懂這個檔案，沒有匯入。網頁只接受標準 JSON，常見原因是最後一項後面多了逗號；用記事本改好再匯入："
-            : "沒有匯入：這個檔案有下面的問題，install.ps1 也會拒絕它。改好再匯入，或改用楓之谷預設重新設定：",
+        title: {
+          unreadable: "讀不懂這個檔案，沒有匯入。網頁只接受標準 JSON，常見原因是最後一項後面多了逗號；用記事本改好再匯入：",
+          invalid: "沒有匯入：這個檔案有下面的問題，install.ps1 也會拒絕它。改好再匯入，或改用楓之谷預設重新設定：",
+          unsupported: "沒有匯入：這個檔案用了新的活動格式，網頁的編輯器還不支援。install.ps1 可以直接用這個檔案。",
+        }[result.problem],
         errors: result.errors,
       })
       return

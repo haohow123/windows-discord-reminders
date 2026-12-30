@@ -60,9 +60,13 @@ const list = (page: Page) => page.getByRole("region", { name: "提醒清單" })
 const items = (page: Page) => list(page).locator("[data-item-id]")
 // 另一列的收起動畫還在播時，畫面上會短暫有兩個編輯區
 const editor = (page: Page) => page.locator("[data-item-id][data-open]").getByRole("region", { name: "編輯提醒" })
-const upcoming = (page: Page) => page.getByRole("region", { name: "接下來 7 天" })
-const batches = (page: Page) => upcoming(page).getByRole("list", { name: "提醒", exact: true }).locator(":scope > li")
-const eventCards = (page: Page) => upcoming(page).getByRole("list", { name: "活動", exact: true }).locator(":scope > li")
+const upcoming = (page: Page) => page.getByRole("region", { name: "近期提醒" })
+const todayTasks = (page: Page) => upcoming(page).getByRole("region", { name: "今天的待辦" })
+const activities = (page: Page) => upcoming(page).getByRole("region", { name: /^(兩週內的活動|全部活動)$/ })
+const laterTasks = (page: Page) => upcoming(page).getByRole("region", { name: "之後的待辦" })
+const dayRows = (section: Locator) => section.locator("dl > div:visible")
+const activityBox = (page: Page, name: string) => activities(page).locator("dl").filter({ hasText: name })
+const showAll = (page: Page) => activities(page).getByRole("button", { name: "看全部" })
 // 只比對列名，別列的「同一則訊息還會有」也會出現同樣的名稱
 const row = (page: Page, name: string) => items(page).filter({ has: page.locator("[data-row-name]", { hasText: new RegExp(`^${name}`) }) })
 // 展開動畫還在跑時按下的按鈕會移位，click 會落到外層；等動畫播完再往下操作
@@ -77,31 +81,61 @@ const fakeWebhook = "https://discord.com/api/webhooks/123/fake-token"
 const webhookField = (page: Page) => flow(page).getByLabel("Discord Webhook 網址")
 const fillWebhook = (page: Page) => webhookField(page).fill(fakeWebhook)
 
-test("預設清單：楓之谷的項目，接下來 7 天每天一則今日待辦投票，通知照各自的時間", async ({ page }, info) => {
+test("預設清單：近期提醒由上到下是今天的待辦、兩週內的活動、之後的待辦", async ({ page }, info) => {
   await expect(items(page)).toHaveCount(fixtureCount)
   await expect(list(page).getByRole("checkbox")).toHaveCount(0)
   await expect(list(page)).toContainText(`${taskCount} 個待辦、${noticeCount} 個通知、${fixtureEventCount} 個活動`)
   await expect(flow(page)).toContainText("目前是楓之谷預設清單")
   await expect(flow(page)).toContainText(`會寫進 reminders.json：${fixtureCount} 個提醒`)
 
-  await expect(upcoming(page)).toContainText("有待辦的日子，20:00 會再提醒一次。")
-  const today = batches(page).first()
-  await expect(today).toContainText("今天 12/01（二） 00:00")
-  await expect(today).toContainText("今日待辦（投票）")
-  await expect(today.getByRole("listitem")).toHaveText(["每日任務（22:00 後）"])
-  const wed = batches(page).nth(1)
-  await expect(wed).toContainText("明天 12/02（三） 00:00")
-  await expect(wed.getByRole("listitem")).toHaveCount(7)
-  await expect(wed.getByRole("listitem").first()).toHaveText("週王")
-  await expect(wed.getByRole("listitem").first()).toHaveCSS("list-style-type", "decimal")
-  await expect(upcoming(page)).not.toContainText("【")
-  const notice = batches(page).filter({ hasText: "兔兔樂園開始" })
-  await expect(notice).toContainText("12/04（五） 18:00")
-  await expect(notice).toContainText("通知")
-  await expect(notice).not.toContainText("今日待辦")
+  await expect(upcoming(page).getByRole("heading")).toHaveText(["近期提醒", "今天的待辦", "兩週內的活動", "之後的待辦"])
+  await expect(todayTasks(page)).toContainText("12/01（二）")
+  await expect(todayTasks(page).getByRole("listitem")).toHaveText(["每日任務（22:00 後）"])
+  await expect(todayTasks(page)).toContainText("20:00 會再提醒一次")
+  await expect(upcoming(page).getByRole("checkbox")).toHaveCount(0)
+
+  await expect(dayRows(activities(page))).toHaveText([/^12\/04（五）18:00兔兔樂園開始$/, /^12\/13（日）星期天楓之谷寶藏獵人經驗值3倍/])
+
+  await expect(laterTasks(page)).toContainText("7 天內，每天重複的只列第一次")
+  await expect(laterTasks(page).getByRole("term")).toHaveText(["明天", "12/06（日）"])
+  await expect(dayRows(laterTasks(page)).first().getByRole("listitem")).toHaveText([
+    "週王",
+    "水道 、 旗幟 、 公會任務",
+    "賣結晶石（22:00 後）",
+    "師徒商店（22:00 後）",
+    "每周 3000 隻（22:00 後）",
+    "用完氣息（22:00 後）",
+  ])
+  await expect(upcoming(page)).toContainText("實際由安裝了排程的 Windows 電腦發送")
   await expect(page.getByText("下次發送").locator("..")).toContainText("明天 12/02（三） 00:00今日待辦 7 項")
 
   await page.screenshot({ path: info.outputPath("home.png"), fullPage: true })
+})
+
+test("待辦超過 3 項排兩欄，先填滿左欄；3 項以內排一欄", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-12-02T12:00:00+08:00"))
+  await page.reload()
+  const names = todayTasks(page).getByRole("listitem")
+  await expect(names).toHaveCount(7)
+  const boxes = await names.evaluateAll((all) => all.map((el) => el.getBoundingClientRect()).map(({ x, y }) => ({ x, y })))
+  expect(new Set(boxes.map(({ x }) => x)).size).toBe(2)
+  expect(boxes[1]!.x).toBe(boxes[0]!.x)
+  expect(boxes[1]!.y).toBeGreaterThan(boxes[0]!.y)
+  expect(boxes.at(-1)!.x).toBeGreaterThan(boxes[0]!.x)
+
+  await importConfig(page, "three.json", { items: ["甲", "乙", "丙"].map((name) => ({ name, every: "day", interval: 1 })) })
+  await expect(names).toHaveText(["甲", "乙", "丙"])
+  expect(new Set(await names.evaluateAll((all) => all.map((el) => el.getBoundingClientRect().x))).size).toBe(1)
+})
+
+test("開著網頁跨過 00:00，今天和明天會換過去", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-12-01T23:59:45+08:00") })
+  await page.reload()
+  await expect(todayTasks(page)).toContainText("12/01（二）")
+  await page.clock.runFor(31_000)
+  await expect(todayTasks(page)).toContainText("12/02（三）")
+  await expect(todayTasks(page).getByRole("listitem")).toHaveCount(7)
+  await expect(laterTasks(page).getByRole("term")).toHaveText(["12/06（日）"])
 })
 
 test("流程列在清單上面，匯入和下載都在裡面", async ({ page }) => {
@@ -330,10 +364,18 @@ test("安裝說明寫出沒重跑 install.ps1 的後果", async ({ page }) => {
   await expect(flow(page)).toContainText("之後每次改完：把 reminders.json 放進那個資料夾，在資料夾裡開 PowerShell 執行：")
 })
 
-test("寬螢幕上，「接下來 7 天」捲動時會停在畫面上", async ({ page, isMobile }) => {
+test("寬螢幕上，「近期提醒」捲動時會停在畫面上，展開「看全部」後也捲得到最下面", async ({ page, isMobile }) => {
   test.skip(isMobile, "手機上是單欄，不固定")
-  const wrapper = upcoming(page).locator("xpath=..")
-  expect(await wrapper.evaluate((el) => getComputedStyle(el).position)).toBe("sticky")
+  await page.setViewportSize({ width: 1440, height: 500 })
+  await page.evaluate(() => scrollTo(0, 800))
+  expect((await list(page).boundingBox())!.y).toBeLessThan(0)
+  expect((await upcoming(page).boundingBox())!.y).toBe(16)
+
+  await showAll(page).click()
+  await expect(activities(page).getByText("1/10（日）")).toBeVisible()
+  expect((await upcoming(page).boundingBox())!.height).toBeGreaterThan(500)
+  await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight))
+  await expect(upcoming(page).getByText("依你現在這台裝置的時間預覽")).toBeInViewport({ ratio: 1 })
 })
 
 test("展開和收起有高度動畫，收起後才移除", async ({ page }) => {
@@ -836,7 +878,7 @@ const downloaded = async (page: Page) => {
   return JSON.parse(readFileSync(await (await promise).path(), "utf8"))
 }
 
-test("新增活動：填名稱、時間、兩個日期和內容，預覽上方多一張活動卡列出每天的內容，提醒的時間軸不列活動", async ({ page }, info) => {
+test("新增活動：填名稱、時間、兩個日期和內容，兩週內的活動裡一格兩列，名稱只寫一次", async ({ page }, info) => {
   await addEvent(page)
   await eventEditor(page).getByRole("textbox", { name: "活動名稱" }).fill("雙倍活動")
   await setTime(eventEditor(page), "活動時間", "22:00")
@@ -851,11 +893,13 @@ test("新增活動：填名稱、時間、兩個日期和內容，預覽上方�
   await expect(newEventRow(page)).toContainText("活動 22:00 · 2 天")
   await expect(list(page).getByRole("heading", { name: /^(活動|提醒)$/ })).toHaveText(["活動", "提醒"])
   await expect(list(page).locator("[data-event-id], [data-item-id]").first()).toHaveAttribute("data-event-id")
-  await expect(eventCards(page)).toHaveCount(1)
-  await expect(eventCards(page).getByRole("paragraph")).toHaveText("雙倍活動22:00 發送")
-  await expect(eventCards(page).getByRole("term")).toHaveText(["明天 12/02（三）", "12/09（三）"])
-  await expect(eventCards(page).getByRole("definition")).toHaveText(["經驗值3倍", "掉寶2倍"])
-  await expect(batches(page).filter({ hasText: "雙倍活動" })).toHaveCount(0)
+  await expect(activityBox(page, "雙倍活動").locator("div")).toHaveText(["明天22:00雙倍活動經驗值3倍", "12/09（三）22:00掉寶2倍"])
+  await expect(upcoming(page).getByRole("listitem").filter({ hasText: "雙倍活動" })).toHaveCount(0)
+
+  await eventEditor(page).getByRole("textbox", { name: "活動名稱" }).fill("")
+  await expect(activities(page).getByRole("term").filter({ hasText: "明天" })).toHaveCount(0)
+  await expect(dayRows(activities(page))).toHaveCount(2)
+  await eventEditor(page).getByRole("textbox", { name: "活動名稱" }).fill("雙倍活動")
   await expect(list(page).locator("[data-item-id]")).toHaveCount(fixtureCount)
 
   await page.screenshot({ path: info.outputPath("event-home.png"), fullPage: true })
@@ -886,21 +930,70 @@ test("活動日期空白或重複：欄位旁說明、不能下載，步驟 3 �
   await expect(eventEditor(page).getByRole("button", { name: "新增日期" })).toBeFocused()
 })
 
-test("使用者的截圖：12/10 時星期天楓之谷的卡片列出 12/13 起每個星期天，時間軸不再有只有活動的 12/13 00:00", async ({ page }, info) => {
+test("新增三週後的活動：「看全部」出現，按下去看得到，再按回到兩週；重新整理也回到兩週", async ({ page }) => {
+  await importConfig(page, "tasks.json", configWith({}))
+  await expect(todayTasks(page)).toBeVisible()
+  await expect(activities(page)).toHaveCount(0)
+
+  await addEvent(page)
+  await eventEditor(page).getByRole("textbox", { name: "活動名稱" }).fill("跨年活動")
+  await eventEditor(page).getByLabel("第 1 天的日期").fill("2026-12-22")
+  await expect(activities(page)).toContainText("兩週內沒有活動")
+  await expect(showAll(page)).toBeVisible()
+  await expect(activities(page).getByText("跨年活動")).toBeHidden()
+
+  await showAll(page).click()
+  const showTwoWeeks = activities(page).getByRole("button", { name: "只看兩週" })
+  await expect(showTwoWeeks).toBeFocused()
+  await expect(activities(page).getByRole("heading")).toHaveText("全部活動")
+  await expect(activities(page)).not.toContainText("兩週內沒有活動")
+  await expect(dayRows(activities(page))).toHaveText(["12/22（二）跨年活動"])
+
+  await eventEditor(page).getByRole("textbox", { name: "活動名稱" }).fill("")
+  await expect(activities(page)).toHaveCount(0)
+  await eventEditor(page).getByRole("textbox", { name: "活動名稱" }).fill("改名的活動")
+  await expect(dayRows(activities(page))).toHaveText(["12/22（二）改名的活動"])
+
+  await showTwoWeeks.click()
+  await expect(showAll(page)).toBeVisible()
+  await expect(activities(page).getByText("改名的活動")).toBeHidden()
+
+  await showAll(page).click()
+  await page.reload()
+  await expect(showAll(page)).toBeVisible()
+  await expect(activities(page).getByRole("heading")).toHaveText("兩週內的活動")
+})
+
+test("手機寬 320：展開「看全部」後，沒有空格的長名稱和長內容不會讓頁面左右捲動", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 })
+  const long = "W".repeat(46)
+  await importConfig(page, "long.json", {
+    items: ["甲", "乙", "丙", "丁"].map((name) => ({ name: `${name}${long.slice(1)}`, every: "day", interval: 1 })),
+    events: [{ name: long, time: "22:00", dates: { "2026-12-01": long, "2026-12-25": long } }],
+  })
+  await showAll(page).click()
+  await expect(dayRows(activities(page))).toHaveCount(2)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+  expect(
+    await upcoming(page).evaluate(
+      (panel) => [...panel.querySelectorAll("*")].filter((el) => el.getBoundingClientRect().right > panel.getBoundingClientRect().right).length,
+    ),
+  ).toBe(0)
+})
+
+test("使用者的截圖：12/10 時星期天楓之谷從 12/13 起每個星期天各一列，12/20 當天標成今天", async ({ page }, info) => {
   await page.clock.setFixedTime(new Date("2026-12-10T21:30:00+08:00"))
   await page.reload()
-  const card = eventCards(page).filter({ hasText: "星期天楓之谷" })
-  await expect(eventCards(page)).toHaveCount(1)
-  await expect(card.getByRole("term")).toHaveText(["12/13（日）", "12/20（日）", "12/27（日）", "1/03（日）", "1/10（日）"])
-  await expect(card.getByRole("definition").first()).toHaveText("寶藏獵人經驗值3倍、菁英怪物召喚3倍、發送挑戰者幸運箱10個(每個帳號1次)")
-  await expect(batches(page).first()).toContainText("今天 12/10（四） 00:00")
-  await expect(batches(page).filter({ hasText: "12/13（日） 00:00" })).toContainText("今日待辦（投票）")
-  await expect(batches(page).filter({ hasText: "星期天楓之谷" })).toHaveCount(0)
-  await page.screenshot({ path: info.outputPath("event-cards.png"), fullPage: true })
+  await expect(activities(page).getByRole("term")).toHaveText(["12/13（日）", "12/20（日）", "12/18（五）"])
+  await showAll(page).click()
+  await expect(activities(page).getByRole("term")).toHaveText(["12/13（日）", "12/20（日）", "12/27（日）", "1/03（日）", "1/10（日）", "12/18（五）"])
+  await expect(dayRows(activities(page)).first()).toHaveText("12/13（日）星期天楓之谷寶藏獵人經驗值3倍、菁英怪物召喚3倍、發送挑戰者幸運箱10個(每個帳號1次)")
+  await expect(todayTasks(page)).toContainText("12/10（四）")
+  await page.screenshot({ path: info.outputPath("event-days.png"), fullPage: true })
 
   await page.clock.setFixedTime(new Date("2026-12-20T23:00:00+08:00"))
   await page.reload()
-  await expect(card.getByRole("term")).toHaveText(["今天 12/20（日）", "12/27（日）", "1/03（日）", "1/10（日）"])
+  await expect(activities(page).getByRole("term")).toHaveText(["今天", "12/27（日）", "1/01（五）"])
 })
 
 test("下載的 reminders.json：活動寫在 events，dates 依日期排序", async ({ page }) => {
@@ -1104,6 +1197,26 @@ test("貼上 install.ps1 會拒絕的設定：列出一樣的錯誤，不匯入"
   await expect(alert).toContainText("設定檔：reminders.json 是舊格式，請用網頁匯入後重新下載")
   await page.keyboard.press("Escape")
   await expect(pasteDialog(page)).toHaveCount(0)
+  await expect(items(page)).toHaveCount(fixtureCount)
+})
+
+test("用了新活動格式的清單：匯入和貼上都說編輯器還不支援，不說 install.ps1 也會拒絕", async ({ page }) => {
+  const rabbit = { name: "兔兔樂園", time: "18:00", every: "week", interval: 2, weekday: "fri", start: "2026-12-04", days: 3, until: "20:30" }
+  const text = JSON.stringify({ items: [], events: [rabbit] })
+  const expectUnsupported = async (alert: Locator) => {
+    await expect(alert).toContainText("用了新的活動格式，網頁的編輯器還不支援。install.ps1 可以直接用這")
+    await expect(alert).not.toContainText("install.ps1 也會拒絕")
+  }
+  await flow(page)
+    .locator('input[type="file"]')
+    .setInputFiles({ name: "new.json", mimeType: "application/json", buffer: Buffer.from(text) })
+  await expectUnsupported(flow(page).getByRole("alert"))
+
+  await flow(page).getByRole("button", { name: "貼上 JSON" }).click()
+  await pasteBox(page).fill(text)
+  await pasteDialog(page).getByRole("button", { name: "匯入" }).click()
+  await expectUnsupported(pasteDialog(page).getByRole("alert"))
+  await page.keyboard.press("Escape")
   await expect(items(page)).toHaveCount(fixtureCount)
 })
 
@@ -1367,7 +1480,7 @@ test("幾點後才能做：勾了才出現時間（預設 18:00），名稱字�
   await expect(editor(page)).toContainText("投票裡會寫「18:00 後」")
   await expect(name).toHaveAccessibleDescription("字數 2 / 46")
   await expect(row(page, "週王")).toContainText("18:00 後")
-  await expect(batches(page).nth(1).getByRole("listitem").filter({ hasText: "週王" })).toHaveText("週王（18:00 後）")
+  await expect(laterTasks(page).getByRole("listitem").filter({ hasText: "週王" })).toHaveText("週王（18:00 後）")
   await editor(page).scrollIntoViewIfNeeded()
   await editor(page).screenshot({ path: info.outputPath("task-editor.png") })
 
@@ -1386,7 +1499,7 @@ test("再提醒時段：新增、刪除；00:00 和重複的時段顯示錯誤�
 
   await remindGroup(page).getByRole("button", { name: "新增時段" }).click()
   await expect(remindGroup(page).getByRole("combobox", { name: "第 2 個再提醒時段（時）" })).toContainText("23")
-  await expect(upcoming(page)).toContainText("有待辦的日子，20:00、23:00 會再提醒一次。")
+  await expect(upcoming(page)).toContainText("20:00、23:00 會再提醒一次")
   await remindGroup(page).scrollIntoViewIfNeeded()
   await remindGroup(page).screenshot({ path: info.outputPath("remind.png") })
 
@@ -1431,12 +1544,21 @@ test("再提醒時段和提醒同時有錯時，步驟 3 兩個都列出來", as
   await expect(downloadButton(page)).toBeDisabled()
 })
 
-test("7 天內沒有待辦時，不顯示再提醒的說明", async ({ page }) => {
+test("今天沒有待辦時寫出來，不顯示再提醒的說明；通知列在活動裡", async ({ page }) => {
   await importConfig(page, "notices.json", {
     remind: ["20:00"],
     items: [{ name: "公會活動開始", kind: "notice", every: "week", interval: 1, weekday: "sat", time: "21:00" }],
   })
-  await expect(batches(page)).toHaveCount(1)
-  await expect(batches(page)).toContainText("通知")
+  await expect(todayTasks(page)).toContainText("今天沒有待辦")
+  await expect(dayRows(activities(page))).toHaveText(["12/05（六）21:00公會活動開始", "12/12（六）21:00"])
+  await expect(showAll(page)).toHaveCount(0)
+  await expect(laterTasks(page)).toHaveCount(0)
   await expect(upcoming(page)).not.toContainText("會再提醒一次")
+})
+
+test("待辦和活動都沒有時，寫近期沒有提醒", async ({ page }) => {
+  await importConfig(page, "ended.json", { items: [{ name: "結束的待辦", every: "day", interval: 1, start: "2026-11-01", end: "2026-11-30" }] })
+  await expect(upcoming(page)).toContainText("近期沒有提醒。新增提醒或活動，或檢查開始日和結束日。")
+  await expect(upcoming(page).getByRole("region")).toHaveCount(0)
+  await expect(upcoming(page)).toContainText("實際由安裝了排程的 Windows 電腦發送")
 })

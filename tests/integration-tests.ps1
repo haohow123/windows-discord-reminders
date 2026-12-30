@@ -311,11 +311,11 @@ try {
         try { $out = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $install -Json -DryRun -ConfigPath $cfg -TaskFolder $testFolder -SnapshotPath $snapFile -LogPath $logFile) }
         finally { [Console]::OutputEncoding = $saved }
         Assert-Equal 1 $out.Count
-        $preview = @(($out[0] | ConvertFrom-Json).preview)
+        $json = $out[0] | ConvertFrom-Json
+        $preview = @($json.preview)
         Assert-True ($preview.Count -gt 0) 'no preview'
-        Assert-Equal 0 @($preview | Where-Object { $_.kind -ne 'tasks' -and $_.kind -ne 'notices' }).Count
-        Assert-True (@($preview | Where-Object { $_.kind -eq 'tasks' -and $_.time -eq '00:00' }).Count -gt 0) 'no tasks entry'
-        Assert-True (@($preview | Where-Object { $_.kind -eq 'notices' -and $_.time -eq '18:00' }).Count -gt 0) 'no notices entry'
+        Assert-Equal 0 @($preview | Where-Object { $_.kind -ne 'tasks' -or $_.time -ne '00:00' }).Count
+        Assert-Equal 'n 18:00' (@($json.events | ForEach-Object { "$($_.name) $($_.time)" }) -join ',')
     }
 
     Test-Case 'events add their times' {
@@ -335,7 +335,7 @@ try {
         $r = Invoke-Install -Config $cfg
         Assert-Equal 0 $r.Code
         Assert-Equal 0 @(Get-TestTasks).Count
-        Assert-Match '已過期' $r.Output
+        Assert-Match '(?m)^e  活動 00:00  下次：無' $r.Output
     }
 
     Test-Case 'invalid json keeps existing tasks' {
@@ -561,7 +561,7 @@ try {
             Assert-Equal 0 @($second.allowed_mentions.roles).Count
             Assert-Equal '3/31（三）今日待辦（2/2）' $second.poll.question.text
             Assert-Equal 't11,t12,t13' (@($second.poll.answers | ForEach-Object { $_.poll_media.text }) -join ',')
-            Assert-Equal "<@&123456789012345678>`n1. n0" ($req[3].body | ConvertFrom-Json).content
+            Assert-Equal "<@&123456789012345678>`nn0`n3/31" ($req[3].body | ConvertFrom-Json).content
             Assert-Equal '{"date":"2027-03-31","link":"https://discord.com/channels/100/200/300"}' $r.State
 
             $r = Invoke-TimedSend $dir $config '00:00' '2027-03-31'
@@ -674,7 +674,7 @@ try {
             Start-Sleep -Milliseconds 500
         }
         Assert-Match 'ERROR 發送失敗' $log
-        Assert-Match '1\. run item' $log
+        Assert-Match 'run item \| \d+/\d+' $log
         $toasts = @(Get-Content -LiteralPath $toastLog -Encoding UTF8 -ErrorAction SilentlyContinue)
         Assert-Equal 1 $toasts.Count
         Assert-Equal "提醒沒有送出（$hhmm） | 連不上 Discord，檢查網路後再試。" $toasts[0]

@@ -15,11 +15,25 @@ export interface ReminderItem {
   end?: string
 }
 
-export interface ReminderEvent {
+type RepeatRule = Omit<ReminderItem, "name" | "time" | "kind">
+
+interface EventBase {
   name: string
   time: string
+  days?: number
+  through?: string
+  until?: string
+}
+
+export interface DatedEvent extends EventBase {
   dates: Record<string, string>
 }
+
+interface RepeatingEvent extends EventBase, RepeatRule {
+  dates?: undefined
+}
+
+export type ReminderEvent = DatedEvent | RepeatingEvent
 
 export interface ReminderConfig {
   webhook?: string
@@ -34,7 +48,10 @@ const OLD_FORMAT_ERROR = "設定檔：reminders.json 是舊格式，請用網頁
 export const WEEKDAYS: readonly Weekday[] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 const WEEKDAY_NUMBER: Record<Weekday, number> = { sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6 }
 const ALLOWED_ITEM_FIELDS = ["name", "every", "interval", "time", "weekday", "day", "start", "end", "kind"]
-const ALLOWED_EVENT_FIELDS = ["name", "time", "dates"]
+const REPEAT_FIELDS = ["interval", "weekday", "day", "start", "end"]
+const ALLOWED_EVENT_FIELDS = ["name", "time", "dates", "every", ...REPEAT_FIELDS, "days", "through", "until"]
+const THROUGH_NEEDS_ONE_DATE = "through 只能用在 dates 剛好一個日期的活動"
+const SHORTEST_EVERY_DAYS: Record<Every, number> = { day: 1, week: 7, month: 28 }
 
 export interface CivilDate {
   year: number
@@ -136,7 +153,11 @@ export const CONTROL_CHARS = /[\x00-\x1F]/
 export const MAX_NAME = 50
 export const MAX_NOTE = 500
 export const MAX_TIMED_TASK_NAME = 46
+const MAX_EVENT_DAYS = 366
+const LATEST_DATE = "9999-12-31"
+export const EVENT_WINDOW_DAYS = 14
 const TIME_FORMAT = /^([01]\d|2[0-3]):[0-5]\d$/
+const isTime = (v: unknown): v is string => typeof v === "string" && TIME_FORMAT.test(v)
 
 export const taskAfter = (item: Pick<ReminderItem, "kind" | "time">): string | undefined =>
   item.kind === undefined && item.time !== undefined && item.time !== "00:00" ? item.time : undefined
@@ -259,14 +280,7 @@ export function validateItem(item: JsonObject, prefix: string, errors: string[])
     errors.push(`${prefix}：name 不可超過 ${MAX_TIMED_TASK_NAME} 個字（有 time 的待辦）`)
   }
 
-  let every: Every | null = null
-  if (!has("every")) {
-    errors.push(`${prefix}：every 必填`)
-  } else if (item.every !== "day" && item.every !== "week" && item.every !== "month") {
-    errors.push(`${prefix}：every 必須是 day、week 或 month`)
-  } else {
-    every = item.every
-  }
+  const every = validateEvery(item, prefix, errors)
 
   const isNotice = has("kind") && item.kind === "notice"
   if (has("kind") && !isNotice) errors.push(`${prefix}：kind 只能是 "notice"`)
@@ -276,6 +290,23 @@ export function validateItem(item: JsonObject, prefix: string, errors: string[])
   } else if (typeof item.time !== "string" || !TIME_FORMAT.test(item.time)) {
     errors.push(`${prefix}：time 格式必須是 HH:mm（24 小時制）`)
   }
+
+  validateRepeatFields(item, every, prefix, errors)
+}
+
+function validateEvery(item: JsonObject, prefix: string, errors: string[]): Every | null {
+  if (!Object.hasOwn(item, "every")) {
+    errors.push(`${prefix}：every 必填`)
+  } else if (item.every !== "day" && item.every !== "week" && item.every !== "month") {
+    errors.push(`${prefix}：every 必須是 day、week 或 month`)
+  } else {
+    return item.every
+  }
+  return null
+}
+
+function validateRepeatFields(item: JsonObject, every: Every | null, prefix: string, errors: string[]): void {
+  const has = (k: string) => Object.hasOwn(item, k)
 
   if (every === "week") {
     if (!has("weekday")) {
@@ -354,14 +385,54 @@ export function validateEvent(event: JsonObject, prefix: string, errors: string[
 
   if (!has("time")) {
     errors.push(`${prefix}：time 必填`)
-  } else if (typeof event.time !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(event.time)) {
+  } else if (!isTime(event.time)) {
     errors.push(`${prefix}：time 格式必須是 HH:mm（24 小時制）`)
   }
 
-  if (!has("dates")) {
-    errors.push(`${prefix}：dates 必填`)
+  const days = has("days") ? event.days : 1
+  const validDays = isInteger(days) && days >= 1 && days <= MAX_EVENT_DAYS ? days : null
+  if (validDays === null) errors.push(`${prefix}：days 必須是 1 到 ${MAX_EVENT_DAYS} 的整數`)
+  if (has("through") && parseDate(event.through) === null) errors.push(`${prefix}：through 格式必須是 yyyy-MM-dd，且是真正存在的日期`)
+  if (has("until") && !isTime(event.until)) {
+    errors.push(`${prefix}：until 格式必須是 HH:mm（24 小時制）`)
+  }
+  if (has("days") && has("through")) errors.push(`${prefix}：days 和 through 只能寫一個`)
+
+  if (has("dates") && has("every")) {
+    errors.push(`${prefix}：dates 和 every 只能寫一個`)
     return
   }
+  if (has("every")) {
+    validateRepeatingEvent(event, validDays, prefix, errors)
+  } else if (has("dates")) {
+    for (const field of REPEAT_FIELDS) {
+      if (has(field)) errors.push(`${prefix}：${field} 只能跟 every 一起用`)
+    }
+    validateEventDates(event, validDays, prefix, errors)
+  } else {
+    errors.push(`${prefix}：dates 或 every 必填`)
+  }
+}
+
+function validateRepeatingEvent(event: JsonObject, days: number | null, prefix: string, errors: string[]): void {
+  const errorsBefore = errors.length
+  const every = validateEvery(event, prefix, errors)
+  validateRepeatFields(event, every, prefix, errors)
+  const repeatIsValid = errors.length === errorsBefore
+  if (Object.hasOwn(event, "through")) errors.push(`${prefix}：${THROUGH_NEEDS_ONE_DATE}`)
+  else validateEndAfterStart(event, days, prefix, errors)
+  if (every === null || days === null || !repeatIsValid) return
+  const shortest = SHORTEST_EVERY_DAYS[every] * (isInteger(event.interval) ? event.interval : 1)
+  if (days > shortest) errors.push(`${prefix}：days 不可超過 ${shortest}（兩次之間最短隔 ${shortest} 天）`)
+}
+
+function validateEndAfterStart(event: JsonObject, days: number | null, prefix: string, errors: string[]): void {
+  if (days === null) return
+  const endsBySameDayStart = days === 1 && isTime(event.time) && isTime(event.until) && event.until <= event.time
+  if (days < 1 || endsBySameDayStart) errors.push(`${prefix}：結束的時間點要晚於開始的時間點`)
+}
+
+function validateEventDates(event: JsonObject, days: number | null, prefix: string, errors: string[]): void {
   const dates = event.dates
   if (!isObject(dates)) {
     errors.push(`${prefix}：dates 必須是物件，例如 {"2026-12-13": "內容"}`)
@@ -384,6 +455,28 @@ export function validateEvent(event: JsonObject, prefix: string, errors: string[
       errors.push(`${prefix}：${shown} 的內容不可超過 ${MAX_NOTE} 個字`)
     }
   }
+  const starts = keys
+    .map(parseDate)
+    .filter((day) => day !== null)
+    .toSorted((a, b) => a - b)
+  if (!Object.hasOwn(event, "through")) {
+    validateEndAfterStart(event, days, prefix, errors)
+  } else if (keys.length > 1) {
+    errors.push(`${prefix}：${THROUGH_NEEDS_ONE_DATE}`)
+  } else if (!Object.hasOwn(event, "days")) {
+    const lastDay = parseDate(event.through)
+    const start = starts[0]
+    validateEndAfterStart(event, lastDay === null || start === undefined ? null : lastDay - start + 1, prefix, errors)
+  }
+  if (days === null) return
+  const lastStart = starts.at(-1)
+  if (lastStart !== undefined && lastStart + days - 1 > parseDate(LATEST_DATE)!) errors.push(`${prefix}：結束的日期不可超過 ${LATEST_DATE}`)
+  starts.forEach((start, i) => {
+    const previous = starts[i - 1]
+    if (previous !== undefined && start - previous < days) {
+      errors.push(`${prefix}：dates 的 ${formatDate(previous)} 和 ${formatDate(start)} 重疊（days 是 ${days}）`)
+    }
+  })
 }
 
 const WEBHOOK_URL = /^https:\/\/((ptb|canary)\.)?(discord|discordapp)\.com\/api\/(v[0-9]+\/)?webhooks\/[0-9]+\/[A-Za-z0-9_-]+$/
@@ -572,38 +665,66 @@ export function startDay(item: Pick<ReminderItem, "time">, now: LocalNow): numbe
 export interface EventDate {
   date: string
   note: string
+  lastDay: string
+  until: string
 }
 
 export interface DueReminder {
   name: string
   role?: string
   dates?: EventDate[]
+  isLastDay?: true
   after?: string
 }
 
-export const comingDates = (event: ReminderEvent, dayText: string): EventDate[] =>
-  Object.keys(event.dates)
-    .filter((date) => date >= dayText)
-    .toSorted()
-    .map((date) => ({ date, note: event.dates[date]! }))
+const eventsAndNotices = (config: ReminderConfig): ReminderEvent[] => [
+  ...(config.events ?? []),
+  ...config.items.flatMap(({ kind, time, ...rule }) => (kind === "notice" && time !== undefined ? [{ ...rule, time }] : [])),
+]
+
+function occurrenceFrom(event: ReminderEvent, start: number): EventDate {
+  const date = formatDate(start)
+  const endDay = event.through === undefined ? start + (event.days ?? 1) - 1 : (parseDate(event.through) ?? start)
+  const endsAtMidnight = event.until === "00:00"
+  return {
+    date,
+    note: event.dates?.[date] ?? "",
+    lastDay: formatDate(endsAtMidnight ? endDay - 1 : endDay),
+    until: endsAtMidnight ? "" : (event.until ?? ""),
+  }
+}
+
+function startDays(event: ReminderEvent, today: number): number[] {
+  if (event.dates !== undefined) {
+    return Object.keys(event.dates)
+      .toSorted()
+      .map(parseDate)
+      .filter((day) => day !== null)
+  }
+  const firstPossible = today - (event.days ?? 1) + 1
+  return Array.from({ length: today + EVENT_WINDOW_DAYS - firstPossible }, (_, i) => firstPossible + i).filter((day) => isDue(event, day))
+}
+
+function unfinishedOccurrences(event: ReminderEvent, today: number): EventDate[] {
+  const todayText = formatDate(today)
+  return startDays(event, today)
+    .map((start) => occurrenceFrom(event, start))
+    .filter(({ lastDay }) => lastDay >= todayText)
+}
 
 export function dueReminders(config: ReminderConfig, day: number, time: string): DueReminder[] {
-  const dayText = formatDate(day)
-  const result: DueReminder[] = []
-  const withRole = (name: string, dates?: EventDate[]): DueReminder => ({
-    name,
-    ...(config.role === undefined ? {} : { role: config.role }),
-    ...(dates === undefined ? {} : { dates }),
-  })
-  for (const event of config.events ?? []) {
-    if (event.time === time && Object.hasOwn(event.dates, dayText)) result.push(withRole(event.name, comingDates(event, dayText)))
-  }
-  for (const every of ["day", "week", "month"] as const) {
-    for (const item of config.items) {
-      if (item.kind === "notice" && item.every === every && item.time === time && isDue(item, day)) result.push(withRole(item.name))
+  const today = formatDate(day)
+  const role = config.role === undefined ? {} : { role: config.role }
+  return eventsAndNotices(config).flatMap((event): DueReminder[] => {
+    const { name } = event
+    const occurrences = unfinishedOccurrences(event, day)
+    const starting = occurrences.find(({ date }) => date === today)
+    if (starting && event.time === time) {
+      return [{ name, ...role, dates: event.dates === undefined ? [starting] : occurrences }]
     }
-  }
-  return result
+    const ending = occurrences.find(({ date, lastDay }) => lastDay === today && date < today)
+    return ending && time === "00:00" ? [{ name, ...role, dates: [ending], isLastDay: true }] : []
+  })
 }
 
 export function dueTasks(config: ReminderConfig, day: number): DueReminder[] {
@@ -629,9 +750,7 @@ export interface Batch {
 }
 
 export function upcomingDue(config: ReminderConfig, now: LocalNow, days = 7): Batch[] {
-  const times = [
-    ...new Set([...config.items.flatMap((i) => (i.kind === "notice" && i.time !== undefined ? [i.time] : [])), ...(config.events ?? []).map((e) => e.time)]),
-  ].toSorted()
+  const times = [...new Set(["00:00", ...eventsAndNotices(config).map((e) => e.time)])].toSorted()
   const batches: Batch[] = []
   for (let day = now.day; day < now.day + days; day++) {
     const tasks = dueTasks(config, day)
@@ -645,7 +764,7 @@ export function upcomingDue(config: ReminderConfig, now: LocalNow, days = 7): Ba
   return batches
 }
 
-export const upcomingTimeline = (config: ReminderConfig, now: LocalNow, days = 7): Batch[] => upcomingDue({ ...config, events: [] }, now, days)
+export const upcomingTimeline = (config: ReminderConfig, now: LocalNow, days = 7): Batch[] => upcomingDue(config, now, days).filter((b) => b.kind === "tasks")
 
 export interface UpcomingEvent {
   name: string
@@ -653,13 +772,10 @@ export interface UpcomingEvent {
   dates: EventDate[]
 }
 
-export function upcomingEvents(config: ReminderConfig, now: LocalNow, days = 7): UpcomingEvent[] {
-  const today = formatDate(now.day)
-  const windowEnd = formatDate(now.day + days)
-  return (config.events ?? [])
-    .map((e) => ({ name: e.name, time: e.time, dates: comingDates(e, today) }))
-    .filter((e) => e.dates[0] !== undefined && e.dates[0].date < windowEnd)
-    .toSorted((a, b) => (a.dates[0]!.date + a.time).localeCompare(b.dates[0]!.date + b.time))
+export function upcomingEvents(config: ReminderConfig, now: LocalNow): UpcomingEvent[] {
+  return eventsAndNotices(config)
+    .map((e) => ({ name: e.name, time: e.time, dates: unfinishedOccurrences(e, now.day) }))
+    .filter((e) => e.dates.length > 0)
 }
 
 export const monthDay = (date: string) => `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}`
@@ -671,18 +787,17 @@ function message(lines: string[], roles: string[]) {
   return { text: [...tags, ...lines].join("\n"), roles }
 }
 
+function periodLine({ date, lastDay, until }: EventDate): string {
+  const end = [...(lastDay === date ? [] : [monthDay(lastDay)]), ...(until ? [until] : [])].join(" ")
+  return end ? `${monthDay(date)} ～ ${end}` : monthDay(date)
+}
+
+const lastDayLine = ({ lastDay, until }: EventDate): string => `${monthDay(lastDay)} 最後一天${until ? `，到 ${until}` : ""}`
+
 export function reminderMessages(reminders: DueReminder[]): { text: string; roles: string[] }[] {
-  const events = reminders.flatMap((r) =>
-    r.dates ? [message([r.name, ...r.dates.flatMap((d) => [monthDay(d.date), ...(d.note ? [d.note] : [])])], uniqueRoles([r]))] : [],
+  if (reminders.length === 0) return []
+  const blocks = reminders.map(({ name, dates = [], isLastDay }) =>
+    [name, ...dates.flatMap((d) => [isLastDay ? lastDayLine(d) : periodLine(d), ...(d.note ? [d.note] : [])])].join("\n"),
   )
-  const items = reminders.filter((r) => !r.dates)
-  return items.length > 0
-    ? [
-        ...events,
-        message(
-          items.map((r, i) => `${i + 1}. ${r.name}`),
-          uniqueRoles(items),
-        ),
-      ]
-    : events
+  return [message([blocks.join("\n\n")], uniqueRoles(reminders))]
 }

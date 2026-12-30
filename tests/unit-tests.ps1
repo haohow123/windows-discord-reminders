@@ -211,7 +211,7 @@ try {
         Assert-True (@($cases).Count -ge 5) 'no cases'
         foreach ($c in $cases) {
             $r = @($c.reminders | ForEach-Object {
-                [pscustomobject]@{ Name = $_.name; Role = $(if ($_.PSObject.Properties.Name -contains 'role') { $_.role } else { $null }); Dates = $(if ($_.PSObject.Properties.Name -contains 'dates') { @($_.dates) } else { $null }) }
+                [pscustomobject]@{ Name = $_.name; Role = $_.role; Dates = @($_.dates); IsLastDay = [bool]$_.isLastDay }
             })
             $got = @(Get-ReminderMessages -Reminders $r)
             $want = @($c.messages)
@@ -234,6 +234,30 @@ try {
             if ($got -cne $want) { throw "$($c.label): messages expected [$want] but got [$got]" }
         }
     }
+    Test-Case 'Windows 通知每個活動各一則，不 tag 身分組' {
+        $cfg = '{"role":"111111111111111111","items":[],"events":[{"name":"活動A","time":"20:00","dates":{"2026-12-13":"甲"}},{"name":"活動B","time":"20:00","dates":{"2026-12-13":"乙"}}]}' | ConvertFrom-Json
+        $got = @(Get-ReminderMessages -Reminders @(Get-DueReminders -Config $cfg -Date ([datetime]'2026-12-13') -Time '20:00') -ForToasts)
+        Assert-Equal "活動A`n12/13`n甲|活動B`n12/13`n乙" (($got | ForEach-Object { $_.Text }) -join '|')
+        foreach ($m in $got) { Assert-Equal '' (@($m.Roles) -join ',') }
+    }
+    Test-Case '很長的合併訊息不管在哪裡切開，都不會有空的一段' {
+        $cutAtEmptyLine = $false
+        foreach ($length in 1..500) {
+            $events = @(1..6 | ForEach-Object {
+                [pscustomobject]@{ Name = "活動$_"; Role = $null; Dates = @([pscustomobject]@{ Date = '2026-12-13'; Note = 'x' * $(if ($_ -eq 1) { $length } else { 490 }); LastDay = '2026-12-13'; Until = '' }) }
+            })
+            $messages = @(Get-ReminderMessages -Reminders $events)
+            Assert-Equal 1 $messages.Count
+            $parts = @(Split-ReminderMessage -Message $messages[0].Text -Limit 2000)
+            foreach ($x in $parts) {
+                Assert-True (-not [string]::IsNullOrWhiteSpace($x)) "empty part when the first note has $length characters"
+                Assert-True ($x.Length -le 2000) "part too long: $($x.Length)"
+                if ($x.StartsWith("`n")) { $cutAtEmptyLine = $true }
+            }
+            Assert-Equal $messages[0].Text ($parts -join "`n")
+        }
+        Assert-True $cutAtEmptyLine 'no message was cut right at the empty line'
+    }
     Test-Case 'preview cases' {
         $cases = Get-Content -LiteralPath (Join-Path $here 'preview-cases.json') -Raw -Encoding UTF8 | ConvertFrom-Json
         Assert-True (@($cases).Count -gt 0) 'no cases'
@@ -242,9 +266,30 @@ try {
             $got = @(Get-UpcomingReminders -Config $c.config -Now $now -Days 7 | ForEach-Object { "$($_.Date) $($_.Time) $($_.Kind) $($_.Names -join ',')" }) -join '|'
             $want = @($c.preview | ForEach-Object { "$($_.date) $($_.time) $($_.kind) $($_.names -join ',')" }) -join '|'
             if ($got -cne $want) { throw "$($c.label): expected [$want] but got [$got]" }
-            $got = @(Get-UpcomingEvents -Config $c.config -Now $now -Days 7 | ForEach-Object { "$($_.Name) $($_.Time) " + (@($_.Dates | ForEach-Object { "$($_.Date)=$($_.Note)" }) -join ',') }) -join '|'
-            $want = @($c.events | ForEach-Object { "$($_.name) $($_.time) " + (@($_.dates | ForEach-Object { "$($_.date)=$($_.note)" }) -join ',') }) -join '|'
+            $got = @(Get-UpcomingEvents -Config $c.config -Now $now | ForEach-Object { "$($_.Name) $($_.Time) " + (@($_.Dates | ForEach-Object { "$($_.Date)~$($_.LastDay) $($_.Until)=$($_.Note)" }) -join ',') }) -join '|'
+            $want = @($c.events | ForEach-Object { "$($_.name) $($_.time) " + (@($_.dates | ForEach-Object { "$($_.date)~$($_.lastDay) $($_.until)=$($_.note)" }) -join ',') }) -join '|'
             if ($got -cne $want) { throw "$($c.label): events expected [$want] but got [$got]" }
+        }
+    }
+    Test-Case '活動接下來要發的時間：開始和最後一天的 00:00，已經過去的不算' {
+        $bunny = '"time":"18:00","every":"week","interval":2,"weekday":"fri","start":"2026-12-04","days":3,"until":"20:30"'
+        $s4 = '"time":"00:00","dates":{"2026-12-02":""},"through":"2027-04-06"'
+        $cases = @(
+            @($bunny, '2026-12-30 12:00', '2027-01-01 18:00|2027-01-03 00:00 最後一天'),
+            @($bunny, '2027-01-02 12:00', '2027-01-03 00:00 最後一天|2027-01-15 18:00'),
+            @($bunny, '2027-01-03 00:00', '2027-01-15 18:00|2027-01-17 00:00 最後一天'),
+            @(($bunny + ',"end":"2027-01-02"'), '2027-01-02 12:00', '2027-01-03 00:00 最後一天'),
+            @(($bunny + ',"end":"2027-01-02"'), '2027-01-03 12:00', ''),
+            @('"time":"18:00","every":"month","day":1,"start":"2027-06","days":2', '2027-01-02 12:00', '2027-06-01 18:00|2027-06-02 00:00 最後一天'),
+            @($s4, '2027-01-02 12:00', '2027-04-06 00:00 最後一天'),
+            @($s4, '2027-04-06 12:00', ''),
+            @('"time":"18:00","dates":{"2027-01-01":""},"days":2,"until":"00:00"', '2027-01-01 12:00', '2027-01-01 18:00'),
+            @('"time":"18:00","dates":{"2027-01-01":""}', '2027-01-01 18:00', '')
+        )
+        foreach ($c in $cases) {
+            $now = [datetime]::ParseExact($c[1], 'yyyy-MM-dd HH:mm', [Globalization.CultureInfo]::InvariantCulture)
+            $sends = @(Get-NextEventSends -Evt (('{' + $c[0] + '}') | ConvertFrom-Json) -Now $now)
+            Assert-Equal "$($c[1]): $($c[2])" ("$($c[1]): " + (@($sends | ForEach-Object { "$($_.Date) $($_.Time)$(if ($_.IsLastDay) { ' 最後一天' })" }) -join '|'))
         }
     }
     Test-Case 'due reminders carry role' {
@@ -717,14 +762,14 @@ try {
         Assert-Equal 0 $r.Code
         Assert-True (-not (Test-Path -LiteralPath $r.Log)) 'log should not exist'
     }
-    Test-Case 'send due posts each event and then the checklist, and keeps going after a failure' {
-        $json = '{"items":[{"name":"a","kind":"notice","every":"day","time":"20:00"},{"name":"b","kind":"notice","every":"day","time":"20:00"}],"events":[{"name":"e","time":"20:00","dates":{"2026-12-02":"x"}}]}'
+    Test-Case 'send 到期時活動和舊的通知合成一則，失敗後照樣發再提醒' {
+        $json = '{"remind":["20:00"],"items":[{"name":"t","every":"day"},{"name":"a","kind":"notice","every":"day","time":"20:00"}],"events":[{"name":"e","time":"20:00","dates":{"2026-12-02":"x"}},{"name":"f","time":"20:00","dates":{"2026-12-02":""}}]}'
         $r = Invoke-Send $json @('-Date', '2026-12-02', '-Time', '20:00') 'due'
         Assert-Equal 1 $r.Code
         $lines = @($r.Text -split "`r?`n" | Where-Object { $_ -match 'ERROR 發送失敗（第 1 次）' })
         Assert-Equal 2 $lines.Count
-        Assert-True ($lines[0].Contains('：e | 12/2 | x：')) "log: $($r.Text)"
-        Assert-True ($lines[1].Contains('：1. a | 2. b：')) "log: $($r.Text)"
+        Assert-True ($lines[0].Contains('：e | 12/2 | x |  | f | 12/2 |  | a | 12/2：')) "log: $($r.Text)"
+        Assert-True ($lines[1].Contains('：今天的事做完了嗎？：')) "log: $($r.Text)"
         Assert-True (-not $r.Text.Contains('127.0.0.1:9')) 'webhook leaked'
         Assert-Equal 1 $r.Toasts.Count
         Assert-Equal '提醒沒有送出（20:00） | 連不上 Discord，檢查網路後再試。' $r.Toasts[0]
@@ -738,22 +783,28 @@ try {
         Assert-Equal '提醒沒有送出（20:00） | 讀不到設定。檢查設定後重新套用。' $r.Toasts[0]
     }
     Test-Case 'send -Time without webhook shows windows notifications without role tags' {
-        $json = '{"role":"123456789012345678","items":[{"name":"a","kind":"notice","every":"day","time":"20:00"},{"name":"b","kind":"notice","every":"day","time":"20:00"}],"events":[{"name":"e","time":"20:00","dates":{"2026-12-02":"x"}}]}'
+        $json = '{"role":"123456789012345678","items":[{"name":"a","kind":"notice","every":"day","time":"20:00"}],"events":[{"name":"e","time":"20:00","dates":{"2026-12-02":"x"}}]}'
         $r = Invoke-Send $json @('-Date', '2026-12-02', '-Time', '20:00') 'nohook' -NoWebhook
         Assert-Equal 0 $r.Code
         Assert-Equal 2 $r.Toasts.Count
         Assert-Equal '20:00 提醒 | e | 12/2 | x' $r.Toasts[0]
-        Assert-Equal '20:00 提醒 | 1. a | 2. b' $r.Toasts[1]
-        Assert-Match 'OK 20:00 1\. a \| 2\. b' $r.Text
+        Assert-Equal '20:00 提醒 | a | 12/2' $r.Toasts[1]
+        Assert-Match 'OK 20:00 a \| 12/2' $r.Text
         Assert-True (-not $r.Text.Contains('ERROR')) "log: $($r.Text)"
     }
-    Test-Case 'send -Time without webhook splits a long checklist into notifications of 4 lines' {
-        $items = @('a', 'b', 'c', 'd', 'e', 'f' | ForEach-Object { "{`"name`":`"$_`",`"kind`":`"notice`",`"every`":`"day`",`"time`":`"20:00`"}" }) -join ','
-        $r = Invoke-Send "{`"items`":[$items]}" @('-Date', '2026-12-02', '-Time', '20:00') 'nohooklong' -NoWebhook
+    Test-Case 'send 沒有 webhook 時，活動的最後一天在 00:00 跳一則通知' {
+        $json = '{"items":[],"events":[{"name":"兔兔樂園","time":"18:00","every":"week","interval":2,"weekday":"fri","start":"2026-12-04","days":3,"until":"20:30"}]}'
+        $r = Invoke-Send $json @('-Date', '2027-01-03', '-Time', '00:00') 'lastday' -NoWebhook
+        Assert-Equal 0 $r.Code
+        Assert-Equal '00:00 提醒 | 兔兔樂園 | 1/3 最後一天，到 20:30' (@($r.Toasts) -join '||')
+    }
+    Test-Case 'send -Time without webhook splits a long event into notifications of 4 lines' {
+        $json = '{"items":[],"events":[{"name":"e","time":"20:00","dates":{"2026-12-02":"a","2026-12-03":"b","2026-12-04":""}}]}'
+        $r = Invoke-Send $json @('-Date', '2026-12-02', '-Time', '20:00') 'nohooklong' -NoWebhook
         Assert-Equal 0 $r.Code
         Assert-Equal 2 $r.Toasts.Count
-        Assert-Equal '20:00 提醒（1/2） | 1. a | 2. b | 3. c | 4. d' $r.Toasts[0]
-        Assert-Equal '20:00 提醒（2/2） | 5. e | 6. f' $r.Toasts[1]
+        Assert-Equal '20:00 提醒（1/2） | e | 12/2 | a | 12/3' $r.Toasts[0]
+        Assert-Equal '20:00 提醒（2/2） | b | 12/4' $r.Toasts[1]
     }
     Test-Case 'send 沒有 webhook 時 00:00 跳今日待辦，再提醒時段跳做完了嗎並列出全部待辦' {
         $json = '{"remind":["20:00"],"items":[{"name":"a","every":"day"},{"name":"b","every":"day","time":"18:00"},{"name":"n","kind":"notice","every":"day","time":"20:00"}]}'
@@ -763,7 +814,7 @@ try {
         Assert-Match 'OK 00:00 12/2（三）今日待辦 \| 1\. a \| 2\. b（18:00 後）' $r.Text
         $r = Invoke-Send $json @('-Date', '2026-12-02', '-Time', '20:00') 'remindnohook' -NoWebhook
         Assert-Equal 0 $r.Code
-        Assert-Equal '20:00 提醒 | 1. n||今天的事做完了嗎？ | 1. a | 2. b（18:00 後）' (@($r.Toasts) -join '||')
+        Assert-Equal '20:00 提醒 | n | 12/2||今天的事做完了嗎？ | 1. a | 2. b（18:00 後）' (@($r.Toasts) -join '||')
         Assert-Match 'OK 20:00 今天的事做完了嗎？ \| 1\. a' $r.Text
     }
     Test-Case 'send 當天沒有待辦時 00:00 和再提醒時段都不發' {
@@ -864,6 +915,34 @@ try {
         Assert-Match '(?m)^星期天楓之谷  活動 00:00  下次：2099-01-04' $r.Text
         Assert-Match '會建立的排程：00-00, 22-00' $r.Text
     }
+    Test-Case 'install -DryRun：重複的活動寫出規則，進行中的寫最後一天，過了 end 的寫已過期' {
+        $yesterday = (Get-Date).AddDays(-1).ToString('yyyy-MM-dd')
+        $tomorrow = (Get-Date).AddDays(1).ToString('yyyy-MM-dd')
+        $json = '{"items":[],"events":[{"name":"進行中","time":"18:00","dates":{"' + $yesterday + '":""},"days":3},{"name":"重複","time":"07:30","every":"month","interval":3,"day":1,"start":"2099-01"},{"name":"舊的","time":"09:00","every":"day","end":"2000-01-01"}]}'
+        $r = Invoke-DryRunInstall 'evrepeat' $json
+        Assert-Equal 0 $r.Code
+        Assert-Match "(?m)^進行中  活動 18:00  下次：$tomorrow（最後一天）" $r.Text
+        Assert-Match '(?m)^重複  活動 每 3 個月的 1 號 07:30（2099-01 起）  下次：無' $r.Text
+        Assert-Match '(?m)^舊的  已過期（2000-01-01 結束），不會發' $r.Text
+        Assert-Match '(?m)^會建立的排程：00-00\s*$' $r.Text
+    }
+    Test-Case 'install -DryRun：最後一天是今天的活動寫下次無，每一次都結束了才寫已過期和真正的最後一天' {
+        $yesterday = (Get-Date).AddDays(-1).ToString('yyyy-MM-dd')
+        $running = @(
+            ('{"name":"列日期","time":"00:00","dates":{"' + $yesterday + '":""},"days":2}'),
+            ('{"name":"照規則","time":"00:00","every":"day","interval":2,"start":"' + $yesterday + '","end":"' + $yesterday + '","days":2}')
+        )
+        $ended = @(
+            '{"name":"列日期結束","time":"00:00","dates":{"1999-12-01":"","1999-12-31":""},"days":3}',
+            '{"name":"照規則結束","time":"18:00","every":"week","weekday":"fri","end":"2000-01-05","days":3}'
+        )
+        $r = Invoke-DryRunInstall 'evended' ('{"items":[],"events":[' + (($running + $ended) -join ',') + ']}')
+        Assert-Equal 0 $r.Code
+        Assert-Match '(?m)^列日期  活動 00:00  下次：無' $r.Text
+        Assert-Match '(?m)^照規則  活動 .*  下次：無' $r.Text
+        Assert-Match '(?m)^列日期結束  已過期（2000-01-02 結束），不會發' $r.Text
+        Assert-Match '(?m)^照規則結束  已過期（2000-01-02 結束），不會發' $r.Text
+    }
     function Invoke-JsonInstall([string]$Name, $Json, [string[]]$InstallArgs, [string]$ScriptDir = $scripts) {
         $cfg = Join-Path $tmp "$Name.json"
         if ($null -ne $Json) { [IO.File]::WriteAllText($cfg, $Json, $utf8NoBom) }
@@ -887,11 +966,9 @@ try {
         Assert-Equal 'windows' $r.Result.channel
         Assert-Equal '00:00,09:00,20:00,22:00' (@($r.Result.times) -join ',')
         $preview = @($r.Result.preview)
-        Assert-Equal 0 @($preview | Where-Object { -not $_.kind }).Count
+        Assert-Equal 7 $preview.Count
         Assert-Equal 7 @($preview | Where-Object { $_.kind -eq 'tasks' -and $_.time -eq '00:00' -and @($_.names) -join ',' -eq '任務' }).Count
-        Assert-True ($preview.Count -ge 13 -and $preview.Count -le 15) "preview: $($r.Lines[0])"
-        Assert-Equal 1 @($preview | Where-Object { $_.kind -eq 'notices' -and $_.time -eq '09:00' -and @($_.names) -join ',' -eq '每週' }).Count
-        Assert-True (@($preview | Where-Object { $_.kind -eq 'notices' -and $_.time -eq '22:00' }).Count -ge 6) "preview: $($r.Lines[0])"
+        Assert-Equal '每日 22:00 14|每週 09:00 2' (@($r.Result.events | ForEach-Object { "$($_.name) $($_.time) $(@($_.dates).Count)" }) -join '|')
         Assert-True (-not (Test-Path -LiteralPath $r.Snapshot)) 'dry run wrote a snapshot'
     }
     Test-Case 'install -DryRun -Json：活動另外列，帶之後所有的日期；沒有活動時是空陣列' {
@@ -904,9 +981,29 @@ try {
         $json = '{"items":[{"name":"每日","kind":"notice","every":"day","time":"22:00"}],"events":[{"name":"活動","time":"22:00","dates":{"' + $d20 + '":"","' + $d1 + '":"第一天"}},{"name":"單日","time":"08:00","dates":{"' + $d2 + '":"只有一天"}}]}'
         $r = Invoke-JsonInstall 'jsonevents' $json @('-DryRun')
         Assert-Equal 0 $r.Code
-        Assert-True ($r.Lines[0].Contains('"events":[{"name":"活動","time":"22:00","dates":[{"date":"' + $d1 + '","note":"第一天"},{"date":"' + $d20 + '","note":""}]},{"name":"單日","time":"08:00","dates":[{"date":"' + $d2 + '","note":"只有一天"}]}]')) $r.Lines[0]
-        Assert-Equal 0 @($r.Result.preview | Where-Object { @($_.names) -contains '活動' -or @($_.names) -contains '單日' }).Count
-        Assert-Equal 0 @($r.Result.preview | Where-Object { $_.time -ne '22:00' }).Count
+        Assert-True ($r.Lines[0].Contains('"events":[{"name":"活動","time":"22:00","dates":[{"date":"' + $d1 + '","note":"第一天","lastDay":"' + $d1 + '","until":""},{"date":"' + $d20 + '","note":"","lastDay":"' + $d20 + '","until":""}]},{"name":"單日","time":"08:00","dates":[{"date":"' + $d2 + '","note":"只有一天","lastDay":"' + $d2 + '","until":""}]},')) $r.Lines[0]
+        Assert-Equal '活動,單日,每日' (@($r.Result.events | ForEach-Object { $_.name }) -join ',')
+        Assert-True ($r.Lines[0].Contains('"preview":[]')) $r.Lines[0]
+    }
+    Test-Case 'install -DryRun -Json：進行中的那一次也列，要發最後一天時 times 有 00:00' {
+        $yesterday = (Get-Date).AddDays(-1).ToString('yyyy-MM-dd')
+        $d1 = (Get-Date).AddDays(1).ToString('yyyy-MM-dd')
+        $json = '{"items":[],"events":[{"name":"進行中","time":"18:00","dates":{"' + $yesterday + '":"內容"},"through":"' + $d1 + '","until":"20:30"}]}'
+        $r = Invoke-JsonInstall 'jsonongoing' $json @('-DryRun')
+        Assert-Equal 0 $r.Code
+        Assert-True ($r.Lines[0].Contains('"events":[{"name":"進行中","time":"18:00","dates":[{"date":"' + $yesterday + '","note":"內容","lastDay":"' + $d1 + '","until":"20:30"}]}]')) $r.Lines[0]
+        Assert-Equal '00:00' (@($r.Result.times) -join ',')
+    }
+    Test-Case 'install -DryRun -Json：一個月後的活動和今天 00:00 的活動都列，只剩過去日期的不列' {
+        $today = Get-Date
+        $yesterday = $today.AddDays(-1).ToString('yyyy-MM-dd')
+        $d0 = $today.ToString('yyyy-MM-dd')
+        $d30 = $today.AddDays(30).ToString('yyyy-MM-dd')
+        $d37 = $today.AddDays(37).ToString('yyyy-MM-dd')
+        $json = '{"items":[],"events":[{"name":"下個月","time":"09:00","dates":{"' + $d37 + '":"第二次","' + $d30 + '":"第一次"}},{"name":"結束了","time":"09:00","dates":{"' + $yesterday + '":"昨天"}},{"name":"今天","time":"00:00","dates":{"' + $d0 + '":"當天"}}]}'
+        $r = Invoke-JsonInstall 'jsonallevents' $json @('-DryRun')
+        Assert-Equal 0 $r.Code
+        Assert-True ($r.Lines[0].Contains('"events":[{"name":"下個月","time":"09:00","dates":[{"date":"' + $d30 + '","note":"第一次","lastDay":"' + $d30 + '","until":""},{"date":"' + $d37 + '","note":"第二次","lastDay":"' + $d37 + '","until":""}]},{"name":"今天","time":"00:00","dates":[{"date":"' + $d0 + '","note":"當天","lastDay":"' + $d0 + '","until":""}]}]')) $r.Lines[0]
     }
     Test-Case 'install -DryRun -Json：counts 算設定檔裡全部的項目和活動，含已過期的' {
         $r = Invoke-JsonInstall 'jsoncounts' '{"items":[{"name":"任務","every":"day"},{"name":"通知","kind":"notice","every":"day","time":"22:00"},{"name":"過期","every":"day","end":"2000-01-01"}],"events":[{"name":"舊活動","time":"00:00","dates":{"2000-01-01":"a"}},{"name":"新活動","time":"00:00","dates":{"2099-01-01":"a"}}]}' @('-DryRun')
@@ -1014,7 +1111,7 @@ try {
         $box = New-FaultySandbox 'faultytoast' 'Show-ReminderToast'
         $r = Invoke-Send (One '{"name":"a","kind":"notice","every":"day","time":"20:00"}') @('-Date', '2026-12-02', '-Time', '20:00') 'toastfail' -NoWebhook -ScriptDir $box
         Assert-Equal 1 $r.Code
-        Assert-Match 'ERROR 通知失敗：1\. a：boom <網址>' $r.Text
+        Assert-Match 'ERROR 通知失敗：a \| 12/2：boom <網址>' $r.Text
         Assert-True (-not $r.Text.Contains('secret-token')) "log: $($r.Text)"
     }
     Test-Case '發送失敗依 HTTP 狀態碼分類' {
@@ -1230,7 +1327,7 @@ try {
     Test-Case 'Discord 回 404 時到點發送不重試，只跳一則失敗通知' {
         $server = Start-FakeDiscord '404 Not Found'
         try {
-            $json = '{"items":[{"name":"a","kind":"notice","every":"day","time":"20:00"}],"events":[{"name":"e","time":"20:00","dates":{"2026-12-02":"x"}}]}'
+            $json = '{"remind":["20:00"],"items":[{"name":"t","every":"day"}],"events":[{"name":"e","time":"20:00","dates":{"2026-12-02":"x"}}]}'
             $r = Invoke-Send $json @('-Date', '2026-12-02', '-Time', '20:00') 'http404time' -Webhook $server.Url
         } finally {
             Stop-FakeDiscord $server

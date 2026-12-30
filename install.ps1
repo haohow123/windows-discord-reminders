@@ -71,15 +71,16 @@ foreach ($item in @($config.items)) {
 }
 foreach ($ev in @($config.events | Where-Object { $null -ne $_ })) {
     $prefix = "$($ev.name)  "
-    $keys = @($ev.dates.PSObject.Properties.Name | Sort-Object)
-    $start = (Get-ReminderStartDay -Item $ev -Now $now).ToString('yyyy-MM-dd', $inv)
-    if ($keys[-1] -lt $start) {
-        Say ($prefix + "已過期（$($keys[-1]) 結束），不會發")
+    $sends = @(Get-NextEventSends -Evt $ev -Now $now)
+    $last = if ($sends.Count -eq 0) { Get-LastOccurrence -Evt $ev }
+    if ($last -and (ConvertFrom-DateText $last.LastDay) -lt $now.Date) {
+        Say ($prefix + "已過期（$($last.LastDay) 結束），不會發")
         continue
     }
-    $times += [string]$ev.time
-    $next = @($keys | Where-Object { $_ -ge $start })[0]
-    Say ($prefix + "活動 $($ev.time)  下次：$next")
+    $times += @($sends | ForEach-Object { $_.Time })
+    $schedule = if ($null -ne $ev.every) { Format-ReminderSchedule -Item $ev -IsEvent } else { [string]$ev.time }
+    $nextText = if ($sends.Count -eq 0) { '無' } elseif ($sends[0].IsLastDay) { "$($sends[0].Date)（最後一天）" } else { $sends[0].Date }
+    Say ($prefix + "活動 $schedule  下次：$nextText")
 }
 if ($hasLiveTask) {
     $times += '00:00'
@@ -96,7 +97,7 @@ if ($channel -eq 'windows') {
 if ($DryRun) {
     if ($Json) {
         $preview = @(Get-UpcomingReminders -Config $config -Now $now -Days 7 | ForEach-Object { @{ date = $_.Date; time = $_.Time; kind = $_.Kind; names = @($_.Names) } })
-        $events = @(Get-UpcomingEvents -Config $config -Now $now -Days 7 | ForEach-Object { [ordered]@{ name = $_.Name; time = $_.Time; dates = @($_.Dates | ForEach-Object { [ordered]@{ date = $_.Date; note = $_.Note } }) } })
+        $events = @(Get-UpcomingEvents -Config $config -Now $now | ForEach-Object { [ordered]@{ name = $_.Name; time = $_.Time; dates = @($_.Dates | ForEach-Object { [ordered]@{ date = $_.Date; note = $_.Note; lastDay = $_.LastDay; until = $_.Until } }) } })
         $counts = [ordered]@{ items = @($config.items).Count; events = @($config.events | Where-Object { $null -ne $_ }).Count }
         Write-JsonResult @{ ok = $true; errors = @(); channel = $channel; times = $times; events = $events; preview = $preview; counts = $counts }
     } else {

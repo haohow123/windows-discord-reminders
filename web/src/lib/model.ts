@@ -21,10 +21,10 @@ import {
   validateConfig,
   CONTROL_CHARS,
   upcomingDue,
+  type DatedEvent,
   type DueReminder,
   type Every,
   type LocalNow,
-  type ReminderEvent,
   type ReminderConfig,
   type ReminderItem,
   type Weekday,
@@ -156,7 +156,7 @@ export function toItem(d: DraftItem): ReminderItem {
 
 const webhookEntry = (webhook: string | undefined) => (webhook ? { webhook } : {})
 
-export function toEvent(e: DraftEvent): ReminderEvent {
+export function toEvent(e: DraftEvent): DatedEvent {
   const dates: Record<string, string> = {}
   for (const row of e.dates.toSorted((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))) dates[row.date] = row.note
   return { name: trimName(e.name), time: e.time, dates }
@@ -186,7 +186,7 @@ export function fromConfig(config: ReminderConfig, now: LocalNow, source: DraftS
       id: newId(),
       name: e.name,
       time: e.time,
-      dates: Object.entries(e.dates).map(([date, note]) => ({ id: newId(), date, note })),
+      dates: Object.entries(e.dates ?? {}).map(([date, note]) => ({ id: newId(), date, note })),
     })),
     items: config.items.map((i) =>
       blankItem(now, {
@@ -332,7 +332,7 @@ export function exportErrors(draft: Draft): string[] {
   return [...remind, ...validateConfig(rest)]
 }
 
-export type ConfigCheck = { ok: true; config: ReminderConfig } | { ok: false; problem: "unreadable" | "invalid"; errors: string[] }
+export type ConfigCheck = { ok: true; config: ReminderConfig } | { ok: false; problem: "unreadable" | "invalid" | "unsupported"; errors: string[] }
 
 export function checkConfigText(text: string): ConfigCheck {
   const parsed = parseConfigText(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text)
@@ -340,12 +340,20 @@ export function checkConfigText(text: string): ConfigCheck {
   const old = fromOldGroups(parsed.value)
   if (old !== undefined) {
     if (old === null) return { ok: false, problem: "invalid", errors: [OLD_GROUPS_UNREADABLE] }
-    if (isConfigExceptDuplicates(old)) return { ok: true, config: old }
+    if (isConfigExceptDuplicates(old)) return checkEditable(old)
     return { ok: false, problem: "invalid", errors: validateConfig(old).filter((e) => !DUPLICATE_NAME.test(e)) }
   }
   const config = parsed.value
   if (!isConfig(config)) return { ok: false, problem: "invalid", errors: validateConfig(config) }
-  return { ok: true, config }
+  return checkEditable(config)
+}
+
+const EDITABLE_EVENT_FIELDS = ["name", "time", "dates"]
+const EVENT_FORMAT_UNSUPPORTED = "設定檔：網頁的編輯器還不支援新的活動格式（照規則重複、持續幾天、結束時間），所以沒有匯入"
+
+function checkEditable(config: ReminderConfig): ConfigCheck {
+  const usesNewFormat = config.events?.some((e) => Object.keys(e).some((field) => !EDITABLE_EVENT_FIELDS.includes(field)))
+  return usesNewFormat ? { ok: false, problem: "unsupported", errors: [EVENT_FORMAT_UNSUPPORTED] } : { ok: true, config }
 }
 
 const OLD_GROUPS_UNREADABLE = "設定檔：舊格式的 groups 讀不出來，請照新格式手動修改（參考 reminders.example.json）"
@@ -457,7 +465,7 @@ export function upcomingFor(d: DraftItem, draft: Draft, now: LocalNow, count = 5
   const config = previewConfig(draft)
   return nextDates(item, d.kind === "notice" ? startDay(item, now) : now.day, count).map((day) => ({
     day,
-    companions: (d.kind === "notice" ? dueReminders(config, day, d.time) : dueTasks(config, day)).filter((r) => !r.dates && r.name !== trimName(d.name)),
+    companions: (d.kind === "notice" ? dueReminders(config, day, d.time) : dueTasks(config, day)).filter((r) => r.name !== trimName(d.name)),
   }))
 }
 

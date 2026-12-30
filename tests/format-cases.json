@@ -1,18 +1,34 @@
 [
   {
-    "label": "no role: just the numbered items",
+    "label": "沒有身分組：每個活動一段，名稱一行、日期一行",
     "reminders": [
       {
-        "name": "A"
+        "name": "A",
+        "dates": [
+          {
+            "date": "2026-12-13",
+            "note": "",
+            "lastDay": "2026-12-13",
+            "until": ""
+          }
+        ]
       },
       {
-        "name": "B"
+        "name": "B",
+        "dates": [
+          {
+            "date": "2026-12-13",
+            "note": "",
+            "lastDay": "2026-12-13",
+            "until": ""
+          }
+        ]
       }
     ],
     "messages": [
       {
         "roles": [],
-        "message": "1. A\n2. B"
+        "message": "A\n12/13\n\nB\n12/13"
       }
     ]
   },
@@ -21,11 +37,27 @@
     "reminders": [
       {
         "name": "A",
-        "role": "111111111111111111"
+        "role": "111111111111111111",
+        "dates": [
+          {
+            "date": "2026-12-13",
+            "note": "",
+            "lastDay": "2026-12-13",
+            "until": ""
+          }
+        ]
       },
       {
         "name": "B",
-        "role": "111111111111111111"
+        "role": "111111111111111111",
+        "dates": [
+          {
+            "date": "2026-12-13",
+            "note": "",
+            "lastDay": "2026-12-13",
+            "until": ""
+          }
+        ]
       }
     ],
     "messages": [
@@ -33,27 +65,33 @@
         "roles": [
           "111111111111111111"
         ],
-        "message": "<@&111111111111111111>\n1. A\n2. B"
+        "message": "<@&111111111111111111>\nA\n12/13\n\nB\n12/13"
       }
     ]
   },
   {
-    "label": "an event is its own message: the event name, then each date and its content; an empty content leaves only the date",
+    "label": "只有一個活動：活動名稱，接著每個日期和內容；內容是空的就只有日期",
     "reminders": [
       {
         "name": "活動",
         "dates": [
           {
             "date": "2026-12-13",
-            "note": "經驗值3倍"
+            "note": "經驗值3倍",
+            "lastDay": "2026-12-13",
+            "until": ""
           },
           {
             "date": "2026-12-20",
-            "note": ""
+            "note": "",
+            "lastDay": "2026-12-20",
+            "until": ""
           },
           {
             "date": "2027-01-03",
-            "note": "掉寶2倍"
+            "note": "掉寶2倍",
+            "lastDay": "2027-01-03",
+            "until": ""
           }
         ]
       }
@@ -66,7 +104,7 @@
     ]
   },
   {
-    "label": "events come before the checklist, each in its own message with the role",
+    "label": "同時間的活動合成一則、只 tag 一次",
     "reminders": [
       {
         "name": "活動A",
@@ -74,7 +112,9 @@
         "dates": [
           {
             "date": "2026-12-13",
-            "note": "甲"
+            "note": "甲",
+            "lastDay": "2026-12-13",
+            "until": ""
           }
         ]
       },
@@ -84,13 +124,23 @@
         "dates": [
           {
             "date": "2026-12-13",
-            "note": "乙"
+            "note": "乙",
+            "lastDay": "2026-12-13",
+            "until": ""
           }
         ]
       },
       {
         "name": "每日",
-        "role": "111111111111111111"
+        "role": "111111111111111111",
+        "dates": [
+          {
+            "date": "2026-12-13",
+            "note": "",
+            "lastDay": "2026-12-13",
+            "until": ""
+          }
+        ]
       }
     ],
     "messages": [
@@ -98,63 +148,7 @@
         "roles": [
           "111111111111111111"
         ],
-        "message": "<@&111111111111111111>\n活動A\n12/13\n甲"
-      },
-      {
-        "roles": [
-          "111111111111111111"
-        ],
-        "message": "<@&111111111111111111>\n活動B\n12/13\n乙"
-      },
-      {
-        "roles": [
-          "111111111111111111"
-        ],
-        "message": "<@&111111111111111111>\n1. 每日"
-      }
-    ]
-  },
-  {
-    "label": "items past ten keep counting",
-    "reminders": [
-      {
-        "name": "a"
-      },
-      {
-        "name": "b"
-      },
-      {
-        "name": "c"
-      },
-      {
-        "name": "d"
-      },
-      {
-        "name": "e"
-      },
-      {
-        "name": "f"
-      },
-      {
-        "name": "g"
-      },
-      {
-        "name": "h"
-      },
-      {
-        "name": "i"
-      },
-      {
-        "name": "j"
-      },
-      {
-        "name": "k"
-      }
-    ],
-    "messages": [
-      {
-        "roles": [],
-        "message": "1. a\n2. b\n3. c\n4. d\n5. e\n6. f\n7. g\n8. h\n9. i\n10. j\n11. k"
+        "message": "<@&111111111111111111>\n活動A\n12/13\n甲\n\n活動B\n12/13\n乙\n\n每日\n12/13"
       }
     ]
   },
@@ -163,23 +157,63 @@
     "reminders": [
       {
         "name": "賣結晶石",
-        "role": "111111111111111111"
+        "role": "111111111111111111",
+        "dates": [
+          {
+            "date": "2026-12-13",
+            "note": "",
+            "lastDay": "2026-12-13",
+            "until": ""
+          }
+        ]
       },
       {
         "name": "師徒商店",
-        "role": "111111111111111111"
+        "role": "111111111111111111",
+        "dates": [
+          {
+            "date": "2026-12-13",
+            "note": "",
+            "lastDay": "2026-12-13",
+            "until": ""
+          }
+        ]
       },
       {
         "name": "每周 3000 隻",
-        "role": "111111111111111111"
+        "role": "111111111111111111",
+        "dates": [
+          {
+            "date": "2026-12-13",
+            "note": "",
+            "lastDay": "2026-12-13",
+            "until": ""
+          }
+        ]
       },
       {
         "name": "用完氣息",
-        "role": "111111111111111111"
+        "role": "111111111111111111",
+        "dates": [
+          {
+            "date": "2026-12-13",
+            "note": "",
+            "lastDay": "2026-12-13",
+            "until": ""
+          }
+        ]
       },
       {
         "name": "每日任務, Happy Day簽到",
-        "role": "111111111111111111"
+        "role": "111111111111111111",
+        "dates": [
+          {
+            "date": "2026-12-13",
+            "note": "",
+            "lastDay": "2026-12-13",
+            "until": ""
+          }
+        ]
       }
     ],
     "messages": [
@@ -187,8 +221,92 @@
         "roles": [
           "111111111111111111"
         ],
-        "message": "<@&111111111111111111>\n1. 賣結晶石\n2. 師徒商店\n3. 每周 3000 隻\n4. 用完氣息\n5. 每日任務, Happy Day簽到"
+        "message": "<@&111111111111111111>\n賣結晶石\n12/13\n\n師徒商店\n12/13\n\n每周 3000 隻\n12/13\n\n用完氣息\n12/13\n\n每日任務, Happy Day簽到\n12/13"
       }
     ]
+  },
+  {
+    "label": "期間的日期行：有結束時間、沒有結束時間、只有一天但有結束時間",
+    "reminders": [
+      {
+        "name": "兔兔樂園",
+        "dates": [
+          {
+            "date": "2027-01-01",
+            "note": "",
+            "lastDay": "2027-01-03",
+            "until": "20:30"
+          }
+        ]
+      },
+      {
+        "name": "羊群牧場",
+        "dates": [
+          {
+            "date": "2027-01-01",
+            "note": "",
+            "lastDay": "2027-01-07",
+            "until": ""
+          }
+        ]
+      },
+      {
+        "name": "一天",
+        "dates": [
+          {
+            "date": "2027-01-01",
+            "note": "內容",
+            "lastDay": "2027-01-01",
+            "until": "20:30"
+          }
+        ]
+      }
+    ],
+    "messages": [
+      {
+        "roles": [],
+        "message": "兔兔樂園\n1/1 ～ 1/3 20:30\n\n羊群牧場\n1/1 ～ 1/7\n\n一天\n1/1 ～ 20:30\n內容"
+      }
+    ]
+  },
+  {
+    "label": "最後一天的日期行：有結束時間、沒有結束時間，內容放在下一行",
+    "reminders": [
+      {
+        "name": "兔兔樂園",
+        "dates": [
+          {
+            "date": "2027-01-01",
+            "note": "",
+            "lastDay": "2027-01-03",
+            "until": "20:30"
+          }
+        ],
+        "isLastDay": true
+      },
+      {
+        "name": "挑戰者S4",
+        "dates": [
+          {
+            "date": "2026-12-02",
+            "note": "領完",
+            "lastDay": "2027-01-03",
+            "until": ""
+          }
+        ],
+        "isLastDay": true
+      }
+    ],
+    "messages": [
+      {
+        "roles": [],
+        "message": "兔兔樂園\n1/3 最後一天，到 20:30\n\n挑戰者S4\n1/3 最後一天\n領完"
+      }
+    ]
+  },
+  {
+    "label": "沒有活動就沒有訊息",
+    "reminders": [],
+    "messages": []
   }
 ]

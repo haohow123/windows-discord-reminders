@@ -1,6 +1,6 @@
 [
  {
-  "label": "今天已過和剛好是現在的時間不列，列到第 7 天",
+  "label": "舊的通知當成重複的活動：今天過了時間也列，列到第 14 天",
   "now": "2026-12-10 20:00",
   "config": {
    "items": [
@@ -8,25 +8,44 @@
     { "name": "b", "kind": "notice", "every": "day", "time": "21:00" }
    ]
   },
-  "events": [],
-  "preview": [
-   { "date": "2026-12-10", "time": "21:00", "kind": "notices", "names": ["b"] },
-   { "date": "2026-12-11", "time": "20:00", "kind": "notices", "names": ["a"] },
-   { "date": "2026-12-11", "time": "21:00", "kind": "notices", "names": ["b"] },
-   { "date": "2026-12-12", "time": "20:00", "kind": "notices", "names": ["a"] },
-   { "date": "2026-12-12", "time": "21:00", "kind": "notices", "names": ["b"] },
-   { "date": "2026-12-13", "time": "20:00", "kind": "notices", "names": ["a"] },
-   { "date": "2026-12-13", "time": "21:00", "kind": "notices", "names": ["b"] },
-   { "date": "2026-12-14", "time": "20:00", "kind": "notices", "names": ["a"] },
-   { "date": "2026-12-14", "time": "21:00", "kind": "notices", "names": ["b"] },
-   { "date": "2026-12-15", "time": "20:00", "kind": "notices", "names": ["a"] },
-   { "date": "2026-12-15", "time": "21:00", "kind": "notices", "names": ["b"] },
-   { "date": "2026-12-16", "time": "20:00", "kind": "notices", "names": ["a"] },
-   { "date": "2026-12-16", "time": "21:00", "kind": "notices", "names": ["b"] }
-  ]
+  "events": [
+   { "name": "a", "time": "20:00", "dates": [
+    { "date": "2026-12-10", "note": "", "lastDay": "2026-12-10", "until": "" },
+    { "date": "2026-12-11", "note": "", "lastDay": "2026-12-11", "until": "" },
+    { "date": "2026-12-12", "note": "", "lastDay": "2026-12-12", "until": "" },
+    { "date": "2026-12-13", "note": "", "lastDay": "2026-12-13", "until": "" },
+    { "date": "2026-12-14", "note": "", "lastDay": "2026-12-14", "until": "" },
+    { "date": "2026-12-15", "note": "", "lastDay": "2026-12-15", "until": "" },
+    { "date": "2026-12-16", "note": "", "lastDay": "2026-12-16", "until": "" },
+    { "date": "2026-12-17", "note": "", "lastDay": "2026-12-17", "until": "" },
+    { "date": "2026-12-18", "note": "", "lastDay": "2026-12-18", "until": "" },
+    { "date": "2026-12-19", "note": "", "lastDay": "2026-12-19", "until": "" },
+    { "date": "2026-12-20", "note": "", "lastDay": "2026-12-20", "until": "" },
+    { "date": "2026-12-21", "note": "", "lastDay": "2026-12-21", "until": "" },
+    { "date": "2026-12-22", "note": "", "lastDay": "2026-12-22", "until": "" },
+    { "date": "2026-12-23", "note": "", "lastDay": "2026-12-23", "until": "" }
+   ] },
+   { "name": "b", "time": "21:00", "dates": [
+    { "date": "2026-12-10", "note": "", "lastDay": "2026-12-10", "until": "" },
+    { "date": "2026-12-11", "note": "", "lastDay": "2026-12-11", "until": "" },
+    { "date": "2026-12-12", "note": "", "lastDay": "2026-12-12", "until": "" },
+    { "date": "2026-12-13", "note": "", "lastDay": "2026-12-13", "until": "" },
+    { "date": "2026-12-14", "note": "", "lastDay": "2026-12-14", "until": "" },
+    { "date": "2026-12-15", "note": "", "lastDay": "2026-12-15", "until": "" },
+    { "date": "2026-12-16", "note": "", "lastDay": "2026-12-16", "until": "" },
+    { "date": "2026-12-17", "note": "", "lastDay": "2026-12-17", "until": "" },
+    { "date": "2026-12-18", "note": "", "lastDay": "2026-12-18", "until": "" },
+    { "date": "2026-12-19", "note": "", "lastDay": "2026-12-19", "until": "" },
+    { "date": "2026-12-20", "note": "", "lastDay": "2026-12-20", "until": "" },
+    { "date": "2026-12-21", "note": "", "lastDay": "2026-12-21", "until": "" },
+    { "date": "2026-12-22", "note": "", "lastDay": "2026-12-22", "until": "" },
+    { "date": "2026-12-23", "note": "", "lastDay": "2026-12-23", "until": "" }
+   ] }
+  ],
+  "preview": []
  },
  {
-  "label": "每週、每月最後一天、活動跨年；活動另外列，時間軸只有提醒",
+  "label": "每週、每月最後一天的通知跟活動跨年：同一天同時間的，通知排在 events 後面",
   "now": "2026-12-28 08:00",
   "config": {
    "items": [
@@ -38,15 +57,14 @@
    ]
   },
   "events": [
-   { "name": "e", "time": "20:00", "dates": [{ "date": "2026-12-31", "note": "x" }, { "date": "2027-01-02", "note": "y" }] }
+   { "name": "e", "time": "20:00", "dates": [{ "date": "2026-12-31", "note": "x", "lastDay": "2026-12-31", "until": "" }, { "date": "2027-01-02", "note": "y", "lastDay": "2027-01-02", "until": "" }] },
+   { "name": "w", "time": "20:00", "dates": [{ "date": "2026-12-30", "note": "", "lastDay": "2026-12-30", "until": "" }, { "date": "2027-01-06", "note": "", "lastDay": "2027-01-06", "until": "" }] },
+   { "name": "m", "time": "20:00", "dates": [{ "date": "2026-12-31", "note": "", "lastDay": "2026-12-31", "until": "" }] }
   ],
-  "preview": [
-   { "date": "2026-12-30", "time": "20:00", "kind": "notices", "names": ["w"] },
-   { "date": "2026-12-31", "time": "20:00", "kind": "notices", "names": ["m"] }
-  ]
+  "preview": []
  },
  {
-  "label": "活動列出之後所有的日期（含第 7 天以後），今天過了發送時間也列；依最近的日期、再依時間排序",
+  "label": "活動列出之後所有的日期（含第 7 天以後），今天過了發送時間也列；照清單的順序",
   "now": "2026-12-10 10:00",
   "config": {
    "items": [
@@ -59,42 +77,44 @@
    ]
   },
   "events": [
-   { "name": "跨週", "time": "09:00", "dates": [{ "date": "2026-12-10", "note": "今天" }, { "date": "2026-12-20", "note": "第 11 天" }] },
-   { "name": "早", "time": "08:00", "dates": [{ "date": "2026-12-12", "note": "同一天早一點" }] },
-   { "name": "晚", "time": "21:00", "dates": [{ "date": "2026-12-12", "note": "" }, { "date": "2026-12-25", "note": "後面" }] }
+   { "name": "晚", "time": "21:00", "dates": [{ "date": "2026-12-12", "note": "", "lastDay": "2026-12-12", "until": "" }, { "date": "2026-12-25", "note": "後面", "lastDay": "2026-12-25", "until": "" }] },
+   { "name": "跨週", "time": "09:00", "dates": [{ "date": "2026-12-10", "note": "今天", "lastDay": "2026-12-10", "until": "" }, { "date": "2026-12-20", "note": "第 11 天", "lastDay": "2026-12-20", "until": "" }] },
+   { "name": "早", "time": "08:00", "dates": [{ "date": "2026-12-12", "note": "同一天早一點", "lastDay": "2026-12-12", "until": "" }] },
+   { "name": "a", "time": "09:00", "dates": [{ "date": "2026-12-10", "note": "", "lastDay": "2026-12-10", "until": "" }, { "date": "2026-12-11", "note": "", "lastDay": "2026-12-11", "until": "" }] }
   ],
-  "preview": [
-   { "date": "2026-12-11", "time": "09:00", "kind": "notices", "names": ["a"] }
-  ]
+  "preview": []
  },
  {
-  "label": "最近的日期在第 7 天的活動要列；在第 8 天以後或已經過去的不列",
+  "label": "活動不管多遠都列，跨年也列；已經過去的不列",
   "now": "2026-12-10 10:00",
   "config": {
    "items": [],
    "events": [
-    { "name": "太遠", "time": "09:00", "dates": { "2026-12-17": "第 8 天" } },
+    { "name": "跨年", "time": "09:00", "dates": { "2027-01-05": "第 27 天" } },
+    { "name": "第 8 天", "time": "09:00", "dates": { "2026-12-17": "第 8 天" } },
     { "name": "過去", "time": "09:00", "dates": { "2026-12-09": "昨天" } },
     { "name": "最後一天", "time": "23:59", "dates": { "2026-12-16": "第 7 天" } }
    ]
   },
   "events": [
-   { "name": "最後一天", "time": "23:59", "dates": [{ "date": "2026-12-16", "note": "第 7 天" }] }
+   { "name": "跨年", "time": "09:00", "dates": [{ "date": "2027-01-05", "note": "第 27 天", "lastDay": "2027-01-05", "until": "" }] },
+   { "name": "第 8 天", "time": "09:00", "dates": [{ "date": "2026-12-17", "note": "第 8 天", "lastDay": "2026-12-17", "until": "" }] },
+   { "name": "最後一天", "time": "23:59", "dates": [{ "date": "2026-12-16", "note": "第 7 天", "lastDay": "2026-12-16", "until": "" }] }
   ],
   "preview": []
  },
  {
-  "label": "過了 end 的提醒不列",
+  "label": "過了 end 的通知不列",
   "now": "2026-12-10 10:00",
   "config": {
    "items": [
     { "name": "old", "kind": "notice", "every": "day", "time": "09:00", "end": "2026-12-11" }
    ]
   },
-  "events": [],
-  "preview": [
-   { "date": "2026-12-11", "time": "09:00", "kind": "notices", "names": ["old"] }
-  ]
+  "events": [
+   { "name": "old", "time": "09:00", "dates": [{ "date": "2026-12-10", "note": "", "lastDay": "2026-12-10", "until": "" }, { "date": "2026-12-11", "note": "", "lastDay": "2026-12-11", "until": "" }] }
+  ],
+  "preview": []
  },
  {
   "label": "每隔 2 天",
@@ -104,13 +124,18 @@
     { "name": "i", "kind": "notice", "every": "day", "interval": 2, "start": "2026-12-10", "time": "09:00" }
    ]
   },
-  "events": [],
-  "preview": [
-   { "date": "2026-12-10", "time": "09:00", "kind": "notices", "names": ["i"] },
-   { "date": "2026-12-12", "time": "09:00", "kind": "notices", "names": ["i"] },
-   { "date": "2026-12-14", "time": "09:00", "kind": "notices", "names": ["i"] },
-   { "date": "2026-12-16", "time": "09:00", "kind": "notices", "names": ["i"] }
-  ]
+  "events": [
+   { "name": "i", "time": "09:00", "dates": [
+    { "date": "2026-12-10", "note": "", "lastDay": "2026-12-10", "until": "" },
+    { "date": "2026-12-12", "note": "", "lastDay": "2026-12-12", "until": "" },
+    { "date": "2026-12-14", "note": "", "lastDay": "2026-12-14", "until": "" },
+    { "date": "2026-12-16", "note": "", "lastDay": "2026-12-16", "until": "" },
+    { "date": "2026-12-18", "note": "", "lastDay": "2026-12-18", "until": "" },
+    { "date": "2026-12-20", "note": "", "lastDay": "2026-12-20", "until": "" },
+    { "date": "2026-12-22", "note": "", "lastDay": "2026-12-22", "until": "" }
+   ] }
+  ],
+  "preview": []
  },
  {
   "label": "沒有提醒",
@@ -120,7 +145,7 @@
   "preview": []
  },
  {
-  "label": "今天 00:00 已過也列出每日任務；有時間的任務名稱帶「後」；提醒只列在它的那天",
+  "label": "今天 00:00 已過也列出每日任務；有時間的任務名稱帶「後」；通知不在 preview，在 events",
   "now": "2026-12-17 13:00",
   "config": {
    "items": [
@@ -129,11 +154,12 @@
     { "name": "n", "kind": "notice", "every": "week", "weekday": "fri", "time": "18:00" }
    ]
   },
-  "events": [],
+  "events": [
+   { "name": "n", "time": "18:00", "dates": [{ "date": "2026-12-18", "note": "", "lastDay": "2026-12-18", "until": "" }, { "date": "2026-12-25", "note": "", "lastDay": "2026-12-25", "until": "" }] }
+  ],
   "preview": [
    { "date": "2026-12-17", "time": "00:00", "kind": "tasks", "names": ["daily", "thu（18:00 後）"] },
    { "date": "2026-12-18", "time": "00:00", "kind": "tasks", "names": ["daily"] },
-   { "date": "2026-12-18", "time": "18:00", "kind": "notices", "names": ["n"] },
    { "date": "2026-12-19", "time": "00:00", "kind": "tasks", "names": ["daily"] },
    { "date": "2026-12-20", "time": "00:00", "kind": "tasks", "names": ["daily"] },
    { "date": "2026-12-21", "time": "00:00", "kind": "tasks", "names": ["daily"] },
@@ -156,7 +182,7 @@
   ]
  },
  {
-  "label": "同一天 00:00 有任務和提醒時，任務先列",
+  "label": "00:00 有任務和通知時，preview 只有任務，通知在 events",
   "now": "2026-12-10 10:00",
   "config": {
    "items": [
@@ -164,11 +190,12 @@
     { "name": "n", "kind": "notice", "every": "day", "time": "00:00", "end": "2026-12-11" }
    ]
   },
-  "events": [],
+  "events": [
+   { "name": "n", "time": "00:00", "dates": [{ "date": "2026-12-10", "note": "", "lastDay": "2026-12-10", "until": "" }, { "date": "2026-12-11", "note": "", "lastDay": "2026-12-11", "until": "" }] }
+  ],
   "preview": [
    { "date": "2026-12-10", "time": "00:00", "kind": "tasks", "names": ["t"] },
-   { "date": "2026-12-11", "time": "00:00", "kind": "tasks", "names": ["t"] },
-   { "date": "2026-12-11", "time": "00:00", "kind": "notices", "names": ["n"] }
+   { "date": "2026-12-11", "time": "00:00", "kind": "tasks", "names": ["t"] }
   ]
  },
  {
@@ -201,5 +228,178 @@
   "preview": [
    { "date": "2026-12-10", "time": "00:00", "kind": "tasks", "names": ["d", "w", "d18（18:00 後）"] }
   ]
+ },
+ {
+  "label": "兔兔樂園還沒開始：跨年的那一次",
+  "now": "2026-12-31 10:00",
+  "config": {
+   "items": [],
+   "events": [
+    { "name": "兔兔樂園", "time": "18:00", "every": "week", "interval": 2, "weekday": "fri", "start": "2026-12-04", "days": 3, "until": "20:30" }
+   ]
+  },
+  "events": [
+   { "name": "兔兔樂園", "time": "18:00", "dates": [{ "date": "2027-01-01", "note": "", "lastDay": "2027-01-03", "until": "20:30" }] }
+  ],
+  "preview": []
+ },
+ {
+  "label": "兔兔樂園開始那天過了時間也列；下一次在第 15 天，不列",
+  "now": "2027-01-01 19:00",
+  "config": {
+   "items": [],
+   "events": [
+    { "name": "兔兔樂園", "time": "18:00", "every": "week", "interval": 2, "weekday": "fri", "start": "2026-12-04", "days": 3, "until": "20:30" }
+   ]
+  },
+  "events": [
+   { "name": "兔兔樂園", "time": "18:00", "dates": [{ "date": "2027-01-01", "note": "", "lastDay": "2027-01-03", "until": "20:30" }] }
+  ],
+  "preview": []
+ },
+ {
+  "label": "兔兔樂園進行中也列；下一次在第 14 天開始、持續 3 天，照列",
+  "now": "2027-01-02 10:00",
+  "config": {
+   "items": [],
+   "events": [
+    { "name": "兔兔樂園", "time": "18:00", "every": "week", "interval": 2, "weekday": "fri", "start": "2026-12-04", "days": 3, "until": "20:30" }
+   ]
+  },
+  "events": [
+   { "name": "兔兔樂園", "time": "18:00", "dates": [{ "date": "2027-01-01", "note": "", "lastDay": "2027-01-03", "until": "20:30" }, { "date": "2027-01-15", "note": "", "lastDay": "2027-01-17", "until": "20:30" }] }
+  ],
+  "preview": []
+ },
+ {
+  "label": "兔兔樂園最後一天過了結束時間還是列",
+  "now": "2027-01-03 21:00",
+  "config": {
+   "items": [],
+   "events": [
+    { "name": "兔兔樂園", "time": "18:00", "every": "week", "interval": 2, "weekday": "fri", "start": "2026-12-04", "days": 3, "until": "20:30" }
+   ]
+  },
+  "events": [
+   { "name": "兔兔樂園", "time": "18:00", "dates": [{ "date": "2027-01-01", "note": "", "lastDay": "2027-01-03", "until": "20:30" }, { "date": "2027-01-15", "note": "", "lastDay": "2027-01-17", "until": "20:30" }] }
+  ],
+  "preview": []
+ },
+ {
+  "label": "兔兔樂園過了最後一天就不列",
+  "now": "2027-01-04 00:00",
+  "config": {
+   "items": [],
+   "events": [
+    { "name": "兔兔樂園", "time": "18:00", "every": "week", "interval": 2, "weekday": "fri", "start": "2026-12-04", "days": 3, "until": "20:30" }
+   ]
+  },
+  "events": [
+   { "name": "兔兔樂園", "time": "18:00", "dates": [{ "date": "2027-01-15", "note": "", "lastDay": "2027-01-17", "until": "20:30" }] }
+  ],
+  "preview": []
+ },
+ {
+  "label": "有期間的活動：進行中的列到最後一天，還沒開始的不管多遠都列，照清單的順序",
+  "now": "2027-01-02 10:00",
+  "config": {
+   "items": [],
+   "events": [
+    { "name": "星期天楓之谷", "time": "00:00", "dates": { "2027-01-03": "燃燒地圖", "2026-12-27": "過去" } },
+    { "name": "幽靈衝擊波", "time": "00:00", "dates": { "2026-12-02": "" }, "through": "2027-01-12" },
+    { "name": "動量通行證第2波", "time": "00:00", "dates": { "2027-01-13": "" }, "through": "2027-02-23" },
+    { "name": "挑戰者S4", "time": "00:00", "dates": { "2026-12-02": "領完" }, "through": "2027-04-06" },
+    { "name": "結束了", "time": "00:00", "dates": { "2026-12-02": "" }, "through": "2027-01-01" }
+   ]
+  },
+  "events": [
+   { "name": "星期天楓之谷", "time": "00:00", "dates": [{ "date": "2027-01-03", "note": "燃燒地圖", "lastDay": "2027-01-03", "until": "" }] },
+   { "name": "幽靈衝擊波", "time": "00:00", "dates": [{ "date": "2026-12-02", "note": "", "lastDay": "2027-01-12", "until": "" }] },
+   { "name": "動量通行證第2波", "time": "00:00", "dates": [{ "date": "2027-01-13", "note": "", "lastDay": "2027-02-23", "until": "" }] },
+   { "name": "挑戰者S4", "time": "00:00", "dates": [{ "date": "2026-12-02", "note": "領完", "lastDay": "2027-04-06", "until": "" }] }
+  ],
+  "preview": []
+ },
+ {
+  "label": "結束的三種寫法最後一天都是 4/06；00:00 結束的 until 是空的",
+  "now": "2027-04-06 23:59",
+  "config": {
+   "items": [],
+   "events": [
+    { "name": "23:59", "time": "00:00", "dates": { "2027-04-01": "" }, "through": "2027-04-06", "until": "23:59" },
+    { "name": "沒寫", "time": "00:00", "dates": { "2027-04-01": "" }, "through": "2027-04-06" },
+    { "name": "00:00", "time": "00:00", "dates": { "2027-04-01": "" }, "through": "2027-04-07", "until": "00:00" },
+    { "name": "days", "time": "00:00", "dates": { "2027-04-01": "" }, "days": 7, "until": "00:00" }
+   ]
+  },
+  "events": [
+   { "name": "23:59", "time": "00:00", "dates": [{ "date": "2027-04-01", "note": "", "lastDay": "2027-04-06", "until": "23:59" }] },
+   { "name": "沒寫", "time": "00:00", "dates": [{ "date": "2027-04-01", "note": "", "lastDay": "2027-04-06", "until": "" }] },
+   { "name": "00:00", "time": "00:00", "dates": [{ "date": "2027-04-01", "note": "", "lastDay": "2027-04-06", "until": "" }] },
+   { "name": "days", "time": "00:00", "dates": [{ "date": "2027-04-01", "note": "", "lastDay": "2027-04-06", "until": "" }] }
+  ],
+  "preview": []
+ },
+ {
+  "label": "00:00 結束的那天已經不列",
+  "now": "2027-04-07 00:00",
+  "config": {
+   "items": [],
+   "events": [
+    { "name": "23:59", "time": "00:00", "dates": { "2027-04-01": "" }, "through": "2027-04-06", "until": "23:59" },
+    { "name": "沒寫", "time": "00:00", "dates": { "2027-04-01": "" }, "through": "2027-04-06" },
+    { "name": "00:00", "time": "00:00", "dates": { "2027-04-01": "" }, "through": "2027-04-07", "until": "00:00" },
+    { "name": "days", "time": "00:00", "dates": { "2027-04-01": "" }, "days": 7, "until": "00:00" }
+   ]
+  },
+  "events": [],
+  "preview": []
+ },
+ {
+  "label": "用 dates 列好幾次的活動：進行中的那一次也列",
+  "now": "2027-01-09 10:00",
+  "config": {
+   "items": [],
+   "events": [
+    { "name": "週末", "time": "18:00", "dates": { "2027-01-15": "丙", "2027-01-01": "甲", "2027-01-08": "乙" }, "days": 2 }
+   ]
+  },
+  "events": [
+   { "name": "週末", "time": "18:00", "dates": [{ "date": "2027-01-08", "note": "乙", "lastDay": "2027-01-09", "until": "" }, { "date": "2027-01-15", "note": "丙", "lastDay": "2027-01-16", "until": "" }] }
+  ],
+  "preview": []
+ },
+ {
+  "label": "每月最後一天開始、跨月的期間；end 之前開始的那一次過了 end 還是列",
+  "now": "2027-01-02 10:00",
+  "config": {
+   "items": [],
+   "events": [
+    { "name": "月底", "time": "18:00", "every": "month", "day": "last", "end": "2026-12-31", "days": 3 },
+    { "name": "一天", "time": "18:00", "dates": { "2027-01-05": "" }, "until": "20:30" }
+   ]
+  },
+  "events": [
+   { "name": "月底", "time": "18:00", "dates": [{ "date": "2026-12-31", "note": "", "lastDay": "2027-01-02", "until": "" }] },
+   { "name": "一天", "time": "18:00", "dates": [{ "date": "2027-01-05", "note": "", "lastDay": "2027-01-05", "until": "20:30" }] }
+  ],
+  "preview": []
+ },
+ {
+  "label": "舊的通知跟活動同名，兩個都列，活動在前",
+  "now": "2027-01-01 10:00",
+  "config": {
+   "items": [
+    { "name": "兔兔樂園", "kind": "notice", "every": "week", "interval": 2, "weekday": "fri", "start": "2026-12-04", "time": "18:00" }
+   ],
+   "events": [
+    { "name": "兔兔樂園", "time": "18:00", "every": "week", "interval": 2, "weekday": "fri", "start": "2026-12-04", "days": 3, "until": "20:30" }
+   ]
+  },
+  "events": [
+   { "name": "兔兔樂園", "time": "18:00", "dates": [{ "date": "2027-01-01", "note": "", "lastDay": "2027-01-03", "until": "20:30" }] },
+   { "name": "兔兔樂園", "time": "18:00", "dates": [{ "date": "2027-01-01", "note": "", "lastDay": "2027-01-01", "until": "" }] }
+  ],
+  "preview": []
  }
 ]

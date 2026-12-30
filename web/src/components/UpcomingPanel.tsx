@@ -1,71 +1,117 @@
 import { cn } from "cn"
 import { CalendarClock } from "lucide-react"
-import { useMemo } from "react"
+import { useId, useMemo, useState, type ReactNode } from "react"
+import { Button } from "@/components/ui/button"
 import { previewConfig, shortDate, type Draft } from "@/lib/model"
-import { parseDate, upcomingEvents, upcomingTimeline, type LocalNow } from "@/lib/reminders"
+import type { LocalNow } from "@/lib/reminders"
+import { activityBoxes, laterTasks, todayTasks, type ActivityBox } from "@/lib/upcoming"
 import { Panel } from "./Panel"
 
+const ONE_COLUMN_TASKS = 3
+const DAY_ROW = "grid grid-cols-[4.5rem_minmax(0,1fr)] items-baseline gap-x-2 gap-y-1 px-3"
+const DAY_LABEL = "font-display text-xs font-semibold tabular-nums"
+
+function Section({ title, aside, children }: { title: string; aside: ReactNode; children: ReactNode }) {
+  const id = useId()
+  return (
+    <section aria-labelledby={id} className="flex flex-col gap-1.5">
+      <div className="flex flex-wrap items-center justify-between gap-x-2">
+        <h3 id={id} className="border-l-4 border-brand-rim pl-2 text-sm font-semibold">
+          {title}
+        </h3>
+        {aside}
+      </div>
+      {children}
+    </section>
+  )
+}
+
+function TaskList({ names }: { names: string[] }) {
+  return (
+    <ul className={cn("list-disc pl-4 text-sm leading-relaxed marker:text-dim", names.length > ONE_COLUMN_TASKS && "columns-[2_5rem] gap-x-7")}>
+      {names.map((name, i) => (
+        <li key={i} className="break-inside-avoid break-words">
+          {name}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function ActivityBoxes({ boxes, today }: { boxes: ActivityBox[]; today: number }) {
+  return (
+    <div className="panel divide-y divide-rim/60 overflow-clip">
+      {boxes.map(({ name, rows }, box) => (
+        <dl key={box} className="flex flex-col gap-1.5 py-2">
+          {rows.map(({ day, label, time, text }, i) => (
+            <div key={day} className={DAY_ROW}>
+              <dt className={DAY_LABEL}>
+                {day === today ? <span className="inline-block rounded-full border border-info/40 bg-info/15 px-1.5 font-sans text-info">{label}</span> : label}
+              </dt>
+              <dd className="flex flex-wrap items-baseline gap-x-2 text-sm">
+                {time ? <span className="font-display tabular-nums">{time}</span> : null}
+                {i === 0 ? <span className="min-w-0 font-medium break-words">{name}</span> : null}
+                {text ? <span className={cn("min-w-0 break-words", day !== today && "text-dim")}>{text}</span> : null}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      ))}
+    </div>
+  )
+}
+
 export function UpcomingPanel({ draft, now }: { draft: Draft; now: LocalNow }) {
+  const [expanded, setExpanded] = useState(false)
   const config = useMemo(() => previewConfig(draft), [draft])
-  const events = useMemo(() => upcomingEvents(config, now), [config, now])
-  const timeline = useMemo(() => upcomingTimeline(config, now), [config, now])
+  const today = useMemo(() => todayTasks(config, now), [config, now])
+  const { within, all, hasBeyond } = useMemo(() => activityBoxes(config, now), [config, now])
+  const later = useMemo(() => laterTasks(config, now), [config, now])
   const remind = [...new Set(config.remind)].filter((t) => t !== "00:00")
+  const showsAll = expanded && hasBeyond
+  const boxes = showsAll ? all : within
 
   return (
-    <Panel title="接下來 7 天" icon={CalendarClock}>
-      {events.length > 0 ? (
-        <ul aria-label="活動" className="mb-5 flex flex-col gap-3">
-          {events.map((e) => (
-            <li key={e.name} className="rounded-lg bg-hover px-3 py-2 text-sm leading-relaxed">
-              <p>
-                <span className="font-semibold">{e.name}</span>
-                <span className="ml-2 text-xs text-dim tabular-nums">{e.time} 發送</span>
-              </p>
-              <dl className="mt-1 flex flex-col gap-1">
-                {e.dates.map((d, i) => (
-                  <div key={d.date}>
-                    <dt className={`font-display font-semibold tabular-nums ${i === 0 ? "" : "text-dim"}`}>{shortDate(parseDate(d.date)!, now)}</dt>
-                    {d.note ? <dd className="break-words">{d.note}</dd> : null}
+    <Panel title="近期提醒" icon={CalendarClock}>
+      {today.length > 0 || all.length > 0 || later.length > 0 ? (
+        <div className="flex flex-col gap-6">
+          <Section title="今天的待辦" aside={<span className="font-display text-xs text-dim tabular-nums">{shortDate(now.day)}</span>}>
+            {today.length > 0 ? <TaskList names={today} /> : <p className="text-sm text-dim">今天沒有待辦</p>}
+            {today.length > 0 && remind.length > 0 ? <p className="text-xs text-dim tabular-nums">{remind.join("、")} 會再提醒一次</p> : null}
+          </Section>
+          {all.length > 0 ? (
+            <Section
+              title={showsAll ? "全部活動" : "兩週內的活動"}
+              aside={
+                hasBeyond ? (
+                  <Button variant="outline" size="xs" onClick={() => setExpanded(!showsAll)}>
+                    {showsAll ? "只看兩週" : "看全部"}
+                  </Button>
+                ) : null
+              }
+            >
+              {boxes.length > 0 ? <ActivityBoxes boxes={boxes} today={now.day} /> : <p className="text-sm text-dim">兩週內沒有活動</p>}
+            </Section>
+          ) : null}
+          {later.length > 0 ? (
+            <Section title="之後的待辦" aside={<span className="text-xs text-dim">7 天內，每天重複的只列第一次</span>}>
+              <dl className="flex flex-col gap-2">
+                {later.map(({ day, label, names }) => (
+                  <div key={day} className={DAY_ROW}>
+                    <dt className={DAY_LABEL}>{label}</dt>
+                    <dd>
+                      <TaskList names={names} />
+                    </dd>
                   </div>
                 ))}
               </dl>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      {remind.length > 0 && timeline.some((b) => b.kind === "tasks") ? (
-        <p className="mb-3 text-sm text-dim tabular-nums">有待辦的日子，{remind.join("、")} 會再提醒一次。</p>
-      ) : null}
-      {timeline.length > 0 ? (
-        <ol aria-label="提醒" className="relative flex flex-col gap-4 border-l-2 border-foreground/20 pl-4">
-          {timeline.map((b) => (
-            <li key={`${b.day}-${b.kind}-${b.time}`} className="relative">
-              <span
-                className={cn(
-                  "absolute top-1.5 -left-[1.4rem] size-2.5 rounded-full border-2",
-                  b.day === now.day ? "border-success bg-success" : "border-rim-strong bg-page",
-                )}
-                aria-hidden
-              />
-              <p className="font-display text-sm font-semibold tabular-nums">
-                {shortDate(b.day, now)} {b.time}
-                <span className="ml-2 font-sans text-xs font-normal text-dim">{b.kind === "tasks" ? "今日待辦（投票）" : "通知"}</span>
-              </p>
-              <ol className="mt-1 list-decimal rounded-lg bg-page/70 py-2 pr-3 pl-9 text-sm leading-relaxed marker:text-dim">
-                {b.reminders.map((r, i) => (
-                  <li key={i} className="break-words">
-                    {r.name}
-                    {r.after ? <span className="text-dim tabular-nums">（{r.after} 後）</span> : null}
-                  </li>
-                ))}
-              </ol>
-            </li>
-          ))}
-        </ol>
-      ) : events.length === 0 ? (
-        <p className="text-sm text-dim">接下來 7 天沒有會發的提醒。新增一個提醒，或檢查開始日和結束日。</p>
-      ) : null}
-      <p className="mt-4 text-xs text-dim">
+            </Section>
+          ) : null}
+        </div>
+      ) : (
+        <p className="text-sm text-dim">近期沒有提醒。新增提醒或活動，或檢查開始日和結束日。</p>
+      )}
+      <p className="mt-6 text-xs text-dim">
         依你現在這台裝置的時間預覽，實際由安裝了排程的 Windows 電腦發送。那台電腦關機、睡眠或沒登入時不會發；00:00 的投票會在開機登入後補發，其他時間不補發。
       </p>
     </Panel>
