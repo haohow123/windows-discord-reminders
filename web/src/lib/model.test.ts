@@ -232,10 +232,10 @@ describe("預設清單", () => {
     expect(toConfig(presetDraft(now))).toEqual(withNoticesAsEvents(presetConfig))
   })
 
-  it("20:00 再提醒，兔兔樂園開始是活動，其他都是待辦", () => {
+  it("20:00 再提醒，兔兔樂園是每兩週週五到週日的活動，其他都是待辦", () => {
     const draft = presetDraft(now)
     expect(draft.remind).toEqual(["20:00"])
-    expect(draft.events.filter((e) => e.rule).map((e) => [e.name, e.time])).toEqual([["兔兔樂園開始", "18:00"]])
+    expect(draft.events.filter((e) => e.rule).map((e) => [e.name, e.time, e.days, e.until])).toEqual([["兔兔樂園", "18:00", 3, "20:30"]])
     expect(draft.items.every((i) => i.kind === "task" && i.time === "")).toBe(true)
   })
 })
@@ -866,7 +866,7 @@ describe("活動", () => {
       if ("error" in r) throw new Error(r.error)
       const event = presetConfig.events!.find((e) => e.name === "星期天楓之谷")!
       expect(event.time).toBe("00:00")
-      expect(Object.fromEntries(r.dates.map((d) => [d.date, d.note]))).toMatchObject(event.dates)
+      expect(Object.fromEntries(r.dates.map((d) => [d.date, d.note]))).toMatchObject(event.dates ?? {})
     })
 
     it("只有 U+00A0 的行跳過", () => {
