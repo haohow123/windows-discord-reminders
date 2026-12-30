@@ -658,10 +658,6 @@ export function localNow(date = new Date()): LocalNow {
   }
 }
 
-export function startDay(item: Pick<ReminderItem, "time">, now: LocalNow): number {
-  return (item.time ?? "00:00") > now.time ? now.day : now.day + 1
-}
-
 export interface EventDate {
   date: string
   note: string

@@ -109,7 +109,7 @@ export function UpcomingPanel({ draft, now }: { draft: Draft; now: LocalNow }) {
           ) : null}
         </div>
       ) : (
-        <p className="text-sm text-dim">近期沒有提醒。新增提醒或活動，或檢查開始日和結束日。</p>
+        <p className="text-sm text-dim">近期沒有提醒。新增待辦或活動，或檢查開始日和結束日。</p>
       )}
       <p className="mt-6 text-xs text-dim">
         依你現在這台裝置的時間預覽，實際由安裝了排程的 Windows 電腦發送。那台電腦關機、睡眠或沒登入時不會發；00:00 的投票會在開機登入後補發，其他時間不補發。

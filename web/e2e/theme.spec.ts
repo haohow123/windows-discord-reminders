@@ -95,8 +95,8 @@ for (const colorScheme of ["light", "dark"] as const) {
   test(`對比佈景主題：已選取用系統的反白色而且字不會被蓋住，焦點有外框（${colorScheme}）`, async ({ page }) => {
     await page.emulateMedia({ colorScheme, forcedColors: "active" })
     await page.goto("./")
-    await page.locator("[data-add-item]").click()
-    const kinds = page.getByRole("group", { name: "類型" })
+    await page.locator("[data-add-event]").click()
+    const kinds = page.getByRole("group", { name: "日期怎麼算" })
     const highlight = await page.evaluate(() => {
       const probe = document.createElement("div")
       probe.style.cssText = "forced-color-adjust: none; background-color: Highlight; color: HighlightText"

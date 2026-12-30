@@ -4,7 +4,7 @@ import { ReminderList } from "@/components/ReminderList"
 import { ThemeSwitch } from "@/components/ThemeSwitch"
 import { UpcomingPanel } from "@/components/UpcomingPanel"
 import { editorReducer } from "@/lib/editorState"
-import { canStore, convertNotices, fromConfig, keepWebhook, loadDraft, presetDraft, saveDraft, watchDraft, shortDate, nextSend, type Draft } from "@/lib/model"
+import { canStore, fromConfig, keepWebhook, loadStored, presetDraft, saveDraft, watchDraft, shortDate, nextSend, type Draft } from "@/lib/model"
 import { localNow, type LocalNow } from "@/lib/reminders"
 
 function useNow(): LocalNow {
@@ -19,8 +19,7 @@ function useNow(): LocalNow {
 const storageOk = canStore()
 
 function loadOnStart() {
-  const stored = loadDraft()
-  return stored ? convertNotices(stored) : { draft: presetDraft(localNow()), converted: 0 }
+  return loadStored() ?? { draft: presetDraft(localNow()), converted: 0 }
 }
 
 export function App() {

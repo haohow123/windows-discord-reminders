@@ -11,16 +11,17 @@ import {
   MAX_TIMED_TASK_NAME,
   WEEKDAYS,
   isBlank,
+  localNow,
   nextDates,
   parseConfigText,
   parseDate,
   parseMonth,
-  startDay,
   taskAfter,
   trimName,
   validateConfig,
   CONTROL_CHARS,
   upcomingDue,
+  upcomingEvents,
   type DueReminder,
   type Every,
   type LocalNow,
@@ -32,15 +33,9 @@ import {
 } from "./reminders"
 import preset from "./preset.json" with { type: "json" }
 
-export type ItemKind = "task" | "notice"
-
-export interface DraftItem {
-  id: string
-  name: string
-  kind: ItemKind
+export interface DraftRule {
   every: Every
   interval: string
-  time: string
   weekday: Weekday
   day: number | "last"
   startDate: string
@@ -50,6 +45,15 @@ export interface DraftItem {
   hasEnd: boolean
   end: string
 }
+
+export interface DraftItem extends DraftRule {
+  id: string
+  name: string
+  kind: "task"
+  time: string
+}
+
+type StoredItem = Omit<DraftItem, "kind"> & { kind?: "task" | "notice" }
 
 export interface DraftEventDate {
   id: string
@@ -63,7 +67,30 @@ interface EventPeriod {
   until?: string
 }
 
-export interface DraftEvent extends EventPeriod {
+export type EventKind = "period" | "repeat" | "dates"
+
+interface EventTimes {
+  time: string
+  lasts: boolean
+  days: string
+  hasUntil: boolean
+  until: string
+}
+
+export interface DraftEvent extends EventTimes {
+  id: string
+  name: string
+  kind: EventKind
+  start: string
+  through: string
+  note: string
+  rule: DraftRule
+  dates: DraftEventDate[]
+  setByUser: Partial<Record<EventKind, EventTimes>>
+  omittedWhenOne?: ("interval" | "days")[]
+}
+
+interface EventSource extends EventPeriod {
   id: string
   name: string
   time: string
@@ -106,14 +133,10 @@ export function thisMonth(now: LocalNow): string {
   return formatDate(now.day).slice(0, 7)
 }
 
-export function blankItem(now: LocalNow, overrides: Partial<DraftItem> = {}): DraftItem {
+function blankRule(now: LocalNow): DraftRule {
   return {
-    id: newId(),
-    name: "",
-    kind: "task",
     every: "day",
     interval: "1",
-    time: "",
     weekday: "wed",
     day: 1,
     startDate: formatDate(now.day),
@@ -121,12 +144,30 @@ export function blankItem(now: LocalNow, overrides: Partial<DraftItem> = {}): Dr
     startSet: false,
     hasEnd: false,
     end: formatDate(now.day + 30),
-    ...overrides,
   }
 }
 
-export function blankEvent(now: LocalNow, name: string): DraftEvent {
-  return { id: newId(), name, time: "00:00", dates: [{ id: newId(), date: formatDate(now.day + 1), note: "" }] }
+export function blankItem(now: LocalNow, overrides: Partial<DraftItem> = {}): DraftItem {
+  return { id: newId(), name: "", kind: "task", time: "", ...blankRule(now), ...overrides }
+}
+
+const NO_DURATION = { lasts: false, days: "3", hasUntil: false, until: "23:59" }
+
+export function blankEvent(now: LocalNow, name: string, overrides: Partial<DraftEvent> = {}): DraftEvent {
+  return {
+    id: newId(),
+    name,
+    time: "00:00",
+    kind: "period",
+    start: formatDate(now.day + 1),
+    through: formatDate(now.day + 7),
+    setByUser: {},
+    note: "",
+    rule: { ...blankRule(now), every: "week", weekday: "fri" },
+    dates: [],
+    ...NO_DURATION,
+    ...overrides,
+  }
 }
 
 const isConfig = (v: unknown): v is ReminderConfig => validateConfig(v).length === 0
@@ -138,53 +179,134 @@ export function presetDraft(now: LocalNow): Draft {
   return fromConfig(presetConfig, now, { kind: "preset" })
 }
 
-export function usesStart(d: DraftItem): boolean {
+export function usesStart(d: DraftRule): boolean {
   return Number(d.interval) > 1 || d.startSet
 }
 
-export function startDatePatch(d: DraftItem, startDate: string): Partial<DraftItem> {
+export function startDatePatch(d: DraftRule, startDate: string): Partial<DraftRule> {
   const day = parseDate(startDate)
   if (d.every !== "week" || day === null) return { startDate }
   return { startDate, weekday: WEEKDAYS[(dayOfWeek(day) + 6) % 7] }
 }
 
-export function toItem(d: DraftItem): ReminderItem {
+const wholeNumber = (text: string): number => (/^\d+$/.test(text) ? Number(text) : Number.NaN)
+
+function toRule(d: DraftRule): RepeatRule {
   return {
-    name: trimName(d.name),
-    ...(d.kind === "notice" ? { kind: "notice" as const } : {}),
     every: d.every,
-    interval: /^\d+$/.test(d.interval) ? Number(d.interval) : Number.NaN,
+    interval: wholeNumber(d.interval),
     ...(d.every === "week" ? { weekday: d.weekday } : {}),
     ...(d.every === "month" ? { day: d.day } : {}),
-    ...(d.time ? { time: d.time } : {}),
     ...(usesStart(d) ? { start: d.every === "month" ? d.startMonth : d.startDate } : {}),
     ...(d.hasEnd ? { end: d.end } : {}),
   }
 }
 
+export function toItem(d: DraftItem): ReminderItem {
+  const { start, end, ...rule } = toRule(d)
+  return {
+    name: trimName(d.name),
+    ...rule,
+    ...(d.time ? { time: d.time } : {}),
+    ...(start === undefined ? {} : { start }),
+    ...(end === undefined ? {} : { end }),
+  }
+}
+
+function fromRule(rule: RepeatRule, now: LocalNow): DraftRule {
+  const { every, interval = 1, weekday = "wed", day = 1, start, end } = rule
+  return {
+    every,
+    interval: String(interval),
+    weekday,
+    day,
+    startDate: every !== "month" && start ? start : formatDate(now.day),
+    startMonth: every === "month" && start ? start : thisMonth(now),
+    startSet: Boolean(start),
+    hasEnd: Boolean(end),
+    end: end ?? formatDate(now.day + 30),
+  }
+}
+
 const webhookEntry = (webhook: string | undefined) => (webhook ? { webhook } : {})
 
-const ruleFields = ({ every, interval, weekday, day, start, end }: RepeatRule): RepeatRule => ({
-  every,
-  ...(interval === undefined ? {} : { interval }),
-  ...(weekday === undefined ? {} : { weekday }),
-  ...(day === undefined ? {} : { day }),
-  ...(start === undefined ? {} : { start }),
-  ...(end === undefined ? {} : { end }),
-})
-
-const periodFields = ({ days, through, until }: EventPeriod): EventPeriod => ({
-  ...(days === undefined ? {} : { days }),
-  ...(through === undefined ? {} : { through }),
-  ...(until === undefined ? {} : { until }),
-})
-
 export function toEvent(e: DraftEvent): ReminderEvent {
-  const name = trimName(e.name)
-  if (e.rule) return { name, time: e.time, ...e.rule, ...periodFields(e) }
+  const head = { name: trimName(e.name), time: e.time }
+  const until = e.hasUntil ? { until: e.until } : {}
+  if (e.kind === "period") return { ...head, dates: { [e.start]: e.note }, through: e.through, ...until }
+
+  const leavesOut = (field: "interval" | "days", value: string) => value === "1" && e.omittedWhenOne?.includes(field)
+  const lasting = e.lasts ? { ...(leavesOut("days", e.days) ? {} : { days: wholeNumber(e.days) }), ...until } : {}
+  if (e.kind === "repeat") {
+    const { every, interval, ...rest } = toRule(e.rule)
+    return { ...head, every, ...(leavesOut("interval", e.rule.interval) ? {} : { interval }), ...rest, ...lasting }
+  }
   const dates: Record<string, string> = {}
   for (const row of e.dates.toSorted((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))) dates[row.date] = row.note
-  return { name, time: e.time, dates, ...periodFields(e) }
+  return { ...head, dates, ...lasting }
+}
+
+function fromEventSource({ id, name, time, dates, rule, days, through, until }: EventSource, now: LocalNow): DraftEvent {
+  const [first] = dates
+  const period = through !== undefined && dates.length === 1 && first ? { start: first.date, through, note: first.note } : null
+  const imported = blankEvent(now, name, {
+    id,
+    time,
+    kind: rule ? "repeat" : period ? "period" : "dates",
+    ...(period ?? { start: "", through: "" }),
+    ...(rule ? { rule: fromRule(rule, now) } : {}),
+    dates: period ? [] : dates,
+    ...(period || (days === undefined && until === undefined) ? {} : { lasts: true, days: String(days ?? 1) }),
+    ...(until === undefined ? {} : { hasUntil: true, until }),
+    omittedWhenOne: [
+      ...(rule && rule.interval === undefined ? ["interval" as const] : []),
+      ...(days === undefined && !period && until !== undefined ? ["days" as const] : []),
+    ],
+  })
+  return editKind(imported, {})
+}
+
+const lastingDays = (e: EventTimes): number => (e.lasts && isDayCount(e.days) ? Number(e.days) : 1)
+
+const timesOf = ({ time, lasts, days, hasUntil, until }: EventTimes): EventTimes => ({ time, lasts, days, hasUntil, until })
+
+export function editKind(e: DraftEvent, patch: Partial<Omit<DraftEvent, "kind" | "setByUser">>): DraftEvent {
+  const next = { ...e, ...patch }
+  return { ...next, setByUser: { ...e.setByUser, [e.kind]: timesOf(next) } }
+}
+
+function prefillSource(e: DraftEvent, kind: EventKind): DraftEvent {
+  const from = kind === "dates" ? "period" : kind === "period" && e.dates.length > 0 ? "dates" : undefined
+  const times = from && e.setByUser[from]
+  return times ? { ...e, ...times, kind: from } : e
+}
+
+function prefillPeriod(source: DraftEvent, tomorrow: string): DraftEvent {
+  const used = source.lasts ? source : { ...source, ...NO_DURATION }
+  const first = source.setByUser.dates && source.dates[0]
+  if (!first && source.start) return used
+  const start = first?.date || tomorrow
+  const startDay = parseDate(start)
+  return { ...used, start, note: first?.note ?? "", through: startDay === null ? "" : formatDate(startDay + lastingDays(source) - 1) }
+}
+
+const prefillDates = (source: DraftEvent, tomorrow: string): DraftEvent => ({
+  ...source,
+  dates: [{ id: source.dates[0]?.id ?? newId(), date: source.start || tomorrow, note: source.note }],
+})
+
+const errorsBesidesName = (e: DraftEvent) => eventErrors({ ...e, name: "x" }, [])
+
+export function switchKind(e: DraftEvent, kind: EventKind, now: LocalNow): DraftEvent {
+  const setByUser = e.setByUser[kind]
+  if (setByUser) return { ...e, ...setByUser, kind }
+  const tomorrow = formatDate(now.day + 1)
+  const source = prefillSource(e, kind)
+  const filled = kind === "period" ? prefillPeriod(source, tomorrow) : kind === "dates" ? prefillDates(source, tomorrow) : source
+  const prefilled = { ...filled, kind }
+  const sourceErrors = errorsBesidesName(source)
+  const addsError = Object.keys(errorsBesidesName(prefilled)).some((field) => !(field in sourceErrors))
+  return addsError ? { ...prefilled, ...NO_DURATION } : prefilled
 }
 
 export function toConfig(draft: Draft, items = draft.items, events = draft.events): ReminderConfig {
@@ -202,54 +324,35 @@ export function configToJson(config: ReminderConfig): string {
 }
 
 export function fromConfig(config: ReminderConfig, now: LocalNow, source: DraftSource = { kind: "file", name: "reminders.json" }): Draft {
-  return convertNotices({
+  const notices = config.items.flatMap(({ kind, time = "", ...item }): ReminderEvent[] => (kind === "notice" ? [{ ...item, time }] : []))
+  return {
     source,
     ...(typeof config.webhook === "string" ? { webhook: config.webhook } : {}),
     ...(config.role === undefined ? {} : { role: config.role }),
     remind: config.remind ?? [],
-    events: (config.events ?? []).map((e) => ({
-      id: newId(),
-      name: e.name,
-      time: e.time,
-      dates: Object.entries(e.dates ?? {}).map(([date, note]) => ({ id: newId(), date, note })),
-      ...(e.dates === undefined ? { rule: ruleFields(e) } : {}),
-      ...periodFields(e),
-    })),
-    items: config.items.map((i) =>
-      blankItem(now, {
-        name: i.name,
-        kind: i.kind === "notice" ? "notice" : "task",
-        every: i.every,
-        interval: String(i.interval ?? 1),
-        time: i.kind === "notice" ? (i.time ?? "") : (taskAfter(i) ?? ""),
-        weekday: i.weekday ?? "wed",
-        day: i.day ?? 1,
-        startDate: i.every !== "month" && i.start ? i.start : formatDate(now.day),
-        startMonth: i.every === "month" && i.start ? i.start : thisMonth(now),
-        startSet: Boolean(i.start),
-        hasEnd: Boolean(i.end),
-        end: i.end ?? formatDate(now.day + 30),
-      }),
+    events: [...(config.events ?? []), ...notices].map(({ name, time, dates, days, through, until, ...rule }) =>
+      fromEventSource(
+        {
+          id: newId(),
+          name,
+          time,
+          dates: Object.entries(dates ?? {}).map(([date, note]) => ({ id: newId(), date, note })),
+          ...("every" in rule ? { rule } : {}),
+          ...(days === undefined ? {} : { days }),
+          ...(through === undefined ? {} : { through }),
+          ...(until === undefined ? {} : { until }),
+        },
+        now,
+      ),
     ),
-  }).draft
-}
-
-function noticeRule(item: DraftItem, items: DraftItem[]): RepeatRule | null {
-  if (item.kind !== "notice") return null
-  const { name: _name, ...scheduleErrors } = fieldErrors(item, items)
-  return hasErrors(scheduleErrors) ? null : ruleFields(toItem(item))
-}
-
-export function convertNotices(draft: Draft): { draft: Draft; converted: number } {
-  const converted = draft.items.flatMap((item): DraftEvent[] => {
-    const rule = noticeRule(item, draft.items)
-    return rule ? [{ id: item.id, name: item.name, time: item.time, dates: [], rule }] : []
-  })
-  const convertedIds = new Set(converted.map((e) => e.id))
-  return {
-    draft: { ...draft, items: draft.items.filter((i) => !convertedIds.has(i.id)), events: [...draft.events, ...converted] },
-    converted: converted.length,
+    items: config.items
+      .filter((i) => i.kind === undefined)
+      .map((i) => ({ id: newId(), name: i.name, kind: "task", time: taskAfter(i) ?? "", ...fromRule(i, now) })),
   }
+}
+
+function noticeToEvent({ id, name, time, kind: _kind, ...rule }: StoredItem, now: LocalNow): DraftEvent {
+  return editKind(blankEvent(now, name, { id, time, kind: "repeat", start: "", through: "", rule }), {})
 }
 
 export const countNotices = (config: ReminderConfig): number => config.items.filter((i) => i.kind === "notice").length
@@ -258,26 +361,24 @@ export const convertedMessage = (count: number): string => (count > 0 ? `${count
 
 export const nameLimit = (d: DraftItem): number => (taskAfter(toItem(d)) === undefined ? MAX_NAME : MAX_TIMED_TASK_NAME)
 
-export interface FieldErrors {
-  name?: string
+interface RuleErrors {
   interval?: string
-  time?: string
   start?: string
   end?: string
 }
 
-export function fieldErrors(d: DraftItem, siblings: DraftItem[]): FieldErrors {
-  const e: FieldErrors = {}
-  if (isBlank(d.name)) e.name = "名稱不能空白。"
-  else if (CONTROL_CHARS.test(d.name)) e.name = "名稱不能有換行或 tab。"
-  else if (trimName(d.name).length > MAX_NAME) e.name = `名稱不能超過 ${MAX_NAME} 個字。`
-  else if (trimName(d.name).length > nameLimit(d)) e.name = `有時間的待辦，名稱不能超過 ${MAX_TIMED_TASK_NAME} 個字。`
-  else if (siblings.some((s) => s.id !== d.id && trimName(s.name) === trimName(d.name))) e.name = "已經有這個名稱，換一個。"
+export interface FieldErrors extends RuleErrors {
+  name?: string
+  time?: string
+}
 
-  const n = Number(d.interval)
-  if (!/^\d+$/.test(d.interval) || n < 1 || n > 99) e.interval = "間隔要是 1 到 99 的整數。"
+const isTime = (time: string): boolean => /^([01]\d|2[0-3]):[0-5]\d$/.test(time)
+const isDayCount = (days: string): boolean => /^\d+$/.test(days) && Number(days) >= 1 && Number(days) <= 366
 
-  if ((d.kind === "notice" || d.time !== "") && !/^([01]\d|2[0-3]):[0-5]\d$/.test(d.time)) e.time = "請選一個時間。"
+function ruleErrors(d: DraftRule): RuleErrors {
+  const e: RuleErrors = {}
+  const n = wholeNumber(d.interval)
+  if (!(n >= 1 && n <= 99)) e.interval = "間隔要是 1 到 99 的整數。"
 
   if (usesStart(d)) {
     const ok = d.every === "month" ? parseMonth(d.startMonth) !== null : parseDate(d.startDate) !== null
@@ -292,6 +393,48 @@ export function fieldErrors(d: DraftItem, siblings: DraftItem[]): FieldErrors {
   return e
 }
 
+export function fieldErrors(d: DraftItem, siblings: DraftItem[]): FieldErrors {
+  const e: FieldErrors = {}
+  if (isBlank(d.name)) e.name = "名稱不能空白。"
+  else if (CONTROL_CHARS.test(d.name)) e.name = "名稱不能有換行或 tab。"
+  else if (trimName(d.name).length > MAX_NAME) e.name = `名稱不能超過 ${MAX_NAME} 個字。`
+  else if (trimName(d.name).length > nameLimit(d)) e.name = `有時間的待辦，名稱不能超過 ${MAX_TIMED_TASK_NAME} 個字。`
+  else if (siblings.some((s) => s.id !== d.id && trimName(s.name) === trimName(d.name))) e.name = "已經有這個名稱，換一個。"
+
+  if (d.time !== "" && !isTime(d.time)) e.time = "請選一個時間。"
+  return { ...e, ...ruleErrors(d) }
+}
+
+function noteError(note: string): string | undefined {
+  if (CONTROL_CHARS.test(note)) return "內容不能有換行或 tab。"
+  return note.length > MAX_NOTE ? `內容不能超過 ${MAX_NOTE} 個字。` : undefined
+}
+
+function periodFieldErrors(e: DraftEvent): Record<string, string> {
+  const start = parseDate(e.start)
+  const through = parseDate(e.through)
+  const note = noteError(e.note)
+  return {
+    ...(start === null ? { start: "請選開始的日期。" } : {}),
+    ...(through === null ? { end: "請選結束的日期。" } : start !== null && through < start ? { end: "結束日不能早於開始日。" } : {}),
+    ...(note ? { note } : {}),
+  }
+}
+
+function dateListErrors(dates: DraftEventDate[]): Record<string, string> {
+  const out: Record<string, string> = {}
+  if (dates.length === 0) out.dates = "至少要有一個日期。"
+  const seen = new Set<string>()
+  for (const row of dates) {
+    if (parseDate(row.date) === null) out[`date:${row.id}`] = "選一個日期"
+    else if (seen.has(row.date)) out[`date:${row.id}`] = "這個日期重複了"
+    else seen.add(row.date)
+    const note = noteError(row.note)
+    if (note) out[`note:${row.id}`] = note
+  }
+  return out
+}
+
 export function eventErrors(e: DraftEvent, events: DraftEvent[]): Record<string, string> {
   const out: Record<string, string> = {}
   const name = trimName(e.name)
@@ -299,25 +442,23 @@ export function eventErrors(e: DraftEvent, events: DraftEvent[]): Record<string,
   else if (CONTROL_CHARS.test(e.name)) out.name = "名稱不能有換行或 tab。"
   else if (name.length > MAX_NAME) out.name = `名稱不能超過 ${MAX_NAME} 個字。`
   else if (events.some((o) => o.id !== e.id && trimName(o.name) === name)) out.name = "已經有這個名稱，換一個。"
-  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(e.time)) out.time = "請選一個時間。"
-  if (!e.rule && e.dates.length === 0) out.dates = "至少要有一個日期。"
-  const seen = new Set<string>()
-  for (const row of e.dates) {
-    if (parseDate(row.date) === null) out[`date:${row.id}`] = "選一個日期"
-    else if (seen.has(row.date)) out[`date:${row.id}`] = "這個日期重複了"
-    else seen.add(row.date)
-    if (CONTROL_CHARS.test(row.note)) out[`note:${row.id}`] = "內容不能有換行或 tab。"
-    else if (row.note.length > MAX_NOTE) out[`note:${row.id}`] = `內容不能超過 ${MAX_NOTE} 個字。`
-  }
-  const period = hasErrors(out) ? undefined : periodError(e)
-  return period ? { ...out, period } : out
+  if (!isTime(e.time)) out.time = "請選一個時間。"
+  if (e.kind === "period") Object.assign(out, periodFieldErrors(e))
+  if (e.kind === "repeat") Object.assign(out, ruleErrors(e.rule))
+  if (e.kind === "dates") Object.assign(out, dateListErrors(e.dates))
+  if (e.kind !== "period" && e.lasts && !isDayCount(e.days)) out.days = "天數要是 1 到 366 的整數。"
+  const conflict = hasErrors(out) ? undefined : durationConflict(e)
+  return { ...out, ...conflict }
 }
 
-function periodError(e: DraftEvent): string | undefined {
-  if (e.through !== undefined && e.dates.length > 1) return "有結束日期的活動只能有一個日期。"
+function durationConflict(e: DraftEvent): Record<string, string> | undefined {
   const [problem] = validateConfig({ items: [], events: [toEvent(e)] })
-  if (problem?.includes("重疊")) return `每次持續 ${e.days} 天，兩個日期至少要隔 ${e.days} 天。`
-  return problem && `${problem.replace(/^第 1 個活動：/, "")}。`
+  if (problem?.includes("重疊")) return { days: `每次持續 ${e.days} 天，兩個日期至少要隔 ${e.days} 天。` }
+  const longest = problem && /days 不可超過 (\d+)/.exec(problem)?.[1]
+  if (longest) return { days: `每次最多持續 ${longest} 天，再長會跟下一次重疊。` }
+  if (!problem) return undefined
+  const field = problem.includes("結束的時間點") ? "until" : e.kind === "period" ? "end" : "days"
+  return { [field]: `${problem.replace(/^第 1 個活動：/, "")}。` }
 }
 
 export function parseAnnouncement(text: string, now: LocalNow): { dates: { date: string; note: string }[] } | { error: string } {
@@ -432,8 +573,7 @@ const describeInterval = (every: Every, interval: number): string => (interval >
 export function describeItem(d: DraftItem): string {
   const when = describeInterval(d.every, Number(d.interval))
   const after = taskAfter(toItem(d))
-  const time = d.kind === "notice" ? `${d.time} 發通知` : after ? `${after} 後` : ""
-  return [when, time].filter(Boolean).join(" · ")
+  return [when, after && `${after} 後`].filter(Boolean).join(" · ")
 }
 
 export function remindErrors(remind: string[]): string[] {
@@ -449,29 +589,31 @@ export function itemSection(d: Pick<RepeatRule, "every" | "weekday" | "day">): s
   return d.day === "last" ? "每月最後一天" : `每月 ${d.day} 號`
 }
 
-function describeRule(rule: RepeatRule): string {
-  const interval = describeInterval(rule.every, rule.interval ?? 1)
-  const section = itemSection(rule)
-  if (rule.every === "day") return interval || section
-  if (rule.every === "week") return interval ? `${interval}的${section}` : `每${section}`
+function describeRule(d: DraftRule): string {
+  const interval = describeInterval(d.every, Number(d.interval))
+  const section = itemSection(d)
+  if (d.every === "day") return interval || section
+  if (d.every === "week") return interval ? `${interval}${WEEKDAY_LABEL[d.weekday]}` : `每${section}`
   return interval ? `${interval}${section.replace("每月", "的")}` : section
 }
 
-function describePeriod({ days = 1, through, until }: EventPeriod): string {
-  if (through !== undefined) return ["到", through, until, "結束"].filter(Boolean).join(" ")
-  if (days > 1) return `每次持續 ${days} 天${until ? `，到第 ${days} 天 ${until}` : ""}`
-  return until ? `到當天 ${until} 結束` : ""
+function describePeriod(e: DraftEvent, time: string): string {
+  const start = parseDate(e.start)
+  if (start === null) return "還沒選日期"
+  const from = [shortDate(start), time].filter(Boolean).join(" ")
+  const only = upcomingEvents({ items: [], events: [toEvent(e)] }, { day: start, time: "00:00" })[0]?.dates[0]
+  if (!only) return from
+  const to = [only.lastDay === e.start ? "" : shortDate(parseDate(only.lastDay)!), only.until].filter(Boolean).join(" ")
+  return to ? `${from} ～ ${to}` : from
 }
 
-export function describeEventSchedule(e: DraftEvent): string {
-  const { rule } = e
-  const parts = rule ? [describeRule(rule), rule.start && `從 ${rule.start} 開始算`, rule.end && `到 ${rule.end} 為止`] : []
-  return [...parts, describePeriod(e)].filter(Boolean).join("，")
-}
+export const coveredDays = (e: DraftEvent): number => Number(e.days) - (e.hasUntil && e.until === "00:00" ? 1 : 0)
 
 export function describeEvent(e: DraftEvent): string {
-  const when = e.rule ? describeRule(e.rule) : `${e.dates.length} ${describePeriod(e) ? "次" : "天"}`
-  return `活動 ${e.time} · ${when}`
+  const time = e.time === "00:00" ? "" : e.time
+  if (e.kind === "period") return describePeriod(e, time)
+  if (e.kind === "dates") return [`${e.dates.length} 個日期`, time].filter(Boolean).join(" · ")
+  return [describeRule(e.rule), time, e.lasts && coveredDays(e) > 1 && `起 ${coveredDays(e)} 天`].filter(Boolean).join(" ")
 }
 
 const sectionRank = (d: DraftItem) => (d.every === "day" ? 0 : d.every === "week" ? 1 + WEEKDAYS.indexOf(d.weekday) : 8)
@@ -534,20 +676,49 @@ export interface Occurrence {
 export function upcomingFor(d: DraftItem, draft: Draft, now: LocalNow, count = 5): Occurrence[] {
   const item = toItem(d)
   const config = previewConfig(draft)
-  return nextDates(item, d.kind === "notice" ? startDay(item, now) : now.day, count).map((day) => ({
+  return nextDates(item, now.day, count).map((day) => ({
     day,
-    companions: (d.kind === "notice" ? dueReminders(config, day, d.time) : dueTasks(config, day)).filter((r) => r.name !== trimName(d.name)),
+    companions: dueTasks(config, day).filter((r) => r.name !== trimName(d.name)),
   }))
 }
 
-export function nextSend(draft: Draft, now: LocalNow): { day: number; time: string; label: string } | null {
+export interface Send {
+  day: number
+  time: string
+  label: string
+}
+
+const isLater = (day: number, time: string, now: LocalNow) => day > now.day || (day === now.day && time > now.time)
+
+export function nextEventSends(e: DraftEvent, now: LocalNow, count = 4): Send[] {
+  const event = toEvent(e)
+  const config: ReminderConfig = { items: [], events: [event] }
+  const days = event.days ?? 1
+  const starts = event.dates ? Object.keys(event.dates).flatMap((date) => parseDate(date) ?? []) : nextDates(event, now.day - days + 1, count + 1)
+  const sendDays = starts.flatMap((start) => {
+    const endDay = parseDate(event.through) ?? start + days - 1
+    return [start, endDay - 1, endDay]
+  })
+  return [...new Set(sendDays)]
+    .toSorted((a, b) => a - b)
+    .flatMap((day) =>
+      [...new Set(["00:00", event.time])].flatMap((time): Send[] => {
+        const [due] = isLater(day, time, now) ? dueReminders(config, day, time) : []
+        return due ? [{ day, time, label: due.isLastDay ? "提醒今天是最後一天" : "活動開始" }] : []
+      }),
+    )
+    .slice(0, count)
+}
+
+export function nextSend(draft: Draft, now: LocalNow): Send | null {
   const config = previewConfig(draft)
-  const later = (day: number, time: string) => day > now.day || time > now.time
   const sends = upcomingDue(config, now).flatMap((b) => [
-    ...(later(b.day, b.time)
-      ? [{ day: b.day, time: b.time, label: b.kind === "tasks" ? `今日待辦 ${b.reminders.length} 項` : `通知 ${b.reminders.length} 則` }]
+    ...(isLater(b.day, b.time, now)
+      ? [{ day: b.day, time: b.time, label: b.kind === "tasks" ? `今日待辦 ${b.reminders.length} 項` : `活動 ${b.reminders.length} 個` }]
       : []),
-    ...(b.kind === "tasks" ? (config.remind ?? []).filter((t) => t !== "00:00" && later(b.day, t)).map((time) => ({ day: b.day, time, label: "再提醒" })) : []),
+    ...(b.kind === "tasks"
+      ? (config.remind ?? []).filter((t) => t !== "00:00" && isLater(b.day, t, now)).map((time) => ({ day: b.day, time, label: "再提醒" }))
+      : []),
   ])
   return sends.toSorted((a, b) => a.day - b.day || a.time.localeCompare(b.time))[0] ?? null
 }
@@ -558,15 +729,10 @@ const isString = (v: unknown): v is string => typeof v === "string"
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null
 
-function looksLikeItem(d: unknown): d is DraftItem {
+function looksLikeRule(d: Record<string, unknown>): boolean {
   return (
-    isRecord(d) &&
-    isString(d.id) &&
-    isString(d.name) &&
-    (d.kind === undefined || d.kind === "task" || d.kind === "notice") &&
     (d.every === "day" || d.every === "week" || d.every === "month") &&
     isString(d.interval) &&
-    isString(d.time) &&
     (WEEKDAYS as readonly unknown[]).includes(d.weekday) &&
     (d.day === "last" || (typeof d.day === "number" && Number.isInteger(d.day) && d.day >= 1 && d.day <= 31)) &&
     isString(d.startDate) &&
@@ -577,24 +743,95 @@ function looksLikeItem(d: unknown): d is DraftItem {
   )
 }
 
-const isRule = (v: unknown): boolean => isRecord(v) && validateConfig({ items: [], events: [{ ...v, name: "x", time: "00:00" }] }).length === 0
+function looksLikeItem(d: unknown): d is StoredItem {
+  return (
+    isRecord(d) &&
+    isString(d.id) &&
+    isString(d.name) &&
+    isString(d.time) &&
+    (d.kind === undefined || d.kind === "task" || d.kind === "notice") &&
+    looksLikeRule(d)
+  )
+}
 
-function looksLikeEvent(d: unknown): d is DraftEvent {
+const isRepeatRule = (v: unknown): boolean => isRecord(v) && validateConfig({ items: [], events: [{ ...v, name: "x", time: "00:00" }] }).length === 0
+
+function looksLikeEventBase(d: unknown): d is Record<string, unknown> & Pick<DraftEvent, "id" | "name" | "time" | "dates"> {
   return (
     isRecord(d) &&
     isString(d.id) &&
     isString(d.name) &&
     isString(d.time) &&
     Array.isArray(d.dates) &&
-    d.dates.every((r) => isRecord(r) && isString(r.id) && isString(r.date) && isString(r.note)) &&
-    (d.rule === undefined || isRule(d.rule)) &&
+    d.dates.every((r) => isRecord(r) && isString(r.id) && isString(r.date) && isString(r.note))
+  )
+}
+
+const looksLikeTimes = (d: unknown): d is EventTimes =>
+  isRecord(d) && [d.time, d.days, d.until].every(isString) && typeof d.lasts === "boolean" && typeof d.hasUntil === "boolean"
+
+type StoredEventDraft = Omit<DraftEvent, "setByUser"> & { setByUser?: unknown; filled?: unknown }
+
+function looksLikeEventDraft(d: unknown): d is StoredEventDraft {
+  return (
+    looksLikeEventBase(d) &&
+    (d.kind === "period" || d.kind === "repeat" || d.kind === "dates") &&
+    [d.start, d.through, d.note].every(isString) &&
+    looksLikeTimes(d) &&
+    isRecord(d.rule) &&
+    looksLikeRule(d.rule) &&
+    (d.omittedWhenOne === undefined || Array.isArray(d.omittedWhenOne))
+  )
+}
+
+function looksLikeEventSource(d: unknown): d is EventSource {
+  return (
+    looksLikeEventBase(d) &&
+    d.kind === undefined &&
+    (d.rule === undefined || isRepeatRule(d.rule)) &&
     (d.days === undefined || Number.isInteger(d.days)) &&
     (d.through === undefined || isString(d.through)) &&
     (d.until === undefined || isString(d.until))
   )
 }
 
-function looksLikeList(g: unknown): g is { role?: string; items: DraftItem[]; events?: DraftEvent[] } {
+const looksLikeSetByUser = (v: unknown): v is DraftEvent["setByUser"] => isRecord(v) && !Array.isArray(v) && Object.values(v).every(looksLikeTimes)
+
+function kindsWithOwnValues(e: Omit<StoredEventDraft, "setByUser">): Record<EventKind, boolean> {
+  const { kind, start, through, note, rule, dates, lasts, days, hasUntil } = e
+  const filled = isRecord(e.filled) ? e.filled : {}
+  const startDay = parseDate(start)
+  const spans = (count: number) => startDay !== null && through === formatDate(startDay + count - 1)
+  const isFilled = start === filled.start && note === filled.note && through === filled.through && (lasts || !hasUntil)
+  const isNewPeriod = isFilled && !lasts && filled.days === 1 && note === "" && spans(7)
+  const [first] = dates
+  const copiesPeriod = dates.length === 1 && first?.date === start && first.note === note
+  const isCopiedFromDates = isFilled && copiesPeriod && spans(lastingDays(e))
+  const isDefaultRule = rule.every === "week" && rule.weekday === "fri" && rule.interval === "1" && !rule.startSet && !rule.hasEnd
+  return {
+    period: kind === "period" || ([start, through, note].some(Boolean) && !isNewPeriod && !isCopiedFromDates),
+    repeat: kind === "repeat" || !isDefaultRule || lasts || days !== NO_DURATION.days,
+    dates: kind === "dates" || (dates.length > 0 && !(isNewPeriod && copiesPeriod)),
+  }
+}
+
+function fromStoredEventDraft({ setByUser, ...stored }: StoredEventDraft): DraftEvent {
+  const { filled: _filled, ...event } = stored
+  if (looksLikeSetByUser(setByUser)) return { ...event, setByUser }
+  const saved = isRecord(setByUser) ? setByUser : {}
+  const hasOwnValues = kindsWithOwnValues(stored)
+  const timesFor = (kind: EventKind): DraftEvent["setByUser"] => {
+    const own = saved[kind]
+    if (kind !== event.kind && looksLikeTimes(own)) return { [kind]: own }
+    return own !== undefined || hasOwnValues[kind] ? { [kind]: timesOf(event) } : {}
+  }
+  return { ...event, setByUser: { ...timesFor("period"), ...timesFor("repeat"), ...timesFor("dates") } }
+}
+
+type StoredEvent = StoredEventDraft | EventSource
+const looksLikeEvent = (d: unknown): d is StoredEvent => looksLikeEventDraft(d) || looksLikeEventSource(d)
+
+function looksLikeList(g: unknown): g is { role?: string; items: StoredItem[]; events?: StoredEvent[] } {
   return (
     isRecord(g) &&
     (g.role === undefined || isString(g.role)) &&
@@ -611,7 +848,9 @@ function fromStoredGroups(v: Record<string, unknown>): Record<string, unknown> |
   return { ...rest, ...(role ? { role } : {}), items: groups.flatMap((g) => g.items), events: groups.flatMap((g) => g.events ?? []) }
 }
 
-function looksLikeDraft(v: unknown): v is Draft {
+type StoredDraft = Omit<Draft, "remind" | "items" | "events"> & { remind?: string[]; items: StoredItem[]; events?: StoredEvent[] }
+
+function looksLikeDraft(v: unknown): v is StoredDraft {
   if (!isRecord(v)) return false
   const { source, webhook, remind } = v
   if (!looksLikeList(v)) return false
@@ -623,19 +862,25 @@ function looksLikeDraft(v: unknown): v is Draft {
   return new Set(ids).size === ids.length
 }
 
-const fromV1Item = (i: DraftItem): DraftItem => (i.kind === undefined ? { ...i, kind: "task", time: i.time === "00:00" ? "" : i.time } : i)
+const fromStoredItem = (i: StoredItem): DraftItem => ({ ...i, kind: "task", time: i.kind === undefined && i.time === "00:00" ? "" : i.time })
 
-export function loadDraft(): Draft | null {
+export function loadStored(now = localNow()): { draft: Draft; converted: number } | null {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
     if (!raw) return null
     const parsed: unknown = JSON.parse(raw)
     const v = isRecord(parsed) && Object.hasOwn(parsed, "groups") ? fromStoredGroups(parsed) : parsed
-    return looksLikeDraft(v) ? { ...v, remind: v.remind ?? [], items: v.items.map(fromV1Item), events: v.events ?? [] } : null
+    if (!looksLikeDraft(v)) return null
+    const notices = v.items.filter((i) => i.kind === "notice").map((i) => noticeToEvent(i, now))
+    const events = (v.events ?? []).map((e) => ("kind" in e ? fromStoredEventDraft(e) : fromEventSource(e, now)))
+    const items = v.items.filter((i) => i.kind !== "notice").map(fromStoredItem)
+    return { draft: { ...v, remind: v.remind ?? [], items, events: [...events, ...notices] }, converted: notices.length }
   } catch {
     return null
   }
 }
+
+export const loadDraft = (now?: LocalNow): Draft | null => loadStored(now)?.draft ?? null
 
 export function canStore(): boolean {
   try {
