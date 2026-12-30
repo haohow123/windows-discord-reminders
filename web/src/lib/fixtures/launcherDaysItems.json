@@ -1,0 +1,143 @@
+[
+  {
+    "name": "週王",
+    "every": "week",
+    "interval": 1,
+    "weekday": "wed"
+  },
+  {
+    "name": "公會水道/旗幟/任務",
+    "every": "week",
+    "interval": 1,
+    "weekday": "wed"
+  },
+  {
+    "name": "黑魔法師",
+    "every": "month",
+    "interval": 1,
+    "day": "last"
+  },
+  {
+    "name": "續神器/特殊核心/萌寵",
+    "every": "month",
+    "interval": 1,
+    "day": 1
+  },
+  {
+    "name": "賣結晶石",
+    "every": "week",
+    "interval": 1,
+    "weekday": "wed"
+  },
+  {
+    "name": "師徒商店",
+    "every": "week",
+    "interval": 1,
+    "weekday": "wed"
+  },
+  {
+    "name": "每週 3000 隻",
+    "every": "week",
+    "interval": 1,
+    "weekday": "wed"
+  },
+  {
+    "name": "神祕氣息",
+    "every": "week",
+    "interval": 1,
+    "weekday": "wed"
+  },
+  {
+    "name": "花完GamaPlay簽到幣",
+    "every": "month",
+    "interval": 1,
+    "day": "last"
+  },
+  {
+    "name": "里程早上0900過期",
+    "every": "month",
+    "interval": 1,
+    "day": "last"
+  },
+  {
+    "name": "本月Happy Day最後一天",
+    "every": "month",
+    "interval": 1,
+    "day": "last"
+  },
+  {
+    "name": "每日/怪公/Happy Day簽到",
+    "every": "day",
+    "interval": 1
+  },
+  {
+    "name": "兔兔樂園今晚結算",
+    "every": "week",
+    "interval": 2,
+    "weekday": "sun",
+    "start": "2026-12-06"
+  },
+  {
+    "name": "幸運箱/票卷商店方塊重置",
+    "every": "week",
+    "interval": 1,
+    "weekday": "tue"
+  },
+  {
+    "name": "活動硬幣商店方塊",
+    "every": "week",
+    "interval": 1,
+    "weekday": "wed",
+    "start": "2026-12-08",
+    "end": "2027-02-23"
+  },
+  {
+    "name": "史詩副本",
+    "every": "week",
+    "interval": 1,
+    "weekday": "wed",
+    "start": "2026-12-08"
+  },
+  {
+    "name": "紅月(2300-0030關閉, 要注意時間)",
+    "every": "week",
+    "interval": 1,
+    "weekday": "wed",
+    "start": "2026-12-09"
+  },
+  {
+    "name": "Happy Day商店最後一天",
+    "every": "month",
+    "interval": 3,
+    "day": "last",
+    "start": "2026-10"
+  },
+  {
+    "name": "接怪物公園每週",
+    "every": "week",
+    "interval": 1,
+    "weekday": "thu"
+  },
+  {
+    "name": "點活動BUFF",
+    "every": "week",
+    "interval": 1,
+    "weekday": "thu",
+    "end": "2027-02-23"
+  },
+  {
+    "name": "羊群牧場：收集羊毛球",
+    "every": "day",
+    "interval": 1,
+    "start": "2027-01-01",
+    "end": "2027-01-07"
+  },
+  {
+    "name": "幽靈衝擊波：本週經驗值",
+    "every": "week",
+    "interval": 1,
+    "weekday": "wed",
+    "start": "2026-12-30",
+    "end": "2027-01-12"
+  }
+]

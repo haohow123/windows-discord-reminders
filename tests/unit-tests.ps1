@@ -266,8 +266,7 @@ try {
             $got = @(Get-UpcomingReminders -Config $c.config -Now $now -Days 7 | ForEach-Object { "$($_.Date) $($_.Time) $($_.Kind) $($_.Names -join ',')" }) -join '|'
             $want = @($c.preview | ForEach-Object { "$($_.date) $($_.time) $($_.kind) $($_.names -join ',')" }) -join '|'
             if ($got -cne $want) { throw "$($c.label): expected [$want] but got [$got]" }
-            $windowEnd = $now.Date.AddDays(7).ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
-            $got = @(Get-UpcomingEvents -Config $c.config -Now $now | Where-Object { [string]::CompareOrdinal($_.Dates[0].Date, $windowEnd) -lt 0 } | ForEach-Object { "$($_.Name) $($_.Time) " + (@($_.Dates | ForEach-Object { "$($_.Date)=$($_.Note)" }) -join ',') }) -join '|'
+            $got = @(Get-UpcomingEvents -Config $c.config -Now $now | ForEach-Object { "$($_.Name) $($_.Time) " + (@($_.Dates | ForEach-Object { "$($_.Date)=$($_.Note)" }) -join ',') }) -join '|'
             $want = @($c.events | ForEach-Object { "$($_.name) $($_.time) " + (@($_.dates | ForEach-Object { "$($_.date)=$($_.note)" }) -join ',') }) -join '|'
             if ($got -cne $want) { throw "$($c.label): events expected [$want] but got [$got]" }
         }
