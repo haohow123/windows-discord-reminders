@@ -292,6 +292,16 @@ try {
             Assert-Equal "$($c[1]): $($c[2])" ("$($c[1]): " + (@($sends | ForEach-Object { "$($_.Date) $($_.Time)$(if ($_.IsLastDay) { ' 最後一天' })" }) -join '|'))
         }
     }
+    Test-Case '14 天後的下一次只列在清單，不影響要發的時間和內容' {
+        $now = [datetime]'2026-12-31 10:00'
+        $cfg = '{"items":[],"events":[{"name":"兔兔樂園","time":"18:00","every":"week","interval":2,"weekday":"fri","start":"2026-12-04","days":3,"until":"20:30"},{"name":"很遠","time":"19:00","every":"day","start":"2050-06-01"}]}' | ConvertFrom-Json
+        $listed = @(Get-UpcomingEvents -Config $cfg -Now $now | ForEach-Object { @($_.Dates | ForEach-Object { $_.Date }) -join ',' }) -join '|'
+        Assert-Equal '2027-01-01,2027-01-15|2050-06-01' $listed
+        $sends = @($cfg.events | ForEach-Object { @(Get-NextEventSends -Evt $_ -Now $now | ForEach-Object { "$($_.Date) $($_.Time)" }) -join ',' }) -join '|'
+        Assert-Equal '2027-01-01 18:00,2027-01-03 00:00|' $sends
+        $messages = @(Get-ReminderMessages -Reminders @(Get-DueReminders -Config $cfg -Date ([datetime]'2027-01-01') -Time '18:00') | ForEach-Object { $_.Text }) -join '|'
+        Assert-Equal "兔兔樂園`n1/1 ～ 1/3 20:30" $messages
+    }
     Test-Case 'due reminders carry role' {
         $cfg = '{"role":"111111111111111111","items":[{"name":"a1","kind":"notice","every":"day","time":"20:00"}]}' | ConvertFrom-Json
         $r = @(Get-DueReminders -Config $cfg -Date ([datetime]'2026-12-30') -Time '20:00')
@@ -968,7 +978,7 @@ try {
         $preview = @($r.Result.preview)
         Assert-Equal 7 $preview.Count
         Assert-Equal 7 @($preview | Where-Object { $_.kind -eq 'tasks' -and $_.time -eq '00:00' -and @($_.names) -join ',' -eq '任務' }).Count
-        Assert-Equal '每日 22:00 14|每週 09:00 2' (@($r.Result.events | ForEach-Object { "$($_.name) $($_.time) $(@($_.dates).Count)" }) -join '|')
+        Assert-Equal '每日 22:00 15|每週 09:00 3' (@($r.Result.events | ForEach-Object { "$($_.name) $($_.time) $(@($_.dates).Count)" }) -join '|')
         Assert-True (-not (Test-Path -LiteralPath $r.Snapshot)) 'dry run wrote a snapshot'
     }
     Test-Case 'install -DryRun -Json：活動另外列，帶之後所有的日期；沒有活動時是空陣列' {

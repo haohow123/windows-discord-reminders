@@ -156,6 +156,8 @@ export const MAX_TIMED_TASK_NAME = 46
 const MAX_EVENT_DAYS = 366
 const LATEST_DATE = "9999-12-31"
 export const EVENT_WINDOW_DAYS = 14
+const LONGEST_REPEAT_GAP_DAYS = 99 * 7
+const LONGEST_REPEAT_GAP_MONTHS = 56 * 12
 const TIME_FORMAT = /^([01]\d|2[0-3]):[0-5]\d$/
 const isTime = (v: unknown): v is string => typeof v === "string" && TIME_FORMAT.test(v)
 
@@ -701,6 +703,22 @@ function startDays(event: ReminderEvent, today: number): number[] {
   return Array.from({ length: today + EVENT_WINDOW_DAYS - firstPossible }, (_, i) => firstPossible + i).filter((day) => isDue(event, day))
 }
 
+function firstStartAfterWindow(event: ReminderEvent, today: number): number | undefined {
+  if (event.dates !== undefined) return undefined
+  const isMonthly = event.every === "month"
+  const ruleStart = isMonthly ? parseMonth(event.start) : parseDate(event.start)
+  const from = Math.max(today + EVENT_WINDOW_DAYS, ruleStart ?? -Infinity)
+  const latest = Math.min(parseDate(LATEST_DATE)! - (event.days ?? 1) + 1, parseDate(event.end) ?? Infinity)
+  const isNextStart = (day: number) => day >= from && day <= latest && isDue(event, day)
+  if (!isMonthly) return Array.from({ length: LONGEST_REPEAT_GAP_DAYS + 1 }, (_, i) => from + i).find(isNextStart)
+  const { year, month } = fromDayNumber(from)
+  const dayOfMonth = event.day === "last" ? 31 : (event.day ?? 1)
+  return Array.from({ length: LONGEST_REPEAT_GAP_MONTHS + 1 }, (_, i) => {
+    const candidate = { year: year + Math.floor((month - 1 + i) / 12), month: ((month - 1 + i) % 12) + 1 }
+    return toDayNumber({ ...candidate, day: Math.min(dayOfMonth, daysInMonth(candidate.year, candidate.month)) })
+  }).find(isNextStart)
+}
+
 function unfinishedOccurrences(event: ReminderEvent, today: number): EventDate[] {
   const todayText = formatDate(today)
   return startDays(event, today)
@@ -770,7 +788,10 @@ export interface UpcomingEvent {
 
 export function upcomingEvents(config: ReminderConfig, now: LocalNow): UpcomingEvent[] {
   return eventsAndNotices(config)
-    .map((e) => ({ name: e.name, time: e.time, dates: unfinishedOccurrences(e, now.day) }))
+    .map((e) => {
+      const next = firstStartAfterWindow(e, now.day)
+      return { name: e.name, time: e.time, dates: [...unfinishedOccurrences(e, now.day), ...(next === undefined ? [] : [occurrenceFrom(e, next)])] }
+    })
     .filter((e) => e.dates.length > 0)
 }
 
