@@ -186,10 +186,24 @@ export function usesStart(d: DraftRule): boolean {
   return Number(d.interval) > 1 || d.startSet
 }
 
+const keepFilledStart = (d: DraftRule, start: string): Partial<DraftRule> => (d.startFromEnd && start ? { startFromEnd: false } : {})
+
 export function startDatePatch(d: DraftRule, startDate: string): Partial<DraftRule> {
   const day = parseDate(startDate)
-  if (d.every !== "week" || day === null) return { startDate }
-  return { startDate, weekday: WEEKDAYS[(dayOfWeek(day) + 6) % 7] }
+  const patch = { startDate, ...keepFilledStart(d, startDate) }
+  if (d.every !== "week" || day === null) return patch
+  return { ...patch, weekday: WEEKDAYS[(dayOfWeek(day) + 6) % 7] }
+}
+
+export function startMonthPatch(d: DraftRule, startMonth: string): Partial<DraftRule> {
+  return { startMonth, ...keepFilledStart(d, startMonth) }
+}
+
+export function hasEndPatch(d: DraftRule, hasEnd: boolean): Partial<DraftRule> {
+  if (hasEnd) return { hasEnd, ...(d.startSet ? {} : { startSet: true, startFromEnd: true }) }
+  const addedByEnd = d.startFromEnd !== undefined
+  const emptyStart = d.every !== "month" && !d.startDate
+  return { hasEnd, ...(d.startFromEnd || (addedByEnd && emptyStart) ? { startSet: false, startFromEnd: false } : {}) }
 }
 
 const wholeNumber = (text: string): number => (/^\d+$/.test(text) ? Number(text) : Number.NaN)

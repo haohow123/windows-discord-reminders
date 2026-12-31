@@ -32,7 +32,9 @@ import {
   remindErrors,
   roleError,
   saveDraft,
+  hasEndPatch,
   startDatePatch,
+  startMonthPatch,
   toConfig,
   toEvent,
   toItem,
@@ -447,6 +449,35 @@ describe("改開始日時帶出星期幾", () => {
     expect(startDatePatch(blankItem(now, { every: "month" }), "2026-12-06")).toEqual({ startDate: "2026-12-06" })
     expect(startDatePatch(blankItem(now, { every: "week" }), "")).toEqual({ startDate: "" })
     expect(startDatePatch(blankItem(now, { every: "week" }), "2026-02-30")).toEqual({ startDate: "2026-02-30" })
+  })
+})
+
+describe("改過「有結束日」自動加上的開始日", () => {
+  const added = { hasEnd: true, startSet: true, startFromEnd: true }
+  it("改了日期或月份就算使用者填的，取消「有結束日」不再拿掉", () => {
+    const day = blankItem(now, { every: "day", ...added })
+    const week = blankItem(now, { every: "week", ...added })
+    const month = blankItem(now, { every: "month", ...added })
+    expect(startDatePatch(day, "2027-01-10")).toEqual({ startDate: "2027-01-10", startFromEnd: false })
+    expect(startDatePatch(week, "2027-01-10")).toEqual({ startDate: "2027-01-10", weekday: "sun", startFromEnd: false })
+    expect(startMonthPatch(month, "2027-01")).toEqual({ startMonth: "2027-01", startFromEnd: false })
+  })
+  it("只清空日期不算填過，取消「有結束日」時仍會一起拿掉", () => {
+    expect(startDatePatch(blankItem(now, { every: "day", ...added }), "")).toEqual({ startDate: "" })
+  })
+  it("取消「有結束日」：沒改過或清空的自動開始日拿掉，改過的和匯入的留著", () => {
+    const off = (overrides: Partial<DraftItem>) => hasEndPatch(blankItem(now, { every: "day", ...added, ...overrides }), false)
+    const removed = { hasEnd: false, startSet: false, startFromEnd: false }
+    const kept = { hasEnd: false }
+    expect(off({})).toEqual(removed)
+    expect(off({ startFromEnd: false, startDate: "" })).toEqual(removed)
+    expect(off({ startFromEnd: false, startDate: "2027-01-10" })).toEqual(kept)
+    expect(off({ every: "month", startFromEnd: false, startDate: "", startMonth: "2027-01" })).toEqual(kept)
+    expect(off({ startFromEnd: undefined, startDate: "" })).toEqual(kept)
+  })
+  it("開始日不是自動加上的，就不多存 startFromEnd", () => {
+    expect(startDatePatch(blankItem(now, { every: "day", startSet: true }), "2027-01-10")).toEqual({ startDate: "2027-01-10" })
+    expect(startMonthPatch(blankItem(now, { every: "month", startSet: true }), "2027-01")).toEqual({ startMonth: "2027-01" })
   })
 })
 

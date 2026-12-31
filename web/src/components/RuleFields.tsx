@@ -3,7 +3,7 @@ import { cn } from "cn"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { EVERY_LABEL, WEEKDAY_LABEL, startDatePatch, usesStart, type DraftRule, type FieldErrors } from "@/lib/model"
+import { EVERY_LABEL, WEEKDAY_LABEL, hasEndPatch, startDatePatch, startMonthPatch, usesStart, type DraftRule, type FieldErrors } from "@/lib/model"
 import { WEEKDAYS, fromDayNumber, parseMonth, type LocalNow } from "@/lib/reminders"
 
 const EVERY_ITEMS = (["day", "week", "month"] as const).map((value) => ({ value, label: EVERY_LABEL[value] }))
@@ -130,7 +130,7 @@ export function RuleFields({ rule, now, errors, errorsId, onChange, time, childr
                 label="開始的月份"
                 value={rule.startMonth}
                 items={monthItems(now, rule.startMonth)}
-                onChange={(v) => onChange({ startMonth: v })}
+                onChange={(v) => onChange(startMonthPatch(rule, v))}
                 className="h-9 text-sm data-[size=default]:h-9 md:text-sm"
               />
             ) : (
@@ -153,16 +153,7 @@ export function RuleFields({ rule, now, errors, errorsId, onChange, time, childr
 
         <div className="flex flex-wrap items-center gap-2">
           <label className="flex items-center gap-2">
-            <Checkbox
-              checked={rule.hasEnd}
-              onCheckedChange={(checked) =>
-                onChange(
-                  checked
-                    ? { hasEnd: true, ...(rule.startSet ? {} : { startSet: true, startFromEnd: true }) }
-                    : { hasEnd: false, ...(rule.startFromEnd ? { startSet: false, startFromEnd: false } : {}) },
-                )
-              }
-            />
+            <Checkbox checked={rule.hasEnd} onCheckedChange={(checked) => onChange(hasEndPatch(rule, checked))} />
             有結束日
           </label>
           {rule.hasEnd ? (

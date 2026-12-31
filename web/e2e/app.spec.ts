@@ -1554,6 +1554,96 @@ test("沒選的那一種留著錯的值：不標錯，照樣能下載；換回�
   await expect(eventEditor(page).getByRole("alert")).toContainText("結束日不能早於開始日。")
 })
 
+for (const kind of ["待辦", "固定重複的活動"] as const) {
+  for (const unit of ["天", "個月"] as const) {
+    test(`${kind}每 1 ${unit}：改過自動加上的開始日，取消「有結束日」後還在，重新整理後也是`, async ({ page }) => {
+      const isTask = kind === "待辦"
+      const isMonth = unit === "個月"
+      const section = isTask ? editor(page) : eventEditor(page)
+      const end = section.getByRole("checkbox", { name: "有結束日" })
+      const endDate = section.getByLabel("結束的日期")
+      const start = isMonth ? section.getByRole("combobox", { name: "開始的月份" }) : section.getByLabel("開始的日期")
+      const expectStart = () => (isMonth ? expect(start).toContainText("2027 年 1 月") : expect(start).toHaveValue("2027-01-10"))
+      const exported = async () => {
+        const json = await downloadedJson(page)
+        return (isTask ? json.items : json.events)[0]
+      }
+      const rule = isMonth ? { every: "month", interval: 1, day: 1, start: "2027-01" } : { every: "day", interval: 1, start: "2027-01-10" }
+      const saved = isTask ? { name: "測試", ...rule } : { name: "測試", time: "00:00", ...rule }
+
+      await importConfig(page, "empty.json", { items: [] })
+      if (isTask) {
+        await list(page).getByRole("button", { name: "新增待辦" }).click()
+      } else {
+        await addEvent(page)
+        await chooseKind(page, "固定重複")
+      }
+      await section.getByRole("textbox", { name: isTask ? "待辦名稱" : "活動名稱" }).fill("測試")
+      await section.getByRole("combobox", { name: "單位" }).click()
+      await page.getByRole("option", { name: unit, exact: true }).click()
+
+      await end.click()
+      if (isMonth) {
+        await start.click()
+        await page.getByRole("option", { name: "2027 年 1 月", exact: true }).click()
+      } else {
+        await start.fill("2027-01-10")
+      }
+      await endDate.fill("2027-02-20")
+      await end.click()
+      await expect(endDate).toHaveCount(0)
+      await expectStart()
+      expect(await exported()).toEqual(saved)
+
+      await page.reload()
+      await open(page, /測試/)
+      await expectStart()
+      await expect(end).not.toBeChecked()
+      expect(await exported()).toEqual(saved)
+
+      await end.click()
+      await expectStart()
+      await expect(endDate).toHaveValue("2027-02-20")
+      await page.reload()
+      await open(page, /測試/)
+      await expectStart()
+      await expect(endDate).toHaveValue("2027-02-20")
+      expect(await exported()).toEqual({ ...saved, end: "2027-02-20" })
+    })
+  }
+}
+
+for (const kind of ["待辦", "固定重複的活動"] as const) {
+  test(`${kind}：改過自動加上的開始日又清空，取消「有結束日」會拿掉空的開始日，照樣能下載`, async ({ page }) => {
+    const isTask = kind === "待辦"
+    const section = isTask ? editor(page) : eventEditor(page)
+    const end = section.getByRole("checkbox", { name: "有結束日" })
+    const start = section.getByLabel("開始的日期")
+    const rule = { every: "day", interval: 1 }
+
+    await importConfig(page, "empty.json", { items: [] })
+    if (isTask) {
+      await list(page).getByRole("button", { name: "新增待辦" }).click()
+    } else {
+      await addEvent(page)
+      await chooseKind(page, "固定重複")
+    }
+    await section.getByRole("textbox", { name: isTask ? "待辦名稱" : "活動名稱" }).fill("測試")
+    await section.getByRole("combobox", { name: "單位" }).click()
+    await page.getByRole("option", { name: "天", exact: true }).click()
+
+    await end.click()
+    await start.fill("2027-01-10")
+    await start.fill("")
+    await expect(section.getByRole("alert")).toContainText("請選開始的日期")
+    await end.click()
+    await expect(start).toHaveCount(0)
+    await expect(section.getByRole("alert")).toHaveCount(0)
+    const json = await downloadedJson(page)
+    expect((isTask ? json.items : json.events)[0]).toEqual(isTask ? { name: "測試", ...rule } : { name: "測試", time: "00:00", ...rule })
+  })
+}
+
 const fillPeriod = async (page: Page, start: string, end: string, note: string) => {
   await eventEditor(page).getByLabel("開始的日期").fill(start)
   await eventEditor(page).getByLabel("結束的日期").fill(end)
