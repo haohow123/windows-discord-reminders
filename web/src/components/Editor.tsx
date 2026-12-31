@@ -46,10 +46,10 @@ export function ItemEditor({ draft, item, now, onChange, onDelete, onDuplicate, 
       <RuleFields rule={item} now={now} errors={errors} errorsId={errorsId} onChange={onChange}>
         <div className="flex flex-wrap items-center gap-2">
           <label className="flex items-center gap-2">
-            <Checkbox checked={item.time !== ""} onCheckedChange={(checked) => onChange({ time: checked ? "18:00" : "" })} />
+            <Checkbox checked={item.hasTime} onCheckedChange={(hasTime) => onChange({ hasTime })} />
             幾點後才能做
           </label>
-          {item.time !== "" ? (
+          {item.hasTime ? (
             <>
               <TimeSelect label="幾點後" value={item.time} onChange={(time) => onChange({ time })} />
               <span>後（投票裡會寫「{item.time} 後」）</span>

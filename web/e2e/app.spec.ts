@@ -48,11 +48,13 @@ test.beforeEach(async ({ page }) => {
       value: { writeText: async (t: string) => void (text = t), readText: async () => text },
     })
   })
+  const seed = fromConfig(fixture, localNow(testNow), { kind: "preset" })
+  const items = seed.items.map(({ hasTime, ...i }) => ({ ...i, time: hasTime ? i.time : "" }))
   await page.addInitScript(
     ({ key, draft }) => {
       if (!localStorage.getItem(key)) localStorage.setItem(key, draft)
     },
-    { key: STORAGE_KEY, draft: JSON.stringify(fromConfig(fixture, localNow(testNow), { kind: "preset" })) },
+    { key: STORAGE_KEY, draft: JSON.stringify({ ...seed, items }) },
   )
   await page.goto("./")
 })
@@ -2049,6 +2051,26 @@ test("幾點後才能做：勾了才出現時間（預設 18:00），名稱字�
   await after.click()
   await expect(editor(page).getByRole("combobox", { name: /^幾點後/ })).toHaveCount(0)
   await expect(name).toHaveAccessibleDescription("字數 47 / 50")
+})
+
+test("幾點後才能做：取消再勾回來還是原本填的時間，重新整理和下載也一樣；沒勾時不寫 time", async ({ page }) => {
+  await list(page).getByRole("button", { name: "新增待辦" }).click()
+  const after = editor(page).getByRole("checkbox", { name: "幾點後才能做" })
+  const shown = editor(page).getByText("投票裡會寫「21:30 後」")
+  const downloadedItem = async () => (await downloadedJson(page)).items.find((i: Named) => i.name === "新待辦")
+
+  await after.click()
+  await setTime(editor(page), "幾點後", "21:30")
+  await after.click()
+  await expect(editor(page).getByRole("combobox", { name: /^幾點後/ })).toHaveCount(0)
+  expect(await downloadedItem()).toEqual({ name: "新待辦", every: "day", interval: 1 })
+
+  await after.click()
+  await expect(shown).toBeVisible()
+  await page.reload()
+  await open(page, /新待辦/)
+  await expect(shown).toBeVisible()
+  expect(await downloadedItem()).toEqual({ name: "新待辦", every: "day", interval: 1, time: "21:30" })
 })
 
 const remindGroup = (page: Page) => list(page).getByRole("group", { name: "再提醒時段（選填）" })

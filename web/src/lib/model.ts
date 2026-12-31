@@ -50,10 +50,11 @@ export interface DraftItem extends DraftRule {
   id: string
   name: string
   kind: "task"
+  hasTime: boolean
   time: string
 }
 
-type StoredItem = Omit<DraftItem, "kind"> & { kind?: "task" | "notice" }
+type StoredItem = Omit<DraftItem, "kind" | "hasTime"> & { kind?: "task" | "notice"; lastTime?: unknown }
 
 export interface DraftEventDate {
   id: string
@@ -147,8 +148,10 @@ function blankRule(now: LocalNow): DraftRule {
   }
 }
 
+const DEFAULT_TASK_TIME = "18:00"
+
 export function blankItem(now: LocalNow, overrides: Partial<DraftItem> = {}): DraftItem {
-  return { id: newId(), name: "", kind: "task", time: "", ...blankRule(now), ...overrides }
+  return { id: newId(), name: "", kind: "task", hasTime: false, time: DEFAULT_TASK_TIME, ...blankRule(now), ...overrides }
 }
 
 const NO_DURATION = { lasts: false, days: "3", hasUntil: false, until: "23:59" }
@@ -207,7 +210,7 @@ export function toItem(d: DraftItem): ReminderItem {
   return {
     name: trimName(d.name),
     ...rule,
-    ...(d.time ? { time: d.time } : {}),
+    ...(d.hasTime ? { time: d.time } : {}),
     ...(start === undefined ? {} : { start }),
     ...(end === undefined ? {} : { end }),
   }
@@ -347,7 +350,10 @@ export function fromConfig(config: ReminderConfig, now: LocalNow, source: DraftS
     ),
     items: config.items
       .filter((i) => i.kind === undefined)
-      .map((i) => ({ id: newId(), name: i.name, kind: "task", time: taskAfter(i) ?? "", ...fromRule(i, now) })),
+      .map((i) => {
+        const after = taskAfter(i)
+        return { id: newId(), name: i.name, kind: "task", hasTime: after !== undefined, time: after ?? DEFAULT_TASK_TIME, ...fromRule(i, now) }
+      }),
   }
 }
 
@@ -401,7 +407,7 @@ export function fieldErrors(d: DraftItem, siblings: DraftItem[]): FieldErrors {
   else if (trimName(d.name).length > nameLimit(d)) e.name = `有時間的待辦，名稱不能超過 ${MAX_TIMED_TASK_NAME} 個字。`
   else if (siblings.some((s) => s.id !== d.id && trimName(s.name) === trimName(d.name))) e.name = "已經有這個名稱，換一個。"
 
-  if (d.time !== "" && !isTime(d.time)) e.time = "請選一個時間。"
+  if (d.hasTime && !isTime(d.time)) e.time = "請選一個時間。"
   return { ...e, ...ruleErrors(d) }
 }
 
@@ -617,6 +623,7 @@ export function describeEvent(e: DraftEvent): string {
 }
 
 const sectionRank = (d: DraftItem) => (d.every === "day" ? 0 : d.every === "week" ? 1 + WEEKDAYS.indexOf(d.weekday) : 8)
+const timeRank = (d: DraftItem) => (d.hasTime ? d.time : "")
 const monthDayRank = (d: DraftItem) => (d.every !== "month" ? 0 : d.day === "last" ? 32 : d.day)
 
 export type FrozenLayout = { id: string; label: string | null }[]
@@ -628,7 +635,10 @@ export function freezeLayout(items: DraftItem[], pinTopId?: string): FrozenLayou
     .map((item, order) => ({ item, order }))
     .toSorted(
       (a, b) =>
-        sectionRank(a.item) - sectionRank(b.item) || monthDayRank(a.item) - monthDayRank(b.item) || a.item.time.localeCompare(b.item.time) || a.order - b.order,
+        sectionRank(a.item) - sectionRank(b.item) ||
+        monthDayRank(a.item) - monthDayRank(b.item) ||
+        timeRank(a.item).localeCompare(timeRank(b.item)) ||
+        a.order - b.order,
     )
     .map(({ item }) => ({ id: item.id, label: itemSection(item) as string | null }))
   return pinTopId !== undefined && items.some((i) => i.id === pinTopId) ? [{ id: pinTopId, label: null }, ...sorted] : sorted
@@ -862,7 +872,12 @@ function looksLikeDraft(v: unknown): v is StoredDraft {
   return new Set(ids).size === ids.length
 }
 
-const fromStoredItem = (i: StoredItem): DraftItem => ({ ...i, kind: "task", time: i.kind === undefined && i.time === "00:00" ? "" : i.time })
+function fromStoredItem({ lastTime, ...i }: StoredItem): DraftItem {
+  const time = i.kind === undefined && i.time === "00:00" ? "" : i.time
+  return { ...i, kind: "task", hasTime: time !== "", time: time || (isString(lastTime) && lastTime) || DEFAULT_TASK_TIME }
+}
+
+const toStoredItem = ({ hasTime, time, ...i }: DraftItem): StoredItem => ({ ...i, time: hasTime ? time : "", lastTime: time })
 
 export function loadStored(now = localNow()): { draft: Draft; converted: number } | null {
   try {
@@ -894,7 +909,7 @@ export function canStore(): boolean {
 
 export function saveDraft(draft: Draft): boolean {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(draft))
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...draft, items: draft.items.map(toStoredItem) }))
     return true
   } catch {
     return false
