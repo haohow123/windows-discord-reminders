@@ -671,13 +671,15 @@ function Read-PollState {
     try { $state = [IO.File]::ReadAllText($Path) | ConvertFrom-Json } catch { return $null }
     if ($state -isnot [System.Management.Automation.PSCustomObject]) { return $null }
     if ($state.date -isnot [string] -or $state.date -cne $Date.ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)) { return $null }
-    return [pscustomobject]@{ Link = (Read-PollLink -Path $Path -Date $Date); Done = ($state.done -is [bool] -and $state.done) }
+    $sent = $null
+    if ($state.PSObject.Properties['sent']) { $sent = @(@($state.sent) | Where-Object { $_ -is [int] }) }
+    return [pscustomobject]@{ Link = (Read-PollLink -Path $Path -Date $Date); Sent = $sent }
 }
 function Write-PollState {
-    param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][datetime]$Date, [AllowNull()][AllowEmptyString()][string]$Link, [switch]$Done)
+    param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][datetime]$Date, [AllowNull()][AllowEmptyString()][string]$Link, [int[]]$Sent)
     $state = [ordered]@{ date = $Date.ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture) }
     if ($Link) { $state.link = $Link }
-    if ($Done) { $state.done = $true }
+    if ($PSBoundParameters.ContainsKey('Sent')) { $state.sent = @($Sent) }
     $json = $state | ConvertTo-Json -Compress
     $tmp = "$Path.tmp"
     try {

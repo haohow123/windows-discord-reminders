@@ -43,7 +43,7 @@ function Invoke-DiscordPost([string]$Url, [byte[]]$Body, [string]$LogText, [int]
     return [pscustomobject]@{ Failure = $failure; Response = $null }
 }
 
-function Save-PollLink([string]$Url, $Response, [string]$StatePath, [datetime]$Day) {
+function Get-PollLink([string]$Url, $Response) {
     $link = $null
     try {
         $message = ConvertFrom-DiscordResponse $Response
@@ -53,12 +53,14 @@ function Save-PollLink([string]$Url, $Response, [string]$StatePath, [datetime]$D
     } catch {
         Write-SafeLog "ERROR 投票連結沒有存下來，之後的再提醒不會附連結：$(Hide-Url $_.Exception.Message)"
     }
-    Save-PollState -StatePath $StatePath -Day $Day -Link $link
+    return $link
 }
 
-function Save-PollState([string]$StatePath, [datetime]$Day, [string]$Link, [switch]$Done) {
+function Save-PollState([string]$StatePath, [datetime]$Day, [string]$Link, [int[]]$Sent) {
+    $today = Get-Date
+    if ($Day.Date -ne $today.Date -and (Read-PollState -Path $StatePath -Date $today)) { return }
     try {
-        Write-PollState -Path $StatePath -Date $Day -Link $Link -Done:$Done
+        Write-PollState -Path $StatePath -Date $Day -Link $Link -Sent $Sent
     } catch {
         Write-SafeLog "ERROR 狀態檔寫不進去，同一天再跑 00:00 可能重複發：$(Hide-Url $_.Exception.Message)"
     }
@@ -150,11 +152,6 @@ try {
         $toastTitle = "$Time 提醒"
         $isMidnight = $Time -ceq '00:00'
         $statePath = Get-PollStatePath -LogPath $LogPath
-        $state = if ($isMidnight) { Read-PollState -Path $statePath -Date $day }
-        if ($state.Done) {
-            Write-SafeLog 'INFO 今天 00:00 的訊息已經發過，這次不重發'
-            exit 0
-        }
         if ($configError) {
             Write-SafeLog "ERROR 設定檔有錯，$Time 的提醒沒有發出：$configError"
             Exit-TimeFailed 'no_config'
@@ -172,9 +169,7 @@ try {
             if ($url) { $roles = @(Get-ConfigRoles -Config $config) }
             $messages = @(
                 if ($isMidnight -and $tasks.Count -gt 0) {
-                    if ($state) {
-                        Write-SafeLog 'INFO 今天的投票已經發過，這次不重發'
-                    } elseif ($url) {
+                    if ($url) {
                         $polls = @(New-PollMessages -Tasks $tasks -Date $day -Roles $roles)
                         for ($i = 0; $i -lt $polls.Count; $i++) {
                             [pscustomobject]@{ Title = $polls[$i].Title; Text = (Format-Numbered $polls[$i].Options); Roles = $polls[$i].Roles; Poll = $polls[$i]; SaveLink = ($i -eq 0) }
@@ -197,6 +192,17 @@ try {
                 }
             )
             if ($messages.Count -eq 0) { exit 0 }
+            if ($isMidnight) {
+                $state = Read-PollState -Path $statePath -Date $day
+                $pollLink = $state.Link
+                for ($i = 0; $i -lt $messages.Count; $i++) { $messages[$i] | Add-Member -NotePropertyName Index -NotePropertyValue $i }
+                $sent = @(if ($state -and $null -eq $state.Sent) { $messages | Where-Object { $_.Poll } | ForEach-Object { $_.Index } } elseif ($state) { $state.Sent })
+                $messages = @($messages | Where-Object { $sent -notcontains $_.Index })
+                if ($messages.Count -eq 0) {
+                    Write-SafeLog 'INFO 今天 00:00 的訊息已經發過，這次不重發'
+                    exit 0
+                }
+            }
         }
     } else {
         Write-SafeLog 'ERROR 需要 -Time HH:mm 或 -Test'
@@ -209,7 +215,7 @@ try {
         if ($url -and $m.Poll) {
             $post = Invoke-DiscordPost -Url ($url + '?wait=true') -Body (New-DiscordPollPayload -Title $m.Poll.Title -Options $m.Poll.Options -Roles $m.Roles) -LogText $logText -MaxAttempts $maxAttempts
             $messageFailure = $post.Failure
-            if (-not $messageFailure -and $m.SaveLink) { Save-PollLink -Url $url -Response $post.Response -StatePath $statePath -Day $day }
+            if (-not $messageFailure -and $m.SaveLink) { $pollLink = Get-PollLink -Url $url -Response $post.Response }
         } elseif ($url) {
             foreach ($part in @(Split-ReminderMessage -Message $m.Text -Limit 2000)) {
                 $messageFailure = (Invoke-DiscordPost -Url $url -Body (New-DiscordPayload -Content $part -Roles $m.Roles) -LogText $part -MaxAttempts $maxAttempts).Failure
@@ -218,11 +224,16 @@ try {
         } elseif (-not (Show-ReminderToasts -Title $(if ($m.Title) { $m.Title } else { $toastTitle }) -Message $m.Text)) {
             $messageFailure = [pscustomobject]@{ Reason = 'toast_failed'; Status = $null }
         }
-        if ($messageFailure) { $undelivered = $true; if (-not $failure) { $failure = $messageFailure } }
-        elseif (-not $broken) { Write-SafeLog ("OK $okLabel" + $logText.Replace("`n", ' | ')) }
+        if ($messageFailure) { if (-not $failure) { $failure = $messageFailure } }
+        elseif (-not $broken) {
+            Write-SafeLog ("OK $okLabel" + $logText.Replace("`n", ' | '))
+            if ($isMidnight) {
+                $sent += $m.Index
+                Save-PollState -StatePath $statePath -Day $day -Link $pollLink -Sent $sent
+            }
+        }
     }
     if ($Test) { Exit-Test $failure }
-    if ($isMidnight -and -not $undelivered -and -not $broken) { Save-PollState -StatePath $statePath -Day $day -Link (Read-PollLink -Path $statePath -Date $day) -Done }
     if ($failure.Reason -eq 'toast_failed') { exit 1 }
     if ($failure) { Exit-TimeFailed $failure.Reason }
     exit 0

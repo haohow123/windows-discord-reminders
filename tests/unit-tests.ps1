@@ -728,25 +728,32 @@ try {
         [IO.File]::WriteAllText($p, '{"date":"2026-12-17","link":"https://discord.com/channels/1/2/3"}', $utf8NoBom)
         Assert-Equal 'https://discord.com/channels/1/2/3' (Read-PollLink -Path $p -Date $day)
     }
-    Test-Case '狀態檔記著今天就算投票發過，done 要是 true 才算 00:00 發完' {
+    Test-Case '狀態檔記著今天發過的是第幾則；沒有 sent 欄位的舊狀態檔讀成 null' {
         $day = [datetime]'2026-12-17'
-        $p = Join-Path $tmp 'state-done.json'
+        $p = Join-Path $tmp 'state-sent.json'
         Assert-True ($null -eq (Read-PollState -Path (Join-Path $tmp 'no-state.json') -Date $day)) 'missing file'
-        foreach ($text in '', '{', '[]', '"x"', '{"done":true}', '{"date":20261217,"done":true}', '{"date":"2026-12-16","link":"https://discord.com/channels/1/2/3","done":true}') {
+        foreach ($text in '', '{', '[]', '"x"', '{"sent":[0]}', '{"date":20261217,"sent":[0]}', '{"date":"2026-12-16","link":"https://discord.com/channels/1/2/3","sent":[0]}') {
             [IO.File]::WriteAllText($p, $text, $utf8NoBom)
             Assert-True ($null -eq (Read-PollState -Path $p -Date $day)) "state <$text>"
         }
-        foreach ($text in '{"date":"2026-12-17"}', '{"date":"2026-12-17","done":"true"}', '{"date":"2026-12-17","done":1}', '{"date":"2026-12-17","link":"https://evil.example/x"}') {
+        foreach ($text in '{"date":"2026-12-17"}', '{"date":"2026-12-17","link":"https://evil.example/x"}') {
             [IO.File]::WriteAllText($p, $text, $utf8NoBom)
             $state = Read-PollState -Path $p -Date $day
-            Assert-Equal $false $state.Done
-            Assert-True ($null -eq $state.Link) "state <$text>"
+            Assert-True ($null -ne $state) "state <$text>"
+            Assert-True ($null -eq $state.Sent) "sent <$text>"
+            Assert-True ($null -eq $state.Link) "link <$text>"
         }
-        Write-PollState -Path $p -Date $day -Link '' -Done
-        Assert-Equal '{"date":"2026-12-17","done":true}' ([IO.File]::ReadAllText($p))
-        Assert-Equal $true (Read-PollState -Path $p -Date $day).Done
-        Write-PollState -Path $p -Date $day -Link 'https://discord.com/channels/1/2/3' -Done
-        Assert-Equal '{"date":"2026-12-17","link":"https://discord.com/channels/1/2/3","done":true}' ([IO.File]::ReadAllText($p))
+        [IO.File]::WriteAllText($p, '{"date":"2026-12-17","sent":[0,"1",2.5,null,3]}', $utf8NoBom)
+        Assert-Equal '0,3' ((Read-PollState -Path $p -Date $day).Sent -join ',')
+        [IO.File]::WriteAllText($p, '{"date":"2026-12-17","sent":[]}', $utf8NoBom)
+        $state = Read-PollState -Path $p -Date $day
+        Assert-True ($null -ne $state.Sent) 'empty sent read as missing'
+        Assert-Equal 0 $state.Sent.Count
+        Write-PollState -Path $p -Date $day -Link '' -Sent @(0)
+        Assert-Equal '{"date":"2026-12-17","sent":[0]}' ([IO.File]::ReadAllText($p))
+        Assert-Equal '0' ((Read-PollState -Path $p -Date $day).Sent -join ',')
+        Write-PollState -Path $p -Date $day -Link 'https://discord.com/channels/1/2/3' -Sent @(1, 0)
+        Assert-Equal '{"date":"2026-12-17","link":"https://discord.com/channels/1/2/3","sent":[1,0]}' ([IO.File]::ReadAllText($p))
         Assert-Equal 'https://discord.com/channels/1/2/3' (Read-PollState -Path $p -Date $day).Link
         Write-PollState -Path $p -Date $day -Link $null
         Assert-Equal '{"date":"2026-12-17"}' ([IO.File]::ReadAllText($p))
