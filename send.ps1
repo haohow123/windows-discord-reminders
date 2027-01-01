@@ -44,14 +44,23 @@ function Invoke-DiscordPost([string]$Url, [byte[]]$Body, [string]$LogText, [int]
 }
 
 function Save-PollLink([string]$Url, $Response, [string]$StatePath, [datetime]$Day) {
+    $link = $null
     try {
         $message = ConvertFrom-DiscordResponse $Response
         $hook = ConvertFrom-DiscordResponse (Invoke-DiscordRequest @{ Uri = $Url; Method = 'Get' })
         $link = Format-PollLink -GuildId $hook.guild_id -ChannelId $message.channel_id -MessageId $message.id
         if (-not $link) { throw 'Discord 的回應裡沒有組連結需要的 ID' }
-        Write-PollState -Path $StatePath -Date $Day -Link $link
     } catch {
         Write-SafeLog "ERROR 投票連結沒有存下來，之後的再提醒不會附連結：$(Hide-Url $_.Exception.Message)"
+    }
+    Save-PollState -StatePath $StatePath -Day $Day -Link $link
+}
+
+function Save-PollState([string]$StatePath, [datetime]$Day, [string]$Link, [switch]$Done) {
+    try {
+        Write-PollState -Path $StatePath -Date $Day -Link $Link -Done:$Done
+    } catch {
+        Write-SafeLog "ERROR 狀態檔寫不進去，同一天再跑 00:00 可能重複發：$(Hide-Url $_.Exception.Message)"
     }
 }
 
@@ -139,6 +148,13 @@ try {
         }
         $okLabel = "$Time "
         $toastTitle = "$Time 提醒"
+        $isMidnight = $Time -ceq '00:00'
+        $statePath = Get-PollStatePath -LogPath $LogPath
+        $state = if ($isMidnight) { Read-PollState -Path $statePath -Date $day }
+        if ($state.Done) {
+            Write-SafeLog 'INFO 今天 00:00 的訊息已經發過，這次不重發'
+            exit 0
+        }
         if ($configError) {
             Write-SafeLog "ERROR 設定檔有錯，$Time 的提醒沒有發出：$configError"
             Exit-TimeFailed 'no_config'
@@ -153,11 +169,10 @@ try {
         if (-not $broken) {
             $tasks = @(Get-DueTasks -Config $config -Date $day)
             $options = @($tasks | ForEach-Object { Format-PollOption -Task $_ })
-            $statePath = Get-PollStatePath -LogPath $LogPath
             if ($url) { $roles = @(Get-ConfigRoles -Config $config) }
             $messages = @(
-                if ($Time -ceq '00:00' -and $tasks.Count -gt 0) {
-                    if (Read-PollLink -Path $statePath -Date $day) {
+                if ($isMidnight -and $tasks.Count -gt 0) {
+                    if ($state) {
                         Write-SafeLog 'INFO 今天的投票已經發過，這次不重發'
                     } elseif ($url) {
                         $polls = @(New-PollMessages -Tasks $tasks -Date $day -Roles $roles)
@@ -203,10 +218,11 @@ try {
         } elseif (-not (Show-ReminderToasts -Title $(if ($m.Title) { $m.Title } else { $toastTitle }) -Message $m.Text)) {
             $messageFailure = [pscustomobject]@{ Reason = 'toast_failed'; Status = $null }
         }
-        if ($messageFailure) { if (-not $failure) { $failure = $messageFailure } }
+        if ($messageFailure) { $undelivered = $true; if (-not $failure) { $failure = $messageFailure } }
         elseif (-not $broken) { Write-SafeLog ("OK $okLabel" + $logText.Replace("`n", ' | ')) }
     }
     if ($Test) { Exit-Test $failure }
+    if ($isMidnight -and -not $undelivered -and -not $broken) { Save-PollState -StatePath $statePath -Day $day -Link (Read-PollLink -Path $statePath -Date $day) -Done }
     if ($failure.Reason -eq 'toast_failed') { exit 1 }
     if ($failure) { Exit-TimeFailed $failure.Reason }
     exit 0
