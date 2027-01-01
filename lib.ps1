@@ -666,9 +666,21 @@ function Read-PollLink {
     return $state.link
 }
 
+function Read-PollState {
+    param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][datetime]$Date)
+    try { $state = [IO.File]::ReadAllText($Path) | ConvertFrom-Json } catch { return $null }
+    if ($state -isnot [System.Management.Automation.PSCustomObject]) { return $null }
+    if ($state.date -isnot [string] -or $state.date -cne $Date.ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)) { return $null }
+    $sent = $null
+    if ($state.PSObject.Properties['sent']) { $sent = @(@($state.sent) | Where-Object { $_ -is [int] }) }
+    return [pscustomobject]@{ Link = (Read-PollLink -Path $Path -Date $Date); Sent = $sent }
+}
 function Write-PollState {
-    param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][datetime]$Date, [Parameter(Mandatory)][string]$Link)
-    $json = [ordered]@{ date = $Date.ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture); link = $Link } | ConvertTo-Json -Compress
+    param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][datetime]$Date, [AllowNull()][AllowEmptyString()][string]$Link, [int[]]$Sent)
+    $state = [ordered]@{ date = $Date.ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture) }
+    if ($Link) { $state.link = $Link }
+    if ($PSBoundParameters.ContainsKey('Sent')) { $state.sent = @($Sent) }
+    $json = $state | ConvertTo-Json -Compress
     $tmp = "$Path.tmp"
     try {
         [IO.File]::WriteAllText($tmp, $json, (New-Object System.Text.UTF8Encoding $false))
@@ -835,7 +847,15 @@ function New-ReminderTaskXml {
     )
     $start = "2000-01-01T${Time}:00"
     $schedule = '<ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay>'
-    $catchUp = if ($Time -ceq '00:00') { 'true' } else { 'false' }
+    $isMidnight = $Time -ceq '00:00'
+    $catchUp = if ($isMidnight) { 'true' } else { 'false' }
+    $triggers = @($start; if ($isMidnight) { '2000-01-01T00:05:00' }) | ForEach-Object {
+        "<CalendarTrigger>
+      <StartBoundary>$_</StartBoundary>
+      <Enabled>true</Enabled>
+      $schedule
+    </CalendarTrigger>"
+    }
 
     $cmdArgs = "--headless powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$SendScript`" -Time `"$Time`""
     if ($ConfigPath) { $cmdArgs += " -ConfigPath `"$ConfigPath`"" }
@@ -847,11 +867,7 @@ function New-ReminderTaskXml {
 <?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.3" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <Triggers>
-    <CalendarTrigger>
-      <StartBoundary>$start</StartBoundary>
-      <Enabled>true</Enabled>
-      $schedule
-    </CalendarTrigger>
+    $($triggers -join "`r`n    ")
   </Triggers>
   <Principals>
     <Principal id="Author">

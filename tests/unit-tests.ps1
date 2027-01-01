@@ -478,6 +478,16 @@ try {
         $x1 = [xml](New-ReminderTaskXml -Time '20:00' -SendScript 'C:\r\send.ps1' -UserId 'PC\me')
         Assert-Equal 'false' $x1.SelectSingleNode('//t:StartWhenAvailable', $ns0).InnerText
     }
+    Test-Case '只有 00:00 的排程多一個 00:05 的備援觸發，執行的參數還是 00:00' {
+        $x0 = [xml](New-ReminderTaskXml -Time '00:00' -SendScript 'C:\r\send.ps1' -UserId 'PC\me')
+        $ns0 = Get-XmlNs $x0
+        Assert-Equal '2000-01-01T00:00:00,2000-01-01T00:05:00' (@($x0.SelectNodes('//t:CalendarTrigger/t:StartBoundary', $ns0) | ForEach-Object { $_.InnerText }) -join ',')
+        Assert-Equal 2 $x0.SelectNodes('//t:CalendarTrigger/t:ScheduleByDay/t:DaysInterval', $ns0).Count
+        Assert-Match '-Time "00:00"' $x0.SelectSingleNode('//t:Arguments', $ns0).InnerText
+        Assert-Equal 'IgnoreNew' $x0.SelectSingleNode('//t:MultipleInstancesPolicy', $ns0).InnerText
+        $x1 = [xml](New-ReminderTaskXml -Time '00:05' -SendScript 'C:\r\send.ps1' -UserId 'PC\me')
+        Assert-Equal '2000-01-01T00:05:00' (@($x1.SelectNodes('//t:CalendarTrigger/t:StartBoundary', $ns0) | ForEach-Object { $_.InnerText }) -join ',')
+    }
     Test-Case 'daily wake xml' {
         $raw = New-ReminderTaskXml -Time '20:00' -SendScript 'C:\r\send.ps1' -UserId 'PC\me'
         $x = [xml]$raw
@@ -718,6 +728,36 @@ try {
         [IO.File]::WriteAllText($p, '{"date":"2026-12-17","link":"https://discord.com/channels/1/2/3"}', $utf8NoBom)
         Assert-Equal 'https://discord.com/channels/1/2/3' (Read-PollLink -Path $p -Date $day)
     }
+    Test-Case '狀態檔記著今天發過的是第幾則；沒有 sent 欄位的舊狀態檔讀成 null' {
+        $day = [datetime]'2026-12-17'
+        $p = Join-Path $tmp 'state-sent.json'
+        Assert-True ($null -eq (Read-PollState -Path (Join-Path $tmp 'no-state.json') -Date $day)) 'missing file'
+        foreach ($text in '', '{', '[]', '"x"', '{"sent":[0]}', '{"date":20261217,"sent":[0]}', '{"date":"2026-12-16","link":"https://discord.com/channels/1/2/3","sent":[0]}') {
+            [IO.File]::WriteAllText($p, $text, $utf8NoBom)
+            Assert-True ($null -eq (Read-PollState -Path $p -Date $day)) "state <$text>"
+        }
+        foreach ($text in '{"date":"2026-12-17"}', '{"date":"2026-12-17","link":"https://evil.example/x"}') {
+            [IO.File]::WriteAllText($p, $text, $utf8NoBom)
+            $state = Read-PollState -Path $p -Date $day
+            Assert-True ($null -ne $state) "state <$text>"
+            Assert-True ($null -eq $state.Sent) "sent <$text>"
+            Assert-True ($null -eq $state.Link) "link <$text>"
+        }
+        [IO.File]::WriteAllText($p, '{"date":"2026-12-17","sent":[0,"1",2.5,null,3]}', $utf8NoBom)
+        Assert-Equal '0,3' ((Read-PollState -Path $p -Date $day).Sent -join ',')
+        [IO.File]::WriteAllText($p, '{"date":"2026-12-17","sent":[]}', $utf8NoBom)
+        $state = Read-PollState -Path $p -Date $day
+        Assert-True ($null -ne $state.Sent) 'empty sent read as missing'
+        Assert-Equal 0 $state.Sent.Count
+        Write-PollState -Path $p -Date $day -Link '' -Sent @(0)
+        Assert-Equal '{"date":"2026-12-17","sent":[0]}' ([IO.File]::ReadAllText($p))
+        Assert-Equal '0' ((Read-PollState -Path $p -Date $day).Sent -join ',')
+        Write-PollState -Path $p -Date $day -Link 'https://discord.com/channels/1/2/3' -Sent @(1, 0)
+        Assert-Equal '{"date":"2026-12-17","link":"https://discord.com/channels/1/2/3","sent":[1,0]}' ([IO.File]::ReadAllText($p))
+        Assert-Equal 'https://discord.com/channels/1/2/3' (Read-PollState -Path $p -Date $day).Link
+        Write-PollState -Path $p -Date $day -Link $null
+        Assert-Equal '{"date":"2026-12-17"}' ([IO.File]::ReadAllText($p))
+    }
     Test-Case '狀態檔寫入後讀得回來，只有日期和連結' {
         $day = [datetime]'2026-12-17'
         $p = Join-Path $tmp 'state-write.json'
@@ -746,6 +786,7 @@ try {
         }
         $toasts = Join-Path $ScriptDir 'toasts.log'
         Remove-Item -LiteralPath $toasts -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath (Join-Path $tmp 'reminders.state.json') -ErrorAction SilentlyContinue
         $saved = [Console]::OutputEncoding
         [Console]::OutputEncoding = $utf8NoBom
         $started = Get-Date

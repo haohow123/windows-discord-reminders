@@ -267,6 +267,8 @@ try {
         Assert-Equal '00-00,18-00,20-00,23-00' (Get-TaskNames)
         foreach ($t in Get-TestTasks) {
             Assert-Equal ($t.TaskName -eq '00-00') ([bool]$t.Settings.StartWhenAvailable)
+            $starts = @($t.Triggers | ForEach-Object { ([datetime]$_.StartBoundary).ToString('HH:mm', [Globalization.CultureInfo]::InvariantCulture) }) -join ','
+            Assert-Equal $(if ($t.TaskName -eq '00-00') { '00:00,00:05' } else { $t.TaskName.Replace('-', ':') }) $starts
         }
     }
 
@@ -562,12 +564,12 @@ try {
             Assert-Equal '3/31（三）今日待辦（2/2）' $second.poll.question.text
             Assert-Equal 't11,t12,t13' (@($second.poll.answers | ForEach-Object { $_.poll_media.text }) -join ',')
             Assert-Equal "<@&123456789012345678>`nn0`n3/31" ($req[3].body | ConvertFrom-Json).content
-            Assert-Equal '{"date":"2027-03-31","link":"https://discord.com/channels/100/200/300"}' $r.State
+            Assert-Equal '{"date":"2027-03-31","link":"https://discord.com/channels/100/200/300","sent":[0,1,2]}' $r.State
 
             $r = Invoke-TimedSend $dir $config '00:00' '2027-03-31'
             Assert-Equal 0 $r.Code
-            Assert-Equal 'POST /hook' (Get-RequestLines (Get-FakeRequests $server))
-            Assert-Match 'INFO 今天的投票已經發過' $r.Log
+            Assert-Equal 0 @(Get-FakeRequests $server).Count
+            Assert-Match 'INFO 今天 00:00 的訊息已經發過' $r.Log
 
             $r = Invoke-TimedSend $dir $config '20:00' '2027-03-31'
             Assert-Equal 0 $r.Code
@@ -600,7 +602,123 @@ try {
         }
     }
 
-    Test-Case '讀不到 guild 時投票仍算發出，不寫狀態檔，再提醒不附連結' {
+    Test-Case '投票發了但後面的訊息沒發完時，同一天再跑只補沒發的' {
+        $server = Start-FakeDiscord
+        try {
+            $config = Get-PollConfig $server.Url
+            foreach ($state in '{"date":"2027-03-31","link":"https://discord.com/channels/100/200/300"}', '{"date":"2027-03-31"}') {
+                $dir = New-SendDir
+                [IO.File]::WriteAllText((Join-Path $dir 'reminders.state.json'), $state, $utf8NoBom)
+                $r = Invoke-TimedSend $dir $config '00:00' '2027-03-31'
+                Assert-Equal 0 $r.Code
+                $req = Get-FakeRequests $server
+                Assert-Equal 'POST /hook' (Get-RequestLines $req)
+                Assert-Equal "<@&123456789012345678>`nn0`n3/31" ($req[0].body | ConvertFrom-Json).content
+                Assert-Equal ($state.TrimEnd('}') + ',"sent":[0,1,2]}') $r.State
+            }
+            $link = 'https://discord.com/channels/100/200/300'
+            $dir = New-SendDir
+            [IO.File]::WriteAllText((Join-Path $dir 'reminders.state.json'), '{"date":"2027-03-31","link":"' + $link + '","sent":[0]}', $utf8NoBom)
+            $r = Invoke-TimedSend $dir $config '00:00' '2027-03-31'
+            Assert-Equal 0 $r.Code
+            $req = Get-FakeRequests $server
+            Assert-Equal 'POST /hook?wait=true,POST /hook' (Get-RequestLines $req)
+            Assert-Equal '3/31（三）今日待辦（2/2）' ($req[0].body | ConvertFrom-Json).poll.question.text
+            Assert-Equal ('{"date":"2027-03-31","link":"' + $link + '","sent":[0,1,2]}') $r.State
+
+            $dir = New-SendDir
+            [IO.File]::WriteAllText((Join-Path $dir 'reminders.state.json'), '{"date":"2027-03-31","sent":[1,2]}', $utf8NoBom)
+            $r = Invoke-TimedSend $dir $config '00:00' '2027-03-31'
+            Assert-Equal 0 $r.Code
+            $req = Get-FakeRequests $server
+            Assert-Equal 'POST /hook?wait=true,GET /hook' (Get-RequestLines $req)
+            Assert-Equal '3/31（三）今日待辦（1/2）' ($req[0].body | ConvertFrom-Json).poll.question.text
+            Assert-Match '"sent":\[1,2,0\]' $r.State
+            Assert-Match '"link":"https://discord.com/channels/100/200/\d+"' $r.State
+        } finally {
+            Stop-FakeDiscord $server
+        }
+    }
+
+    Test-Case '補發別天的 00:00 不會蓋掉今天的狀態' {
+        $server = Start-FakeDiscord
+        try {
+            $dir = New-SendDir
+            $today = (Get-Date).ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
+            $state = '{"date":"' + $today + '","link":"https://discord.com/channels/100/200/300","sent":[0]}'
+            [IO.File]::WriteAllText((Join-Path $dir 'reminders.state.json'), $state, $utf8NoBom)
+            $r = Invoke-TimedSend $dir ('{"webhook":"' + $server.Url + '","items":[{"name":"n0","kind":"notice","every":"day","time":"00:00"}]}') '00:00' '2027-03-31'
+            Assert-Equal 0 $r.Code
+            Assert-Equal 'POST /hook' (Get-RequestLines (Get-FakeRequests $server))
+            Assert-Equal $state $r.State
+        } finally {
+            Stop-FakeDiscord $server
+        }
+    }
+
+    Test-Case '狀態檔是昨天的時候，00:00 整個照發' {
+        $server = Start-FakeDiscord
+        try {
+            $dir = New-SendDir
+            [IO.File]::WriteAllText((Join-Path $dir 'reminders.state.json'), '{"date":"2027-03-30","link":"https://discord.com/channels/100/200/299","sent":[0,1,2]}', $utf8NoBom)
+            $r = Invoke-TimedSend $dir (Get-PollConfig $server.Url) '00:00' '2027-03-31'
+            Assert-Equal 0 $r.Code
+            Assert-Equal 'POST /hook?wait=true,GET /hook,POST /hook?wait=true,POST /hook' (Get-RequestLines (Get-FakeRequests $server))
+            Assert-Equal '{"date":"2027-03-31","link":"https://discord.com/channels/100/200/300","sent":[0,1,2]}' $r.State
+        } finally {
+            Stop-FakeDiscord $server
+        }
+    }
+
+    Test-Case '00:00 沒發成功時不記成發過，同一天再跑會再發' {
+        $server = Start-FakeDiscord
+        try {
+            $dir = New-SendDir
+            $items = '"items":[{"name":"n0","kind":"notice","every":"day","time":"00:00"}]}'
+            $r = Invoke-TimedSend $dir ('{"webhook":"http://127.0.0.1:9/",' + $items) '00:00' '2027-03-31'
+            Assert-Equal 1 $r.Code
+            Assert-True ($null -eq $r.State) "state written: $($r.State)"
+            $r = Invoke-TimedSend $dir ('{"webhook":"' + $server.Url + '",' + $items) '00:00' '2027-03-31'
+            Assert-Equal 0 $r.Code
+            Assert-Equal 'POST /hook' (Get-RequestLines (Get-FakeRequests $server))
+            Assert-Equal '{"date":"2027-03-31","sent":[0]}' $r.State
+        } finally {
+            Stop-FakeDiscord $server
+        }
+    }
+
+    Test-Case '沒有 webhook 時，同一天再跑 00:00 不會再跳一次通知' {
+        $dir = New-SendDir
+        $toastLog = Join-Path $scripts 'toasts.log'
+        if (Test-Path -LiteralPath $toastLog) { Remove-Item -LiteralPath $toastLog -Force }
+        $config = '{"items":[{"name":"t1","every":"day"},{"name":"n0","kind":"notice","every":"day","time":"00:00"}]}'
+        foreach ($run in 1, 2) {
+            $r = Invoke-TimedSend $dir $config '00:00' '2027-03-31'
+            Assert-Equal 0 $r.Code
+            Assert-Equal 2 @(Get-Content -LiteralPath $toastLog -Encoding UTF8).Count
+            Assert-Equal '{"date":"2027-03-31","sent":[0,1]}' $r.State
+        }
+        Remove-Item -LiteralPath $toastLog -Force
+    }
+
+    Test-Case '設定檔有錯時不記成發過，修好後同一天還能補發' {
+        $server = Start-FakeDiscord
+        try {
+            $dir = New-SendDir
+            $r = Invoke-TimedSend $dir ('{"webhook":"' + $server.Url + '","items":[{"name":"t1","every":"hourly"}]}') '00:00' '2027-03-31'
+            Assert-Equal 1 $r.Code
+            Assert-Equal 'POST /hook' (Get-RequestLines (Get-FakeRequests $server))
+            Assert-True ($null -eq $r.State) "state written: $($r.State)"
+            $r = Invoke-TimedSend $dir ('{"webhook":"' + $server.Url + '","items":[{"name":"n0","kind":"notice","every":"day","time":"00:00"}]}') '00:00' '2027-03-31'
+            Assert-Equal 0 $r.Code
+            Assert-Equal 'POST /hook' (Get-RequestLines (Get-FakeRequests $server))
+            Assert-Equal '{"date":"2027-03-31","sent":[0]}' $r.State
+        } finally {
+            Stop-FakeDiscord $server
+        }
+    }
+
+    Test-Case '讀不到 guild 時投票仍算發出，狀態檔只記日期，同一天再跑不重發，再提醒不附連結' {
         foreach ($get in @{ GetStatus = 500 }, @{ GetStatus = 302 }, @{ GetStatus = 307 }, @{ GetStatus = 308 }, @{ GetReply = '{"token":"secret-token",' }) {
             $server = Start-FakeDiscord @get
             try {
@@ -609,10 +727,14 @@ try {
                 $r = Invoke-TimedSend $dir $config '00:00' '2027-03-31'
                 Assert-Equal 0 $r.Code
                 Assert-Equal 'POST /hook?wait=true,GET /hook,POST /hook?wait=true,POST /hook' (Get-RequestLines (Get-FakeRequests $server))
-                Assert-True ($null -eq $r.State) "state written: $($r.State)"
+                Assert-Equal '{"date":"2027-03-31","sent":[0,1,2]}' $r.State
                 Assert-Match 'ERROR 投票連結沒有存下來' $r.Log
                 Assert-True (-not $r.Log.Contains('發送失敗')) "log: $($r.Log)"
                 Assert-True (-not $r.Log.Contains('secret-token')) "log: $($r.Log)"
+
+                $r = Invoke-TimedSend $dir $config '00:00' '2027-03-31'
+                Assert-Equal 0 $r.Code
+                Assert-Equal 0 @(Get-FakeRequests $server).Count
 
                 $r = Invoke-TimedSend $dir $config '20:00' '2027-03-31'
                 Assert-Equal 0 $r.Code
