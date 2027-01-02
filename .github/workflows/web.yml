@@ -35,6 +35,9 @@ jobs:
         run: powershell -NoProfile -ExecutionPolicy Bypass -File tests\unit-tests.ps1
       - name: PowerShell 整合測試（會在工作排程器建立再刪除 \windows-discord-reminders-test\）
         shell: powershell
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
         run: powershell -NoProfile -ExecutionPolicy Bypass -File tests\integration-tests.ps1
 
   go:
