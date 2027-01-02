@@ -542,6 +542,35 @@ try {
         Assert-Equal 0 $LASTEXITCODE
     }
 
+    Test-Case '快照刪不掉時，uninstall 回報失敗並說出是哪個檔案，不印出路徑' {
+        $failure = '錯誤：快照 reminders.installed.json 刪不掉，可能是其他程式開著它，或沒有權限。排程已經移除；關掉開著它的程式後，再執行一次 uninstall.ps1。'
+        $saved = [Console]::OutputEncoding
+        [Console]::OutputEncoding = $utf8NoBom
+        try {
+            Clear-TestFolder
+            Assert-Equal 0 (Invoke-Install -Config $three).Code
+            $fs = [IO.File]::Open($snapFile, 'Open', 'Read', 'Read')
+            try {
+                $out = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $uninstall -Json -TaskFolder $testFolder -SnapshotPath $snapFile 2>&1 | ForEach-Object { "$_" })
+                $withTasks = $LASTEXITCODE
+                $plain = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $uninstall -TaskFolder $testFolder -SnapshotPath $snapFile 2>&1 | ForEach-Object { "$_" })
+                $withoutTasks = $LASTEXITCODE
+            } finally { $fs.Dispose() }
+        } finally { [Console]::OutputEncoding = $saved }
+        Assert-Equal 1 $withTasks
+        Assert-Equal 1 $out.Count
+        $r = $out[0] | ConvertFrom-Json
+        Assert-Equal $false $r.ok
+        Assert-Equal $failure (@($r.errors) -join '|')
+        Assert-True (-not (Test-FolderExists)) 'folder still exists'
+        Assert-Equal 1 $withoutTasks
+        Assert-Equal $failure ($plain -join '|')
+        Assert-True (Test-Path -LiteralPath $snapFile) 'snapshot is gone although it was locked'
+        Clear-TestFolder
+        Assert-Equal 0 $LASTEXITCODE
+        Assert-True (-not (Test-Path -LiteralPath $snapFile)) 'snapshot still exists after the lock was released'
+    }
+
     Test-Case '00:00 發投票、記下第一則的連結，同一天再跑不重發；再提醒附上連結' {
         $server = Start-FakeDiscord
         try {
