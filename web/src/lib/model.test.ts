@@ -367,6 +367,12 @@ describe("預覽", () => {
       const withEvent = draftOf(tasksOnly.items, { remind: ["20:00"], events: [daily("活動", "18:00")] })
       expect(nextSend(withEvent, at("2026-12-17", "13:00"))).toEqual({ day: parseDate("2026-12-17")!, time: "18:00", label: "活動 1 個" })
     })
+    it("格式不對的再提醒時段不算進下次發送", () => {
+      const handEdited = { ...tasksOnly, remind: ["25:00", "8:00", "20:00"] }
+      expect(nextSend(handEdited, at("2026-12-17", "21:00"))).toEqual({ day: parseDate("2026-12-18")!, time: "00:00", label: "今日待辦 1 項" })
+      expect(previewConfig(handEdited).remind).toEqual(["20:00"])
+      expect(previewConfig({ ...tasksOnly, remind: ["25:00"] })).not.toHaveProperty("remind")
+    })
     it("沒有待辦的日子不再提醒；00:00 不算再提醒", () => {
       const saturdays = fromConfig({ items: [], events: [{ name: "活動", time: "21:00", every: "week", weekday: "sat" }] }, now)
       const eventOnly = { ...saturdays, remind: ["00:00", "20:00"] }
