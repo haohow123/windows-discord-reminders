@@ -62,7 +62,7 @@ import {
   type ReminderEvent,
 } from "./reminders"
 import { editorReducer } from "./editorState"
-import { activities } from "./upcoming"
+import { activities } from "./activities"
 
 const example = readFileSync(fileURLToPath(new URL("../../../reminders.example.json", import.meta.url)), "utf8")
 const at = (date: string, time: string) => ({ day: parseDate(date)!, time })
@@ -1067,7 +1067,7 @@ describe("照規則重複和有期間的活動", () => {
 
   it("近期提醒照規則和期間列出", () => {
     const that = at("2027-01-02", "12:00")
-    expect(activities(upcomingEvents(previewConfig(draftWith(rabbit, challengers)), that), that.day)).toMatchObject({
+    expect(activities(upcomingEvents(previewConfig(draftWith(rabbit, challengers)), that), formatDate(that.day))).toMatchObject({
       ongoing: [
         { left: "明天結束", name: "兔兔樂園", text: "到 1/03（日）20:30" },
         { left: "剩 94 天", name: "挑戰者S4", text: "到 4/06（二）", note: "挑戰者硬幣/幸運票券花完、階級獎勵領完" },

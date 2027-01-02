@@ -1,0 +1,18 @@
+{
+  "name": "@haohow123/windows-discord-reminders",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Rules that turn the events from install.ps1 -DryRun -Json into the rows of the upcoming-activities panel",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/haohow123/windows-discord-reminders.git"
+  },
+  "type": "module",
+  "exports": {
+    "./activities": "./web/src/lib/activities.ts"
+  },
+  "files": [
+    "web/src/lib/activities.ts"
+  ]
+}

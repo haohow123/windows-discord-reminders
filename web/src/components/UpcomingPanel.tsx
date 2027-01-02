@@ -3,18 +3,9 @@ import { CalendarClock } from "lucide-react"
 import { useId, useMemo, useState, type ReactNode } from "react"
 import { Button } from "@/components/ui/button"
 import { previewConfig, shortDate, type Draft } from "@/lib/model"
-import { upcomingEvents, type LocalNow } from "@/lib/reminders"
-import {
-  activities,
-  laterTasks,
-  ongoingSection,
-  todayTasks,
-  upcomingSection,
-  type Activities,
-  type LeftStyle,
-  type OngoingRow,
-  type UpcomingDay,
-} from "@/lib/upcoming"
+import { activities, ongoingSection, upcomingSection, type Activities, type LeftStyle, type OngoingRow, type UpcomingDay } from "@/lib/activities"
+import { formatDate, upcomingEvents, type LocalNow } from "@/lib/reminders"
+import { laterTasks, todayTasks } from "@/lib/upcoming"
 import { Panel } from "./Panel"
 
 const ONE_COLUMN_TASKS = 3
@@ -140,7 +131,7 @@ function OngoingActivities({ ongoing, ...expandable }: ExpandableProps & { ongoi
   )
 }
 
-function ActivityDays({ days, today }: { days: UpcomingDay[]; today: number }) {
+function ActivityDays({ days, today }: { days: UpcomingDay[]; today: string }) {
   return (
     <dl className={ACTIVITY_LIST}>
       {days.map(({ day, label, rows }) => (
@@ -155,7 +146,7 @@ function ActivityDays({ days, today }: { days: UpcomingDay[]; today: number }) {
   )
 }
 
-function UpcomingActivities({ days, today, ...expandable }: ExpandableProps & { days: Pick<Activities, "within" | "beyond">; today: number }) {
+function UpcomingActivities({ days, today, ...expandable }: ExpandableProps & { days: Pick<Activities, "within" | "beyond">; today: string }) {
   const { title, within, beyond, button, empty } = upcomingSection(days, expandable.expanded)
   return (
     <ExpandableSection title={title} button={button} {...expandable}>
@@ -175,7 +166,7 @@ export function UpcomingPanel({ draft, now }: { draft: Draft; now: LocalNow }) {
   const [upcomingExpanded, setUpcomingExpanded] = useState(false)
   const config = useMemo(() => previewConfig(draft), [draft])
   const today = useMemo(() => todayTasks(config, now), [config, now])
-  const { ongoing, within, beyond } = useMemo(() => activities(upcomingEvents(config, now), now.day), [config, now])
+  const { ongoing, within, beyond } = useMemo(() => activities(upcomingEvents(config, now), formatDate(now.day)), [config, now])
   const later = useMemo(() => laterTasks(config, now), [config, now])
   const remind = [...new Set(config.remind)].filter((t) => t !== "00:00")
   const hasActivities = ongoing.length + within.length + beyond.length > 0
@@ -190,7 +181,7 @@ export function UpcomingPanel({ draft, now }: { draft: Draft; now: LocalNow }) {
               {today.length > 0 && remind.length > 0 ? <p className="text-xs text-dim tabular-nums">{remind.join("、")} 會再提醒一次</p> : null}
             </Section>
             <OngoingActivities ongoing={ongoing} expanded={ongoingExpanded} onExpandedChange={setOngoingExpanded} />
-            <UpcomingActivities days={{ within, beyond }} today={now.day} expanded={upcomingExpanded} onExpandedChange={setUpcomingExpanded} />
+            <UpcomingActivities days={{ within, beyond }} today={formatDate(now.day)} expanded={upcomingExpanded} onExpandedChange={setUpcomingExpanded} />
             {later.length > 0 ? (
               <Section title="之後的待辦" aside={<span className="text-xs text-dim">7 天內，每天重複的只列第一次</span>}>
                 <dl className="flex flex-col gap-2">
