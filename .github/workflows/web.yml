@@ -10,6 +10,7 @@ on:
       - "*.go"
       - "go.mod"
       - "reminders.example.json"
+      - "README.md"
       - ".github/workflows/web.yml"
   pull_request:
     paths:
@@ -19,6 +20,7 @@ on:
       - "*.go"
       - "go.mod"
       - "reminders.example.json"
+      - "README.md"
       - ".github/workflows/web.yml"
   workflow_dispatch:
 
