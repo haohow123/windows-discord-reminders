@@ -1,15 +1,7 @@
 import { useId, useMemo, useState, type ReactNode } from "react"
 import { activities, ongoingSection, upcomingSection, type ActivityEvent, type LeftStyle, type OngoingRow, type UpcomingDay } from "../lib/activities"
+import { DAY_LABEL, DAY_ROW, Section, TEXT } from "./sectionParts"
 
-const TEXT = {
-  heading: "section-heading",
-  dayLabel: "font-display text-xs font-semibold tabular-nums",
-  row: "text-sm leading-5",
-  name: "font-medium",
-  dim: "text-dim",
-  empty: "text-sm text-dim",
-  subheading: "text-xs text-dim",
-}
 const TAG = "-my-px inline-block rounded-full border px-1.5 font-sans leading-[18px]"
 const TAG_TONES: Record<LeftStyle, string> = {
   info: `${TAG} border-info/40 bg-info/15 text-info`,
@@ -22,26 +14,8 @@ const EXPAND_BUTTON =
 const ACTIVITY_LIST = "panel flex flex-col gap-1.5 py-1.5"
 const DATE_OR_TIME = /(\d+\/\d+（.）|\d\d:\d\d)/
 
-export const DAY_ROW = "grid grid-cols-[4.5rem_minmax(0,1fr)] items-baseline gap-x-2 gap-y-1 px-3"
-export const DAY_LABEL = TEXT.dayLabel
-
 function StatusTag({ tone, children }: { tone: LeftStyle; children: ReactNode }) {
   return <span className={TAG_TONES[tone]}>{children}</span>
-}
-
-export function Section({ title, aside, className = "", children }: { title: string; aside: ReactNode; className?: string; children: ReactNode }) {
-  const id = useId()
-  return (
-    <section aria-labelledby={id} className={`flex flex-col gap-1.5 ${className}`}>
-      <div className="flex flex-wrap items-center justify-between gap-x-2">
-        <h3 id={id} className={TEXT.heading}>
-          {title}
-        </h3>
-        {aside}
-      </div>
-      {children}
-    </section>
-  )
 }
 
 function Unbroken({ text }: { text: string }) {

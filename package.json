@@ -17,6 +17,7 @@
   "files": [
     "web/src/lib/activities.ts",
     "web/src/components/ActivitySections.tsx",
+    "web/src/components/sectionParts.tsx",
     "web/src/components/ActivitySections.css"
   ],
   "peerDependencies": {

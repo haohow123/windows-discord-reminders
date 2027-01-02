@@ -5,8 +5,9 @@ import { activities } from "@/lib/activities"
 import { previewConfig, shortDate, type Draft } from "@/lib/model"
 import { formatDate, upcomingEvents, type LocalNow } from "@/lib/reminders"
 import { laterTasks, todayTasks } from "@/lib/upcoming"
-import { ActivitySections, DAY_LABEL, DAY_ROW, Section } from "./ActivitySections"
+import { ActivitySections } from "./ActivitySections"
 import { Panel } from "./Panel"
+import { DAY_LABEL, DAY_ROW, Section } from "./sectionParts"
 
 const ONE_COLUMN_TASKS = 3
 
