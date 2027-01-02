@@ -24,8 +24,8 @@ if ([string]::IsNullOrWhiteSpace($name)) {
 }
 
 function Remove-Snapshot {
-    if (-not (Test-Path -LiteralPath $SnapshotPath -PathType Leaf)) { return }
     try {
+        if (-not (Test-Path -LiteralPath $SnapshotPath -PathType Leaf -ErrorAction Stop)) { return }
         Remove-Item -LiteralPath $SnapshotPath -Force -ErrorAction Stop
     } catch {
         Exit-Failed "錯誤：快照 $(Split-Path -Leaf $SnapshotPath) 刪不掉，可能是其他程式開著它，或沒有權限。排程已經移除；關掉開著它的程式後，再執行一次 uninstall.ps1。"

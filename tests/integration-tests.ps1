@@ -571,6 +571,29 @@ try {
         Assert-True (-not (Test-Path -LiteralPath $snapFile)) 'snapshot still exists after the lock was released'
     }
 
+    Test-Case '快照所在的資料夾沒有權限讀時，uninstall 回報失敗，不印出路徑' {
+        Clear-TestFolder
+        $sealed = Join-Path $tmp 'sealed'
+        New-Item -ItemType Directory -Path $sealed | Out-Null
+        $sealedSnap = Join-Path $sealed 'reminders.installed.json'
+        [IO.File]::WriteAllText($sealedSnap, '{}', $utf8NoBom)
+        $me = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+        $saved = [Console]::OutputEncoding
+        [Console]::OutputEncoding = $utf8NoBom
+        & icacls $sealed /deny "*${me}:(OI)(CI)(F)" | Out-Null
+        try {
+            $plain = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $uninstall -TaskFolder $testFolder -SnapshotPath $sealedSnap 2>&1 | ForEach-Object { "$_" })
+            $code = $LASTEXITCODE
+        } finally {
+            & icacls $sealed /remove:d "*$me" | Out-Null
+            [Console]::OutputEncoding = $saved
+        }
+        Assert-Equal 1 $code
+        Assert-Equal '錯誤：快照 reminders.installed.json 刪不掉，可能是其他程式開著它，或沒有權限。排程已經移除；關掉開著它的程式後，再執行一次 uninstall.ps1。' ($plain -join '|')
+        Assert-True (Test-Path -LiteralPath $sealedSnap) 'snapshot is gone although its folder was sealed'
+        Remove-Item -LiteralPath $sealed -Recurse -Force
+    }
+
     Test-Case '00:00 發投票、記下第一則的連結，同一天再跑不重發；再提醒附上連結' {
         $server = Start-FakeDiscord
         try {
