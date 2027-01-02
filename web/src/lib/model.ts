@@ -546,9 +546,10 @@ export function exportErrors(draft: Draft): string[] {
   const { webhook: _webhook, ...config } = toConfig(draft)
   const remind = remindErrors(draft.remind)
   if (remind.length === 0) return validateConfig(config)
-  const { remind: _remind, ...rest } = config
-  return [...remind, ...validateConfig(rest)]
+  return [...remind, ...validateConfig(config).filter((e) => !SAID_BY_REMIND_ERRORS.includes(e))]
 }
+
+const SAID_BY_REMIND_ERRORS = ["設定檔：remind 不可包含 00:00（00:00 發投票）", "設定檔：remind 的 HH:mm 重複"]
 
 export type ConfigCheck = { ok: true; config: ReminderConfig } | { ok: false; problem: "unreadable" | "invalid"; errors: string[] }
 
@@ -693,7 +694,8 @@ export function shortDate(day: number, now?: LocalNow): string {
 export function previewConfig(draft: Draft): ReminderConfig {
   const items = draft.items.filter((i) => !hasErrors(fieldErrors(i, draft.items)))
   const events = draft.events.filter((e) => Object.keys(eventErrors(e, draft.events)).length === 0)
-  return toConfig(roleError(draft.role) ? { ...draft, role: undefined } : draft, items, events)
+  const remind = draft.remind.filter(isTime)
+  return toConfig({ ...draft, remind, ...(roleError(draft.role) ? { role: undefined } : {}) }, items, events)
 }
 
 export interface Occurrence {

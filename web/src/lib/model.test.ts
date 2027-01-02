@@ -368,6 +368,12 @@ describe("預覽", () => {
       const withEvent = draftOf(tasksOnly.items, { remind: ["20:00"], events: [daily("活動", "18:00")] })
       expect(nextSend(withEvent, at("2026-12-17", "13:00"))).toEqual({ day: parseDate("2026-12-17")!, time: "18:00", label: "活動 1 個" })
     })
+    it("格式不對的再提醒時段不算進下次發送", () => {
+      const handEdited = { ...tasksOnly, remind: ["25:00", "8:00", "20:00"] }
+      expect(nextSend(handEdited, at("2026-12-17", "21:00"))).toEqual({ day: parseDate("2026-12-18")!, time: "00:00", label: "今日待辦 1 項" })
+      expect(previewConfig(handEdited).remind).toEqual(["20:00"])
+      expect(previewConfig({ ...tasksOnly, remind: ["25:00"] })).not.toHaveProperty("remind")
+    })
     it("沒有待辦的日子不再提醒；00:00 不算再提醒", () => {
       const saturdays = fromConfig({ items: [], events: [{ name: "活動", time: "21:00", every: "week", weekday: "sat" }] }, now)
       const eventOnly = { ...saturdays, remind: ["00:00", "20:00"] }
@@ -391,6 +397,19 @@ describe("再提醒時段", () => {
       "第 1 項：name 必須是非空字串",
     ])
     expect(exportErrors(draftOf([], { remind: ["20:00"] }))).toEqual([])
+  })
+})
+
+describe("再提醒時段同時有兩種錯", () => {
+  it("格式不對的時段，在還有重複或 00:00 的時候也要報", () => {
+    expect(exportErrors(draftOf([], { remind: ["20:00", "20:00", "25:00"] }))).toEqual([
+      "再提醒時段不能重複。",
+      "設定檔：remind 第 3 個時間格式必須是 HH:mm（24 小時制）",
+    ])
+    expect(exportErrors(draftOf([], { remind: ["00:00", "8:00"] }))).toEqual([
+      "再提醒不能設 00:00，那時候剛發投票。",
+      "設定檔：remind 第 2 個時間格式必須是 HH:mm（24 小時制）",
+    ])
   })
 })
 
