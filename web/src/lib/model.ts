@@ -604,6 +604,10 @@ export function remindErrors(remind: string[]): string[] {
   return errors
 }
 
+const REMIND_CHOICES = ["20:00", "23:00", "22:00", "21:00", ...Array.from({ length: 19 }, (_, i) => `${String(19 - i).padStart(2, "0")}:00`)]
+
+export const nextFreeRemind = (remind: string[]): string => REMIND_CHOICES.find((t) => !remind.includes(t)) ?? "12:00"
+
 export function itemSection(d: Pick<RepeatRule, "every" | "weekday" | "day">): string {
   if (d.every === "day") return "每天"
   if (d.every === "week") return `週${WEEKDAY_LABEL[d.weekday!]}`

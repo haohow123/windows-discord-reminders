@@ -25,6 +25,7 @@ import {
   loadStored,
   nameLimit,
   nextEventSends,
+  nextFreeRemind,
   nextSend,
   parseAnnouncement,
   presetDraft,
@@ -1721,5 +1722,18 @@ describe("清單分段排序", () => {
     const sections = layoutItems([...userItems.filter((i) => i.name !== "幸運箱重置"), created], frozen)
     expect(names(sections)[0]).toEqual([null, ["新待辦"]])
     expect(sections.map((s) => s.label)).not.toContain("週二")
+  })
+})
+
+describe("新增再提醒時段", () => {
+  it("先挑晚上常用的，用完往前找還沒用過的整點，不會挑到已經有的", () => {
+    expect(nextFreeRemind([])).toBe("20:00")
+    expect(nextFreeRemind(["20:00"])).toBe("23:00")
+    expect(nextFreeRemind(["20:00", "23:00", "22:00", "21:00"])).toBe("19:00")
+    expect(nextFreeRemind(["20:00", "23:00", "22:00", "21:00", "19:00", "12:00"])).toBe("18:00")
+    const taken: string[] = []
+    for (let i = 0; i < 23; i++) taken.push(nextFreeRemind(taken))
+    expect(new Set(taken).size).toBe(23)
+    expect(remindErrors(taken)).toEqual([])
   })
 })
