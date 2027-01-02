@@ -4,6 +4,7 @@ $root = Split-Path -Parent $here
 
 $testFolder = '\windows-discord-reminders-test\'
 $utf8NoBom = New-Object Text.UTF8Encoding $false
+$isAdministrator = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 
 $tmp = Join-Path $env:TEMP ("reminders-itest-" + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $tmp | Out-Null
@@ -490,6 +491,10 @@ try {
     }
 
     Test-Case '排程資料夾沒有權限刪時，uninstall 回報要用系統管理員身分執行，快照留著' {
+        if ($isAdministrator) {
+            Write-Host '      略過：用系統管理員身分執行時，擋不住刪除排程資料夾'
+            return
+        }
         Clear-TestFolder
         Assert-Equal 0 (Invoke-Install -Config $three).Code
         Invoke-WithTestFolderDenied 'SD' {
