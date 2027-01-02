@@ -209,6 +209,28 @@ describe("進行中的活動", () => {
   })
 })
 
+describe("已經結束的活動", () => {
+  const ended = { date: "2026-12-20", note: "", lastDay: "2026-12-27", until: "" }
+  const running = { date: "2026-12-20", note: "", lastDay: "2027-01-10", until: "" }
+
+  it("資料裡還有昨天就結束的活動時不列，個數和最快結束的那句也不算它", () => {
+    const { ongoing, within, beyond } = activities([{ name: "a", time: "00:00", dates: [ended, running] }], "2026-12-28")
+    expect(ongoingOf({ ongoing, within, beyond })).toEqual([["剩 13 天", "dim", "a", "到 1/10（日）", "", false]])
+    expect([...within, ...beyond]).toEqual([])
+    expect(ongoingSection(ongoing, false)).toEqual({ rows: [], button: "看全部 1 個", empty: "1 個活動進行中，最快 1/10（日）結束" })
+  })
+
+  it("只剩已經結束的活動時，寫現在沒有進行中的活動", () => {
+    const { ongoing } = activities([{ name: "a", time: "18:00", dates: [ended] }], "2026-12-28")
+    expect(ongoingSection(ongoing, false)).toEqual({ rows: [], button: "", empty: "現在沒有進行中的活動" })
+  })
+
+  it("今天結束的還在", () => {
+    const { ongoing } = activities([{ name: "a", time: "00:00", dates: [ended] }], "2026-12-27")
+    expect(ongoing.map(({ left }) => left)).toEqual(["今天結束"])
+  })
+})
+
 describe("接下來兩週", () => {
   it("第 14 天在兩週內，第 15 天在兩週之後，跨年也對", () => {
     const { within, beyond } = activitiesOf(listOf([event("a", { "2027-01-10": "", "2027-01-11": "" })]))

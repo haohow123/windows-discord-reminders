@@ -84,12 +84,14 @@ function leftColumn(startsToday: boolean, daysLeft: number): Pick<OngoingRow, "l
 
 export function activities(events: ActivityEvent[], today: string): Activities {
   const occurrences = events.flatMap(({ name, time, dates }) =>
-    dates.map(({ date: start, note, lastDay, until }) => {
-      const isAllDay = time === "00:00"
-      const isSingleDay = lastDay === start && !until
-      const isOngoing = start < today || (start === today && isAllDay && !isSingleDay)
-      return { name, time, note, start, lastDay, until, isAllDay, isSingleDay, isOngoing }
-    }),
+    dates
+      .filter(({ lastDay }) => lastDay >= today)
+      .map(({ date: start, note, lastDay, until }) => {
+        const isAllDay = time === "00:00"
+        const isSingleDay = lastDay === start && !until
+        const isOngoing = start < today || (start === today && isAllDay && !isSingleDay)
+        return { name, time, note, start, lastDay, until, isAllDay, isSingleDay, isOngoing }
+      }),
   )
   const ongoing = occurrences
     .filter(({ isOngoing }) => isOngoing)
