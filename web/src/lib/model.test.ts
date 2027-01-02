@@ -399,6 +399,19 @@ describe("再提醒時段", () => {
   })
 })
 
+describe("再提醒時段同時有兩種錯", () => {
+  it("格式不對的時段，在還有重複或 00:00 的時候也要報", () => {
+    expect(exportErrors(draftOf([], { remind: ["20:00", "20:00", "25:00"] }))).toEqual([
+      "再提醒時段不能重複。",
+      "設定檔：remind 第 3 個時間格式必須是 HH:mm（24 小時制）",
+    ])
+    expect(exportErrors(draftOf([], { remind: ["00:00", "8:00"] }))).toEqual([
+      "再提醒不能設 00:00，那時候剛發投票。",
+      "設定檔：remind 第 2 個時間格式必須是 HH:mm（24 小時制）",
+    ])
+  })
+})
+
 describe("匯入再匯出不會改變 start", () => {
   const roundTrip = (items: object[]) => {
     const parsed = parseConfigText(JSON.stringify({ items }))
