@@ -21,7 +21,8 @@ import {
   type ReminderItem,
   type UpcomingEvent,
 } from "./reminders"
-import { activities, laterTasks, ongoingSection, todayTasks, upcomingSection, type Activities, type UpcomingDay } from "./upcoming"
+import { activities, ongoingSection, upcomingSection, WINDOW_DAYS, type Activities, type UpcomingDay } from "./activities"
+import { laterTasks, todayTasks } from "./upcoming"
 
 const at = (text: string) => {
   const [date = "", time = ""] = text.split(" ")
@@ -31,7 +32,7 @@ const now = at("2026-12-28 10:00")
 const listOf = (events: ReminderEvent[], items: ReminderItem[] = []): ReminderConfig => ({ items, events })
 const event = (name: string, dates: Record<string, string>, time = "00:00"): ReminderEvent => ({ name, time, dates })
 const withDates = <T extends { day: number }>(days: T[]) => days.map((d) => ({ ...d, day: formatDate(d.day) }))
-const activitiesOf = (config: ReminderConfig, that = now) => activities(upcomingEvents(config, that), that.day)
+const activitiesOf = (config: ReminderConfig, that = now) => activities(upcomingEvents(config, that), formatDate(that.day))
 const ongoingOf = ({ ongoing }: Activities) => ongoing.map(({ left, style, name, text, note, listed }) => [left, style, name, text, note, listed])
 const daysOf = (days: UpcomingDay[]) => days.map(({ label, rows }) => [label, ...rows.map(({ name, text, note }) => [name, text, note].join("|"))])
 
@@ -73,12 +74,16 @@ describe.each(standardDays)("launcher 的標準答案：$when", ({ when, events,
   })
 
   it("每一次活動剛好出現一次；按「看全部」原本的列不動", () => {
-    const { ongoing, within, beyond } = activities(events, that.day)
+    const { ongoing, within, beyond } = activities(events, formatDate(that.day))
     const count = ongoing.length + [...within, ...beyond].flatMap(({ rows }) => rows).length
     expect(count).toBe(events.flatMap(({ dates }) => dates).length)
     const collapsed = ongoingSection(ongoing, false).rows
     expect(ongoingSection(ongoing, true).rows.slice(0, collapsed.length)).toEqual(collapsed)
   })
+})
+
+it("套件裡的兩週跟腳本送出活動的範圍一樣", () => {
+  expect(WINDOW_DAYS).toBe(EVENT_WINDOW_DAYS)
 })
 
 it("標準答案用的清單符合規則", () => {
@@ -90,8 +95,8 @@ const exampleDays = Object.entries(activityDays).map(([date, day]) => ({ date, t
 const startsWithin = (events: UpcomingEvent[], today: number) =>
   events.map((e) => ({ ...e, dates: e.dates.filter(({ date }) => parseDate(date)! < today + EVENT_WINDOW_DAYS) })).filter(({ dates }) => dates.length > 0)
 
-describe.each(exampleDays)("驗收例子（預設清單）：$date", ({ today, events, ongoing: running, upcoming }) => {
-  const shown = activities(events, today)
+describe.each(exampleDays)("驗收例子（預設清單）：$date", ({ date, today, events, ongoing: running, upcoming }) => {
+  const shown = activities(events, date)
 
   it("進行中的活動：左欄、樣式、內容、順序", () => {
     expect(shown.ongoing.map(({ lastDay: _lastDay, ...row }) => row)).toEqual(running.rows)
@@ -110,20 +115,15 @@ describe.each(exampleDays)("驗收例子（預設清單）：$date", ({ today, e
   })
 
   it("接下來兩週：沒展開和展開", () => {
-    const withDays = ({ within, beyond, ...rest }: ReturnType<typeof upcomingSection>) => ({
-      ...rest,
-      within: withDates(within),
-      beyond: withDates(beyond),
-    })
     const { button, within, beyond } = upcoming
-    expect(withDays(upcomingSection(shown, false))).toEqual({ title: "接下來兩週", button, empty: "", within, beyond: [] })
-    expect(withDays(upcomingSection(shown, true))).toEqual({ title: "接下來的活動", button: "只看兩週", empty: "", within, beyond })
+    expect(upcomingSection(shown, false)).toEqual({ title: "接下來兩週", button, empty: "", within, beyond: [] })
+    expect(upcomingSection(shown, true)).toEqual({ title: "接下來的活動", button: "只看兩週", empty: "", within, beyond })
   })
 
   it.each(["00:00", "10:00", "18:00", "20:30", "23:59"])("%s 時，預設清單算出來的兩週內活動跟例子一樣", (time) => {
     const real = startsWithin(upcomingEvents(presetConfig, { day: today, time }), today)
     expect(real).toEqual(startsWithin(events, today))
-    const { ongoing, within } = activities(real, today)
+    const { ongoing, within } = activities(real, date)
     expect(ongoing).toEqual(shown.ongoing)
     expect(within).toEqual(shown.within)
   })
@@ -206,6 +206,28 @@ describe("進行中的活動", () => {
     const { ongoing } = activitiesOf(listOf([{ ...event("a", { "2026-12-27": "" }), days: 3 }]))
     expect(ongoingSection(ongoing, false).button).toBe("")
     expect(ongoingSection([], false)).toEqual({ rows: [], button: "", empty: "現在沒有進行中的活動" })
+  })
+})
+
+describe("已經結束的活動", () => {
+  const ended = { date: "2026-12-20", note: "", lastDay: "2026-12-27", until: "" }
+  const running = { date: "2026-12-20", note: "", lastDay: "2027-01-10", until: "" }
+
+  it("資料裡還有昨天就結束的活動時不列，個數和最快結束的那句也不算它", () => {
+    const { ongoing, within, beyond } = activities([{ name: "a", time: "00:00", dates: [ended, running] }], "2026-12-28")
+    expect(ongoingOf({ ongoing, within, beyond })).toEqual([["剩 13 天", "dim", "a", "到 1/10（日）", "", false]])
+    expect([...within, ...beyond]).toEqual([])
+    expect(ongoingSection(ongoing, false)).toEqual({ rows: [], button: "看全部 1 個", empty: "1 個活動進行中，最快 1/10（日）結束" })
+  })
+
+  it("只剩已經結束的活動時，寫現在沒有進行中的活動", () => {
+    const { ongoing } = activities([{ name: "a", time: "18:00", dates: [ended] }], "2026-12-28")
+    expect(ongoingSection(ongoing, false)).toEqual({ rows: [], button: "", empty: "現在沒有進行中的活動" })
+  })
+
+  it("今天結束的還在", () => {
+    const { ongoing } = activities([{ name: "a", time: "00:00", dates: [ended] }], "2026-12-27")
+    expect(ongoing.map(({ left }) => left)).toEqual(["今天結束"])
   })
 })
 

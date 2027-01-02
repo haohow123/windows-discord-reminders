@@ -1,0 +1,27 @@
+{
+  "name": "@haohow123/windows-discord-reminders",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The upcoming-activities rules and panel sections, fed by the events of install.ps1 -DryRun -Json",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/haohow123/windows-discord-reminders.git"
+  },
+  "type": "module",
+  "exports": {
+    "./activities": "./web/src/lib/activities.ts",
+    "./ActivitySections": "./web/src/components/ActivitySections.tsx",
+    "./ActivitySections.css": "./web/src/components/ActivitySections.css"
+  },
+  "files": [
+    "web/src/lib/activities.ts",
+    "web/src/components/ActivitySections.tsx",
+    "web/src/components/sectionParts.tsx",
+    "web/src/components/ActivitySections.css"
+  ],
+  "peerDependencies": {
+    "@haohow123/design-language": ">=0.7.0",
+    "react": "^19.0.0"
+  }
+}
