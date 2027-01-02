@@ -16,6 +16,7 @@ import {
   hasErrors,
   layoutItems,
   newId,
+  nextFreeRemind,
   remindErrors,
   roleError,
   type Draft,
@@ -75,7 +76,6 @@ function RoleField({ role, onChange }: { role: string; onChange: (role: string) 
 function RemindField({ remind, onChange }: { remind: string[]; onChange: (remind: string[]) => void }) {
   const errorsId = useId()
   const errors = remindErrors(remind)
-  const nextFree = ["20:00", "23:00", "22:00", "21:00"].find((t) => !remind.includes(t)) ?? "12:00"
   const remove = (i: number) => {
     onChange(remind.filter((_, j) => j !== i))
     focusLater(remind.length > 1 ? `[data-remind-delete="${Math.min(i, remind.length - 2)}"]` : "[data-add-remind]")
@@ -92,7 +92,7 @@ function RemindField({ remind, onChange }: { remind: string[]; onChange: (remind
             </Button>
           </div>
         ))}
-        <Button variant="ghost" size="sm" data-add-remind onClick={() => onChange([...remind, nextFree])}>
+        <Button variant="ghost" size="sm" data-add-remind onClick={() => onChange([...remind, nextFreeRemind(remind)])}>
           <Plus data-icon="inline-start" />
           新增時段
         </Button>
