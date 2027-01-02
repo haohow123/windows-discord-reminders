@@ -689,7 +689,8 @@ export function shortDate(day: number, now?: LocalNow): string {
 export function previewConfig(draft: Draft): ReminderConfig {
   const items = draft.items.filter((i) => !hasErrors(fieldErrors(i, draft.items)))
   const events = draft.events.filter((e) => Object.keys(eventErrors(e, draft.events)).length === 0)
-  return toConfig(roleError(draft.role) ? { ...draft, role: undefined } : draft, items, events)
+  const remind = draft.remind.filter(isTime)
+  return toConfig({ ...draft, remind, ...(roleError(draft.role) ? { role: undefined } : {}) }, items, events)
 }
 
 export interface Occurrence {
